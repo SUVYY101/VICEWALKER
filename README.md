@@ -6,7 +6,7 @@
 
 **World editor development by suvyy** — [Editor guide](docs/WORLD_EDITOR.md) · [Workspace and navigation](docs/WORLD_WORKSPACE.md) · [Changelog](CHANGELOG.md)
 
-**An experimental world and interior authoring toolkit developed by suvyy, based on LeonidaWalker.**
+**An experimental world and interior authoring toolkit developed by suvyy, based on [LeonidaWalker](https://github.com/Atlantic1929/LeonidaWalker).**
 
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6)
 ![C++17](https://img.shields.io/badge/C%2B%2B-17-00599C)
