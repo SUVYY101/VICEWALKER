@@ -361,3 +361,10 @@ Development by suvyy.
 1. Changed the Windows build output and application title to ViceWalker.
 2. Updated build, launch and release scripts and current documentation.
 3. Retained the internal CMake target and existing settings files for compatibility.
+
+## 36. Unreleased — ViceWalker application icon
+
+Development by suvyy.
+
+1. Added original neon city and navigation artwork for the application icon.
+2. Embedded a multi-resolution Windows icon and included its source artwork and conversion script.

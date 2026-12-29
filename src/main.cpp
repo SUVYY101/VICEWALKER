@@ -1229,7 +1229,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
     if (g_clothes) clothes::CommandLine(clothesOf, clothesOutfit, clothesWear, clothesCam, clothesSave);
     if (g_model) Rpf9ModelCommandLine(modelName, modelLod, modelCam, modelSign, modelStandins);
 
-    WNDCLASSEXW wc = {sizeof wc, CS_CLASSDC, WndProc, 0, 0, hInst, LoadIconW(hInst, L"IDI_APP"), LoadCursor(nullptr, IDC_ARROW), nullptr, nullptr, L"LeonidaWalker", nullptr};
+    WNDCLASSEXW wc = {sizeof wc, CS_CLASSDC, WndProc, 0, 0, hInst, LoadIconW(hInst, MAKEINTRESOURCEW(101)), LoadCursor(nullptr, IDC_ARROW), nullptr, nullptr, L"LeonidaWalker", nullptr};
     RegisterClassExW(&wc);
     int W = argW ? argW : (int)(1500 * scale), H = argH ? argH : (int)(900 * scale);
     RECT work; SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0);
