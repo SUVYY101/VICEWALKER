@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="src/vicewalker-icon-v2.png" alt="ViceWalker logo" width="160" height="160">
+<img src="src/vicewalker-icon.png" alt="ViceWalker logo" width="200" height="200">
 
 # ViceWalker
 
@@ -189,4 +189,5 @@ were built on top of it.
 Apache-2.0, with further notices in `third_party/bcpack-rs`). Parts derived from OpenVI and from AMD's addrlib: [NOTICES.md](NOTICES.md).
 
 Grand Theft Auto and all related names are trademarks of their owners.
+
 

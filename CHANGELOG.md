@@ -374,3 +374,8 @@ Development by suvyy.
 1. Replaced the executable icon with a bold full-bleed map and navigation mark for better small-size readability.
 2. Added the ViceWalker logo to the GitHub README.
 
+
+## 38. Unreleased — Logo selection
+
+1. Restored the detailed skyline and map logo for the executable and GitHub README following suvyy's selection.
+

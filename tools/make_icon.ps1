@@ -1,5 +1,5 @@
 param(
-    [string]$Source = (Join-Path $PSScriptRoot '..\src\vicewalker-icon-v2.png'),
+    [string]$Source = (Join-Path $PSScriptRoot '..\src\vicewalker-icon.png'),
     [string]$Destination = (Join-Path $PSScriptRoot '..\src\vicewalker.ico')
 )
 Add-Type -AssemblyName System.Drawing
@@ -35,4 +35,5 @@ try {
         foreach ($frame in $frames) { $writer.Write([byte[]]$frame.Bytes) }
     } finally { $writer.Dispose() }
 } finally { $image.Dispose() }
+
 
