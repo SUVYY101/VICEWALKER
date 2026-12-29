@@ -22,6 +22,7 @@
 #include "perf.h"
 #include "toolbar_performance.h"
 #include "imgui.h"
+#include "ui_theme.h"
 #include "imgui_impl_win32.h"
 #include "imgui_impl_dx11.h"
 #include "d3d12_layer.h"
@@ -957,6 +958,7 @@ static void DrawFrame() {
             if (ImGui::MenuItem("Exit")) PostMessage(g_hwnd, WM_CLOSE, 0, 0);
             ImGui::EndMenu();
         }
+        ui_theme::Menu();
         if (ImGui::BeginMenu("RPF9")) {
             if (ImGui::MenuItem("RPF9 archive browser", nullptr, g_rpf9 && !g_world && !g_model && !g_clothes)) { g_rpf9 = true; g_world = g_model = g_clothes = false; }
             if (ImGui::MenuItem("World viewer", nullptr, g_world)) { g_rpf9 = true; g_world = true; g_model = g_clothes = false; }
@@ -1254,6 +1256,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
     ApplyStyle(scale);
     ImGui::GetStyle().FontSizeBase = 15.0f;
+    ui_theme::Get().Init();
     ImGui_ImplWin32_Init(g_hwnd);
     ImGui_ImplDX11_Init(g_dev, g_ctx);
     if (GetFileAttributesW(L"C:\\Windows\\Fonts\\segoeui.ttf") != INVALID_FILE_ATTRIBUTES) io.Fonts->AddFontFromFileTTF("C:\\Windows\\Fonts\\segoeui.ttf");
@@ -1334,3 +1337,5 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
     CoUninitialize();
     return 0;
 }
+
+

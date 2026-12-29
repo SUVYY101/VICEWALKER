@@ -379,3 +379,9 @@ Development by suvyy.
 
 1. Restored the detailed skyline and map logo for the executable and GitHub README following suvyy's selection.
 
+
+## 39. Unreleased — Interface themes
+
+1. Added Original, Vice Neon, Modern Graphite and Ocean Teal themes under Theme in the menu bar.
+2. Saved the selected theme locally and restored it on startup.
+

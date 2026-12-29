@@ -58,9 +58,9 @@ inline void Header(int i) {
     ImVec2 a=ImGui::GetCursorScreenPos();
     ImVec2 b(a.x+ImGui::GetContentRegionAvail().x,a.y+ImGui::GetFrameHeight());
     auto* draw=ImGui::GetWindowDrawList();
-    draw->AddRectFilled(a,b,IM_COL32(37,46,57,255),3.f);
-    draw->AddRectFilled(a,ImVec2(a.x+3,b.y),IM_COL32(75,151,222,255),2.f);
-    ImGui::PushStyleColor(ImGuiCol_Text,IM_COL32(200,219,237,255));
+    draw->AddRectFilled(a,b,ImGui::GetColorU32(ImGuiCol_Header),3.f);
+    draw->AddRectFilled(a,ImVec2(a.x+3,b.y),ImGui::GetColorU32(ImGuiCol_CheckMark),2.f);
+    ImGui::PushStyleColor(ImGuiCol_Text,ImGui::GetColorU32(ImGuiCol_Text));
     ImGui::Selectable(Name(i),false,ImGuiSelectableFlags_None,ImVec2(0,ImGui::GetFrameHeight()));
     ImGui::PopStyleColor();
     if(ImGui::BeginDragDropSource()) {
@@ -130,3 +130,4 @@ template<class Draw> inline void Floating(Draw draw) {
     }
 }
 }
+
