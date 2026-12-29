@@ -42,6 +42,15 @@ ViceWalker is work in progress through Phase 22. It builds on LeonidaWalker’s 
 - Windows Release and regression tests passed. Synthetic full-world stress samples reached approximately 28–30 FPS. Complex authored interiors and stable 60 FPS need further testing.
 
 See [CHANGELOG.md](CHANGELOG.md), [ROADMAP.md](ROADMAP.md) and [LIMITATIONS.md](LIMITATIONS.md).
+## Interface themes
+
+Choose a theme from the **Theme** menu. ViceWalker remembers your selection.
+
+<img src="docs/theme-previews/theme-comparison.png" alt="ViceWalker interface comparison showing Original, Vice Neon, Modern Graphite and Ocean Teal" width="100%">
+
+[Original](docs/theme-previews/original.png) · [Vice Neon](docs/theme-previews/vice-neon.png) · [Modern Graphite](docs/theme-previews/modern-graphite.png) · [Ocean Teal](docs/theme-previews/ocean-teal.png)
+
+Screenshots use the same camera position for comparison.
 ## Gallery
 
 <table>
@@ -189,5 +198,6 @@ were built on top of it.
 Apache-2.0, with further notices in `third_party/bcpack-rs`). Parts derived from OpenVI and from AMD's addrlib: [NOTICES.md](NOTICES.md).
 
 Grand Theft Auto and all related names are trademarks of their owners.
+
 
 

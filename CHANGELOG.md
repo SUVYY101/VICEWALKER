@@ -385,3 +385,8 @@ Development by suvyy.
 1. Added Original, Vice Neon, Modern Graphite and Ocean Teal themes under Theme in the menu bar.
 2. Saved the selected theme locally and restored it on startup.
 
+
+## 40. Unreleased — Theme screenshots
+
+1. Added four interface screenshots and a labeled comparison to the README.
+
