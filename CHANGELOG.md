@@ -368,3 +368,9 @@ Development by suvyy.
 
 1. Added original neon city and navigation artwork for the application icon.
 2. Embedded a multi-resolution Windows icon and included its source artwork and conversion script.
+
+## 37. Unreleased — ViceWalker branding
+
+1. Replaced the executable icon with a bold full-bleed map and navigation mark for better small-size readability.
+2. Added the ViceWalker logo to the GitHub README.
+

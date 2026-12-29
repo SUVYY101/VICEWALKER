@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="src/vicewalker-icon-v2.png" alt="ViceWalker logo" width="160" height="160">
+
 # ViceWalker
 
 **World editor development by suvyy** — [Editor guide](docs/WORLD_EDITOR.md) · [Workspace and navigation](docs/WORLD_WORKSPACE.md) · [Changelog](CHANGELOG.md)
@@ -187,3 +189,4 @@ were built on top of it.
 Apache-2.0, with further notices in `third_party/bcpack-rs`). Parts derived from OpenVI and from AMD's addrlib: [NOTICES.md](NOTICES.md).
 
 Grand Theft Auto and all related names are trademarks of their owners.
+
