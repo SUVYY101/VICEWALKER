@@ -1,6 +1,6 @@
 # Notices
 
-LeonidaWalker is under the [MIT licence](LICENSE). Parts of it come from others:
+ViceWalker is based on [LeonidaWalker](https://github.com/Atlantic1929/LeonidaWalker) by Atlantic1929. The original [MIT licence](LICENSE) and copyright notice are retained. World editor development by suvyy. Parts of the project come from others:
 
 ## OpenVI
 

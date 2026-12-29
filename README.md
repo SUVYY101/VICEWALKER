@@ -1,10 +1,10 @@
 <div align="center">
 
-# LeonidaWalker
+# ViceWalker
 
 **World editor development by suvyy** — [Editor guide](docs/WORLD_EDITOR.md) · [Workspace and navigation](docs/WORLD_WORKSPACE.md) · [Changelog](CHANGELOG.md)
 
-**An experimental world and interior authoring toolkit for LeonidaWalker.**
+**An experimental world and interior authoring toolkit developed by suvyy, based on LeonidaWalker.**
 
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6)
 ![C++17](https://img.shields.io/badge/C%2B%2B-17-00599C)
@@ -19,7 +19,7 @@
 
 </div>
 
-LeonidaWalker is a map, model and texture explorer for the files of the game (Xbox Series build). The map streams in around you as you fly. It is written in C++
+ViceWalker builds on [LeonidaWalker](https://github.com/Atlantic1929/LeonidaWalker), created by **Atlantic1929**. The original project is a map, model and texture explorer for the files of the game (Xbox Series build). The map streams in around you as you fly. It is written in C++
 with Direct3D and [Dear ImGui](https://github.com/ocornut/imgui).
 
 The name is a nod to [CodeWalker](https://github.com/dexyfex/CodeWalker), which showed how good such a tool can be. This is a separate project:
@@ -31,7 +31,7 @@ it is not connected to CodeWalker and uses none of its code.
 
 ## Development status
 
-This fork is work in progress through Phase 22. It builds on LeonidaWalker’s native renderer and read-only resource readers.
+ViceWalker is work in progress through Phase 22. It builds on LeonidaWalker’s native renderer and read-only resource readers.
 
 - Project entities, collision editing, undo/redo and project persistence are implemented.
 - Project model import/export, archetypes, rooms, portals and DCC interchange are available for supported static assets.
@@ -103,7 +103,7 @@ See [CHANGELOG.md](CHANGELOG.md), [ROADMAP.md](ROADMAP.md) and [LIMITATIONS.md](
 
 <img src="docs/img/window.jpg" alt="The program's window at dusk: the map in the middle, at the right the tab Places with a light show switched on" width="100%">
 
-It is a viewer. It cannot edit or write game files. It shows the map, without traffic or people. Some effects are stand-ins; the
+Project edits are saved separately. Original game files remain read-only. It shows the map, without traffic or people. Some effects are stand-ins; the
 [technical notes](docs/TECHNICAL.md) say which.
 
 ## Download
@@ -168,7 +168,7 @@ in Turkish.
 ## Contributing
 
 Found a bug, or something that does not look right? **Pull requests are welcome.** If you cannot fix it yourself,
-[open an issue](https://github.com/Atlantic1929/LeonidaWalker/issues/new/choose). [CONTRIBUTING.md](CONTRIBUTING.md) says what helps, and what must stay out
+[open an issue](https://github.com/SUVYY101/VICEWALKER/issues/new/choose). [CONTRIBUTING.md](CONTRIBUTING.md) says what helps, and what must stay out
 (game files, keys).
 
 ## Thanks
@@ -177,7 +177,11 @@ Much of what reads the archives here (tables of contents, models, textures, PSO 
 **[OpenVI](https://github.com/PhialsBasement/OpenVI)** by Phial, published with the author's kind permission. The world view and its materials
 were built on top of it.
 
-## Licence
+## Credits and licence
+
+- [Atlantic1929](https://github.com/Atlantic1929) created the original [LeonidaWalker](https://github.com/Atlantic1929/LeonidaWalker). Its copyright notice is preserved in [LICENSE](LICENSE).
+- **suvyy** develops the world and interior editing tools in ViceWalker.
+- [Phial's OpenVI](https://github.com/PhialsBasement/OpenVI) informed the original resource readers. See [NOTICES.md](NOTICES.md) for third-party terms.
 
 [MIT](LICENSE). Included third-party code keeps its own licence: Dear ImGui (MIT, `third_party/imgui/LICENSE.txt`) and bcpack-rs (MIT or
 Apache-2.0, with further notices in `third_party/bcpack-rs`). Parts derived from OpenVI and from AMD's addrlib: [NOTICES.md](NOTICES.md).

@@ -345,3 +345,11 @@ Development by suvyy.
 4. Optimized run recorded 21.74 ms at the 99th percentile during sun rotation, compared with 32.20 ms in the earlier run. Idle was 14.40 ms in the optimized run.
 5. Average sun-rotation FPS was 58.3 in the optimized run. Run-to-run load differed, so average FPS gains are unverified. Raw samples are in docs/sun-drag-optimized.csv.
 6. Added a regression check for immediate direction preview without a full sky rebuild.
+
+## 34. Unreleased — ViceWalker attribution
+
+Development by suvyy.
+
+1. Renamed the README presentation to ViceWalker.
+2. Credited Atlantic1929 for the original LeonidaWalker project and retained the original license and third-party notices.
+3. Documented the existing executable name.
