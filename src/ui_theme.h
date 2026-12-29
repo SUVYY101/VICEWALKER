@@ -27,17 +27,17 @@ struct Settings {
         auto rgb=[](int r,int g,int b) {return ImVec4(r/255.f,g/255.f,b/255.f,1);};
         ImVec4 bg, panel, field, border, hover, active, accent, selectedBg;
         if(theme==1) {
-            bg=rgb(23,16,36); panel=rgb(35,24,49); field=rgb(18,13,29);
-            border=rgb(71,48,85); hover=rgb(82,43,92); active=rgb(175,39,111);
-            accent=rgb(255,82,176); selectedBg=rgb(91,37,81);
+            bg=rgb(30,17,47); panel=rgb(46,25,67); field=rgb(23,13,36);
+            border=rgb(96,53,112); hover=rgb(129,48,119); active=rgb(208,38,117);
+            accent=rgb(255,92,184); selectedBg=rgb(118,39,97);
         } else if(theme==2) {
-            bg=rgb(25,26,28); panel=rgb(35,37,40); field=rgb(21,22,24);
-            border=rgb(57,60,65); hover=rgb(53,58,65); active=rgb(62,102,146);
-            accent=rgb(121,184,255); selectedBg=rgb(46,64,83);
+            bg=rgb(23,25,30); panel=rgb(34,38,46); field=rgb(17,19,24);
+            border=rgb(62,70,82); hover=rgb(52,73,100); active=rgb(54,108,177);
+            accent=rgb(104,180,255); selectedBg=rgb(39,72,110);
         } else {
-            bg=rgb(15,27,32); panel=rgb(23,39,45); field=rgb(12,23,28);
-            border=rgb(42,67,75); hover=rgb(36,76,83); active=rgb(28,118,123);
-            accent=rgb(74,214,196); selectedBg=rgb(29,77,79);
+            bg=rgb(12,30,36); panel=rgb(19,44,51); field=rgb(8,23,29);
+            border=rgb(37,86,94); hover=rgb(29,105,111); active=rgb(16,144,145);
+            accent=rgb(64,234,211); selectedBg=rgb(20,91,94);
         }
         c[ImGuiCol_WindowBg]=bg;
         for(int n:{ImGuiCol_ChildBg,ImGuiCol_PopupBg,ImGuiCol_MenuBarBg,ImGuiCol_Tab,ImGuiCol_TableHeaderBg}) c[n]=panel;
@@ -48,6 +48,11 @@ struct Settings {
         for(int n:{ImGuiCol_ButtonActive,ImGuiCol_FrameBgActive,ImGuiCol_HeaderActive,ImGuiCol_ScrollbarGrabActive}) c[n]=active;
         for(int n:{ImGuiCol_Header,ImGuiCol_TabSelected}) c[n]=selectedBg;
         for(int n:{ImGuiCol_CheckMark,ImGuiCol_SliderGrab,ImGuiCol_TabSelectedOverline,ImGuiCol_PlotHistogram}) c[n]=accent;
+        if(theme==1) {
+            c[ImGuiCol_SliderGrab]=rgb(255,166,55);
+            c[ImGuiCol_ScrollbarGrabActive]=rgb(255,166,55);
+            c[ImGuiCol_PlotHistogram]=rgb(55,222,239);
+        }
     }
     void Init() {
         if(initialized) return;
@@ -75,3 +80,4 @@ inline void Menu() {
     }
 }
 }
+

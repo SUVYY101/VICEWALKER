@@ -390,3 +390,9 @@ Development by suvyy.
 
 1. Added four interface screenshots and a labeled comparison to the README.
 
+
+## 41. Unreleased — Theme color refresh
+
+1. Increased contrast and saturation in Vice Neon, Modern Graphite and Ocean Teal. Added orange slider and cyan histogram accents to Vice Neon. Original remains unchanged.
+2. Recaptured all four theme screenshots and the README comparison from the updated build.
+
