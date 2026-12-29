@@ -1,6 +1,6 @@
 <div align="center">
 
-# LeonidaWalker
+# ViceWalker
 
 **World editor development by suvyy** — [Editor guide](docs/WORLD_EDITOR.md) · [Workspace and navigation](docs/WORLD_WORKSPACE.md) · [Changelog](CHANGELOG.md)
 
