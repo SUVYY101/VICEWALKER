@@ -6,7 +6,7 @@
 
 **World editor development by suvyy** — [Editor guide](docs/WORLD_EDITOR.md) · [Workspace and navigation](docs/WORLD_WORKSPACE.md) · [Changelog](CHANGELOG.md)
 
-**An experimental world and interior authoring toolkit developed by suvyy, based on LeonidaWalker.**
+**An experimental world and interior authoring toolkit developed by suvyy, based on [LeonidaWalker](https://github.com/Atlantic1929/LeonidaWalker).**
 
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6)
 ![C++17](https://img.shields.io/badge/C%2B%2B-17-00599C)
@@ -33,7 +33,7 @@ it is not connected to CodeWalker and uses none of its code.
 
 ## Development status
 
-ViceWalker is work in progress through Phase 22. It builds on LeonidaWalker’s native renderer and read-only resource readers.
+ViceWalker is work in progress through Phase 22. It builds on [LeonidaWalker](https://github.com/Atlantic1929/LeonidaWalker) native renderer and read-only resource readers.
 
 - Project entities, collision editing, undo/redo and project persistence are implemented.
 - Project model import/export, archetypes, rooms, portals and DCC interchange are available for supported static assets.
@@ -197,7 +197,7 @@ were built on top of it.
 [MIT](LICENSE). Included third-party code keeps its own licence: Dear ImGui (MIT, `third_party/imgui/LICENSE.txt`) and bcpack-rs (MIT or
 Apache-2.0, with further notices in `third_party/bcpack-rs`). Parts derived from OpenVI and from AMD's addrlib: [NOTICES.md](NOTICES.md).
 
-Grand Theft Auto and all related names are trademarks of their owners.
+
 
 
 
