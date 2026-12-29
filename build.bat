@@ -21,12 +21,12 @@ if errorlevel 1 (
 )
 cmake -S "%~dp0." -B "%BUILD_DIR%" -G "NMake Makefiles" -DCMAKE_BUILD_TYPE=Release "-DBCPACK_LIB=%BCPACK_LIB%" || exit /b 1
 cmake --build "%BUILD_DIR%" || exit /b 1
-copy /y "%BUILD_DIR%\LeonidaWalker.exe" "%~dp0LeonidaWalker.exe" >nul || (
+copy /y "%BUILD_DIR%\ViceWalker.exe" "%~dp0ViceWalker.exe" >nul || (
   echo.
-  echo ERROR: could not replace LeonidaWalker.exe - close the running program and build again.
-  echo The new build is in %BUILD_DIR%\LeonidaWalker.exe
+  echo ERROR: could not replace ViceWalker.exe - close the running program and build again.
+  echo The new build is in %BUILD_DIR%\ViceWalker.exe
   exit /b 1
 )
 if exist "%BUILD_DIR%\unicorn.dll" copy /y "%BUILD_DIR%\unicorn.dll" "%~dp0unicorn.dll" >nul
 echo.
-echo Done: %~dp0LeonidaWalker.exe
+echo Done: %~dp0ViceWalker.exe

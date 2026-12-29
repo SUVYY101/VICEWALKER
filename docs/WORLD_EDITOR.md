@@ -4,7 +4,7 @@ Developed by suvyy on the `phase1-world-editor` branch.
 
 ## Run
 
-Start `LeonidaWalker.exe` and configure the folder containing the archives of your authorized local game copy. Open **World**, enter `all` in Tile and press **Load**. Expand **World project editor** above the viewport.
+Start `ViceWalker.exe` and configure the folder containing the archives of your authorized local game copy. Open **World**, enter `all` in Tile and press **Load**. Expand **World project editor** above the viewport.
 
 - Click an object to select it. Ctrl-click toggles selection. Hold the right mouse button and move to look around. Use WASD and Q/E to fly.
 - Choose Translate, Rotate or Scale and drag the colored handles. Rotate uses rings. With multiple objects selected, rotation and scaling use the average selection position as the pivot.

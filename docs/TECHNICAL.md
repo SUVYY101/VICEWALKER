@@ -69,7 +69,7 @@ Paths are set in **RPF9 > Settings** and stored in `rpf9_settings.ini` next to t
 
 ## World (map streaming)
 
-Pick **World** in the top-right corner (or run `LeonidaWorld.cmd` / `LeonidaWalker.exe --world`). It streams
+Pick **World** in the top-right corner (or run `LeonidaWorld.cmd` / `ViceWalker.exe --world`). It streams
 the whole map (`all`) and starts over the city. **Tiles...** opens a map of all terrain tiles to choose a smaller area.
 
 - `pres.v73` map data (GTA V's ymap): entities with position, rotation, scale, lodDist, childLodDist, numChildren,

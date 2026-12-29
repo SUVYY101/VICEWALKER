@@ -353,3 +353,11 @@ Development by suvyy.
 1. Renamed the README presentation to ViceWalker.
 2. Credited Atlantic1929 for the original LeonidaWalker project and retained the original license and third-party notices.
 3. Documented the existing executable name.
+
+## 35. Unreleased — ViceWalker executable name
+
+Development by suvyy.
+
+1. Changed the Windows build output and application title to ViceWalker.
+2. Updated build, launch and release scripts and current documentation.
+3. Retained the internal CMake target and existing settings files for compatibility.

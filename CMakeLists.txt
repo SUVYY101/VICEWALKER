@@ -47,6 +47,7 @@ add_executable(LeonidaWalker WIN32
     ${IMGUI}/backends/imgui_impl_win32.cpp
     ${IMGUI}/backends/imgui_impl_dx11.cpp
 )
+set_target_properties(LeonidaWalker PROPERTIES OUTPUT_NAME ViceWalker)
 target_include_directories(LeonidaWalker PRIVATE src ${IMGUI} ${IMGUI}/backends ${CMAKE_BINARY_DIR})
 target_compile_definitions(LeonidaWalker PRIVATE UNICODE _UNICODE _CRT_SECURE_NO_WARNINGS)
 target_compile_options(LeonidaWalker PRIVATE /utf-8 /W3)

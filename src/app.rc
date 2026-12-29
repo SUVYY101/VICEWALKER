@@ -12,8 +12,8 @@ BEGIN
   BEGIN
     BLOCK "041F04B0"
     BEGIN
-      VALUE "FileDescription", "LeonidaWalker\0"
-      VALUE "ProductName", "LeonidaWalker\0"
+      VALUE "FileDescription", "ViceWalker\0"
+      VALUE "ProductName", "ViceWalker\0"
       VALUE "FileVersion", "0.2.0\0"
       VALUE "ProductVersion", "0.2.0\0"
     END

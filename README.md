@@ -109,7 +109,7 @@ Project edits are saved separately. Original game files remain read-only. It sho
 ## Download
 
 Ready-made for Windows on the [releases page](https://github.com/Atlantic1929/LeonidaWalker/releases): unpack the zip into a folder you can write to and start
-`LeonidaWalker.exe`. GitHub builds it from the source here
+`ViceWalker.exe`. GitHub builds it from the source here
 ([log](https://github.com/Atlantic1929/LeonidaWalker/actions)). It is not signed, so Windows may warn before the first start. What it needs besides is listed next.
 
 ## Requirements
@@ -131,11 +131,11 @@ Visual Studio 2022 (desktop development with C++), CMake, and Rust (`cargo`) for
 build.bat
 ```
 
-This makes `LeonidaWalker.exe`, which needs no further DLLs. Without `cargo` it is built without those two decoders.
+This makes `ViceWalker.exe`, which needs no further DLLs. Without `cargo` it is built without those two decoders.
 
 ## Run
 
-- `LeonidaWalker.exe` opens texture packs: **Open file**, **Open folder**, or drop them on the window.
+- `ViceWalker.exe` opens texture packs: **Open file**, **Open folder**, or drop them on the window.
 - **RPF9 archives**, **World**, **Model** and **Clothes** are in the top-right corner. At the first start a window asks for the folders and
   says what is missing; later it is under **RPF9 > Settings**.
 - `LeonidaWorld.cmd` opens the world directly.

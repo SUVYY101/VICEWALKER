@@ -664,7 +664,7 @@ static void DrawPreview() {
         char b[160]; snprintf(b, sizeof b, "Searching pattern... %%%d\n%s", (int)(A.findProg * 100), pat.c_str());
         CenterMessage(dl, p0, sz, b, IM_COL32(220, 225, 235, 255));
     } else if (!ar) {
-        CenterMessage(dl, p0, sz, "LeonidaWalker\n\nUse \"Open file\" above to pick a .ttpf file (e.g. game\\data\\ttdb\\props\\ttdb_props_0_3.ttpf),\n"
+        CenterMessage(dl, p0, sz, "ViceWalker\n\nUse \"Open file\" above to pick a .ttpf file (e.g. game\\data\\ttdb\\props\\ttdb_props_0_3.ttpf),\n"
             "\"Open folder\" to load every .ttpf file in a folder, or drop files onto the window.\n\n"
             "Mouse wheel: zoom  -  drag: pan  -  double-click: fit  -  up/down arrows: browse textures", IM_COL32(200, 205, 215, 255));
     } else if (A.sel < 0) CenterMessage(dl, p0, sz, "Pick a texture from the list on the left.", IM_COL32(200, 205, 215, 255));
@@ -972,7 +972,7 @@ static void DrawFrame() {
             ImGui::EndMenu();
         }
         if (ImGui::BeginMenu("Help")) {
-            ImGui::TextColored(C_ACC, "LeonidaWalker 0.2.0");
+            ImGui::TextColored(C_ACC, "ViceWalker 0.2.0");
             ImGui::TextColored(C_DIM, "Map, model and texture explorer. Unofficial: not connected to Rockstar Games or Take-Two.");
             ImGui::TextColored(C_DIM, "Contains no game files; needs your own copy of the game.");
             ImGui::Separator();
@@ -1104,9 +1104,9 @@ static LRESULT WINAPI WndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
 
 // A crash leaves a note beside the program: what, and where in which module (offsets into LeonidaWalker.map). Names of files only, no folders
 static LONG WINAPI Crashed(EXCEPTION_POINTERS* e) {
-    wchar_t path[MAX_PATH]; GetModuleFileNameW(nullptr, path, MAX_PATH); if (wchar_t* s = wcsrchr(path, L'\\')) s[1] = 0; wcscat_s(path, L"LeonidaWalker_crash.txt");
+    wchar_t path[MAX_PATH]; GetModuleFileNameW(nullptr, path, MAX_PATH); if (wchar_t* s = wcsrchr(path, L'\\')) s[1] = 0; wcscat_s(path, L"ViceWalker_crash.txt");
     FILE* f = nullptr; if (_wfopen_s(&f, path, L"w")) return EXCEPTION_CONTINUE_SEARCH;
-    fprintf(f, "LeonidaWalker 0.2.0, %s\ncode %08lx", g_gpuName.c_str(), e->ExceptionRecord->ExceptionCode);
+    fprintf(f, "ViceWalker 0.2.0, %s\ncode %08lx", g_gpuName.c_str(), e->ExceptionRecord->ExceptionCode);
     if (e->ExceptionRecord->ExceptionCode == EXCEPTION_ACCESS_VIOLATION) fprintf(f, ", %s %p", e->ExceptionRecord->ExceptionInformation[0] ? "writing" : "reading", (void*)e->ExceptionRecord->ExceptionInformation[1]);
     fprintf(f, "\n"); CONTEXT c = *e->ContextRecord;
     for (int i = 0; i < 40 && c.Rip; i++) {
@@ -1241,9 +1241,9 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
     int workW = work.right - work.left, workH = work.bottom - work.top;
     bool fill = !argW || W >= workW || H >= workH;            // no --size, or one the screen cannot hold: maximized
     int X = work.left + std::max(0, (workW - W) / 2), Y = work.top + std::max(0, (workH - H) / 2);   // else centred
-    g_hwnd = CreateWindowW(wc.lpszClassName, L"LeonidaWalker", WS_OVERLAPPEDWINDOW, X, Y, std::min(W, workW), std::min(H, workH),
+    g_hwnd = CreateWindowW(wc.lpszClassName, L"ViceWalker", WS_OVERLAPPEDWINDOW, X, Y, std::min(W, workW), std::min(H, workH),
                            nullptr, nullptr, hInst, nullptr);
-    if (!CreateDevice(g_hwnd, !argDx11)) { CleanupDevice(); MessageBoxW(nullptr, L"Could not initialize Direct3D.", L"LeonidaWalker", MB_ICONERROR); return 1; }
+    if (!CreateDevice(g_hwnd, !argDx11)) { CleanupDevice(); MessageBoxW(nullptr, L"Could not initialize Direct3D.", L"ViceWalker", MB_ICONERROR); return 1; }
     DragAcceptFiles(g_hwnd, TRUE);
     ShowWindow(g_hwnd, fill ? SW_SHOWMAXIMIZED : SW_SHOWNORMAL); UpdateWindow(g_hwnd);
 
