@@ -101,17 +101,55 @@ inline std::string Label(const std::string& path) {
 inline bool Is(Kind k,int i) { auto& s=Selected(); return s.kind==k && s.index==i; }
 inline void Pick(Kind k,int i) { Selected()={k,i,{}}; }
 inline void PickRef(Kind k,const std::string& key) { Selected()={k,-1,key}; }
+inline void EntityContext(WorldView& w,int i) {
+    if(!ImGui::BeginPopupContextItem("entity-actions")) return;
+    auto& p=w.project;
+    if(i>=0 && (size_t)i<p.items.size()) {
+        auto& e=p.items[i];
+        int id=(int)w.entityCount()+i;
+        ImGui::TextDisabled("Entity %d",i);
+        if(ImGui::MenuItem("Inspect properties")) Pick(Kind::Entity,i);
+        ImGui::BeginDisabled(e.hidden || e.removed || e.model<0);
+        if(ImGui::MenuItem("Select in viewport")) {Pick(Kind::Entity,i); w.SelectEntity(id);}
+        if(ImGui::MenuItem("Duplicate")) {
+            int copy=w.DuplicateItem(id);
+            if(copy>=0) Pick(Kind::Entity,copy);
+            ImGui::EndDisabled(); ImGui::EndPopup(); return;
+        }
+        ImGui::EndDisabled();
+        if(ImGui::MenuItem(e.hidden || e.removed?"Restore":"Hide")) {
+            bool restore=e.hidden || e.removed;
+            p.Checkpoint(); e.hidden=!restore; e.removed=false; w.ClearSelection(); Pick(Kind::Entity,i);
+        }
+        if(!e.removed && ImGui::MenuItem("Remove from project")) {
+            p.Checkpoint(); e.removed=true; w.ClearSelection(); Pick(Kind::Entity,i);
+        }
+    }
+    ImGui::EndPopup();
+}
+inline void ResourceContext(Kind kind,const std::string& key,const char* action=nullptr) {
+    if(!ImGui::BeginPopupContextItem("resource-actions")) return;
+    if(ImGui::MenuItem("Inspect properties")) PickRef(kind,key);
+    if(action && ImGui::MenuItem(action)) RequestEditor(kind,key);
+    ImGui::EndPopup();
+}
 inline void EntityRow(const editor::Project& p,int i) {
     std::string name=Label(p.items[i].path);
     if(name.empty()) name="Unnamed";
     name+="  ["+std::to_string(i)+"]";
     if(ImGui::Selectable(name.c_str(),Is(Kind::Entity,i))) Pick(Kind::Entity,i);
 }
-inline void CollisionRow(const editor::Project& p,int i) {
+inline void CollisionRow(WorldView& w,int i) {
+    const auto& p=w.project;
     std::string name=p.collisions[i].name;
     if(name.empty()) name="Collision";
     name+="  ["+std::to_string(i)+"]";
     if(ImGui::Selectable(name.c_str(),Is(Kind::Collision,i))) Pick(Kind::Collision,i);
+    if(ImGui::BeginPopupContextItem("collision-actions")) {
+        if(ImGui::MenuItem("Inspect collision")) Pick(Kind::Collision,i);
+        if(ImGui::MenuItem("Open in Model viewer")) OpenCollisionModel(p.collisions[i]);
+        ImGui::EndPopup();
+    }
 }
 inline void DrawResourceGraph(WorldView& w) {
     auto& p=w.project;
@@ -405,9 +443,10 @@ inline void DrawExplorer(WorldView& w,bool hierarchyOnly=false,bool inspectorOnl
                 Pick(Kind::Entity,i);
                 w.SelectEntity((int)w.entityCount()+i,ImGui::GetIO().KeyCtrl);
             }
+            EntityContext(w,i);
             if(open) {
                 for(int c:tree.ownedCollisions[i]) {
-                    ImGui::Indent(12); ImGui::PushID(-1-c); CollisionRow(p,c); ImGui::PopID(); ImGui::Unindent(12);
+                    ImGui::Indent(12); ImGui::PushID(-1-c); CollisionRow(w,c); ImGui::PopID(); ImGui::Unindent(12);
                 }
                 for(auto it=tree.children[i].rbegin();it!=tree.children[i].rend();++it) pending.push_back({*it,row.depth+1});
             }
@@ -420,6 +459,7 @@ inline void DrawExplorer(WorldView& w,bool hierarchyOnly=false,bool inspectorOnl
         for(const auto& a:p.archetypes) {
             ImGui::PushID(a.id.c_str());
             if(ImGui::Selectable(a.name.c_str(),s.kind==Kind::Archetype && s.key==a.id)) PickRef(Kind::Archetype,a.id);
+            ResourceContext(Kind::Archetype,a.id,"Edit archetype");
             ImGui::PopID();
         }
         ImGui::TreePop();
@@ -429,17 +469,32 @@ inline void DrawExplorer(WorldView& w,bool hierarchyOnly=false,bool inspectorOnl
             const auto& a=p.interiors[i]; ImGui::PushID(a.id.c_str());
             bool open=ImGui::TreeNodeEx("interior",ImGuiTreeNodeFlags_OpenOnArrow,"%s",a.name.c_str());
             if(ImGui::IsItemClicked() && !ImGui::IsItemToggledOpen()) Pick(Kind::Interior,(int)i);
+            if(ImGui::BeginPopupContextItem("interior-actions")) {
+                if(ImGui::MenuItem("Inspect properties")) Pick(Kind::Interior,(int)i);
+                if(ImGui::MenuItem("Edit interior")) RequestEditor(Kind::Interior,a.id);
+                ImGui::EndPopup();
+            }
             if(open) {
                 for(size_t j=0;j<a.rooms.size();++j) {
                     ImGui::PushID(a.rooms[j].id.c_str());
                     if(ImGui::Selectable(a.rooms[j].name.c_str(),s.kind==Kind::Room && s.key==a.rooms[j].id))
                         s={Kind::Room,(int)i,a.rooms[j].id};
+                    if(ImGui::BeginPopupContextItem("room-actions")) {
+                        if(ImGui::MenuItem("Inspect room")) s={Kind::Room,(int)i,a.rooms[j].id};
+                        if(ImGui::MenuItem("Edit interior")) RequestEditor(Kind::Interior,a.id);
+                        ImGui::EndPopup();
+                    }
                     ImGui::PopID();
                 }
                 for(const auto& t:a.portals) {
                     ImGui::PushID(t.id.c_str());
                     if(ImGui::Selectable(("Portal "+t.id).c_str(),s.kind==Kind::Portal && s.key==t.id))
                         s={Kind::Portal,(int)i,t.id};
+                    if(ImGui::BeginPopupContextItem("portal-actions")) {
+                        if(ImGui::MenuItem("Inspect portal")) s={Kind::Portal,(int)i,t.id};
+                        if(ImGui::MenuItem("Edit interior")) RequestEditor(Kind::Interior,a.id);
+                        ImGui::EndPopup();
+                    }
                     ImGui::PopID();
                 }
                 ImGui::TreePop();
@@ -452,18 +507,20 @@ inline void DrawExplorer(WorldView& w,bool hierarchyOnly=false,bool inspectorOnl
         for(const auto& a:p.assets) if(matches(a->name)) {
             ImGui::PushID(a->id.c_str());
             if(ImGui::Selectable((a->name+" (project asset)").c_str(),s.kind==Kind::Asset && s.key==a->id)) PickRef(Kind::Asset,a->id);
+            ResourceContext(Kind::Asset,a->id,"Edit asset");
             ImGui::PopID();
         }
         for(const auto& [key,refs]:tree.models) if(matches(key)) {
             ImGui::PushID(key.c_str());
             if(ImGui::Selectable(key.c_str(),s.kind==Kind::Model && s.key==key)) PickRef(Kind::Model,key);
+            ResourceContext(Kind::Model,key);
             ImGui::PopID();
         }
         ImGui::TreePop();
     }
     if(ImGui::TreeNode("Collisions")) {
         for(int i:tree.freeCollisions) if(matches(p.collisions[i].name)) {
-            ImGui::PushID(i); CollisionRow(p,i); ImGui::PopID();
+            ImGui::PushID(i); CollisionRow(w,i); ImGui::PopID();
         }
         ImGui::TextDisabled("Attached collisions appear under entities.");
         ImGui::TreePop();
@@ -495,10 +552,12 @@ inline void DrawExplorer(WorldView& w,bool hierarchyOnly=false,bool inspectorOnl
     if(hierarchyOnly) return;
     ImGui::BeginChild("projectproperties");
     auto matrix=[](const editor::Matrix& m) { ImGui::Text("Position %.3f, %.3f, %.3f",m[3],m[7],m[11]); };
+    if(ImGui::CollapsingHeader("Resource properties",ImGuiTreeNodeFlags_DefaultOpen)) {
     if(s.kind==Kind::Entity && s.index>=0 && (size_t)s.index<p.items.size()) {
         auto& e=p.items[s.index];
         ImGui::TextWrapped("%s",e.path.c_str());
         ImGui::Text("Entity %d | Parent %d",s.index,e.parent);
+        if(ImGui::CollapsingHeader("Hierarchy and associations",ImGuiTreeNodeFlags_DefaultOpen)) {
         if(e.parent>=0 && (size_t)e.parent<p.items.size() && ImGui::SmallButton("Inspect parent"))
             Pick(Kind::Entity,e.parent);
         if(ImGui::TreeNode("LOD hierarchy")) {
@@ -530,6 +589,9 @@ inline void DrawExplorer(WorldView& w,bool hierarchyOnly=false,bool inspectorOnl
             }
         }
         ImGui::Text("%zu children | %zu collisions",tree.children[s.index].size(),tree.ownedCollisions[s.index].size());
+        ImGui::TextWrapped("Interior: %s",e.interior.empty()?"None":e.interior.c_str());
+        ImGui::TextWrapped("Collision: %s",e.collision.empty()?"None":e.collision.c_str());
+        }
         bool hidden=e.hidden;
         if(ImGui::Checkbox("Hidden",&hidden)) { p.Checkpoint(); e.hidden=hidden; checked=false; w.ClearSelection(); }
         ImGui::BeginDisabled(e.model<0 || e.hidden || e.removed);
@@ -552,8 +614,6 @@ inline void DrawExplorer(WorldView& w,bool hierarchyOnly=false,bool inspectorOnl
                         center[2]-sinf(w.pitch)*d,w.yaw*57.2957795f,w.pitch*57.2957795f);
         }
         ImGui::EndDisabled();
-        ImGui::TextWrapped("Interior: %s",e.interior.empty()?"None":e.interior.c_str());
-        ImGui::TextWrapped("Collision: %s",e.collision.empty()?"None":e.collision.c_str());
         if(std::find(w.editSelection.begin(),w.editSelection.end(),(int)w.entityCount()+s.index)!=w.editSelection.end())
             world_editor_ui::TransformFields(w);
     } else if(s.kind==Kind::Collision && s.index>=0 && (size_t)s.index<p.collisions.size()) {
@@ -598,6 +658,7 @@ inline void DrawExplorer(WorldView& w,bool hierarchyOnly=false,bool inspectorOnl
         auto it=map.find(s.key);
         if(it!=map.end()) for(int i:it->second) { ImGui::PushID(i); EntityRow(p,i); ImGui::PopID(); }
     } else ImGui::TextDisabled("Select a project resource.");
+    }
     if(checked && ImGui::CollapsingHeader("Validation results")) {
         for(size_t j=0;j<issues.size();++j) {
             auto& issue=issues[j]; ImGui::PushID((int)j);

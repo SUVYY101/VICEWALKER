@@ -43,11 +43,24 @@ struct Settings {
         for(int n:{ImGuiCol_ChildBg,ImGuiCol_PopupBg,ImGuiCol_MenuBarBg,ImGuiCol_Tab,ImGuiCol_TableHeaderBg}) c[n]=panel;
         for(int n:{ImGuiCol_Border,ImGuiCol_Separator,ImGuiCol_TableBorderStrong,ImGuiCol_TableBorderLight}) c[n]=border;
         for(int n:{ImGuiCol_FrameBg,ImGuiCol_ScrollbarBg}) c[n]=field;
+        c[ImGuiCol_Text]=rgb(230,233,240);
+        c[ImGuiCol_TextDisabled]=rgb(153,161,175);
+        c[ImGuiCol_TitleBg]=bg;
+        c[ImGuiCol_TitleBgActive]=panel;
+        c[ImGuiCol_TitleBgCollapsed]=bg;
+        c[ImGuiCol_TabDimmed]=panel;
+        c[ImGuiCol_TabDimmedSelected]=selectedBg;
+        c[ImGuiCol_ResizeGrip]=border;
+        c[ImGuiCol_NavHighlight]=accent;
+        c[ImGuiCol_DragDropTarget]=accent;
         for(int n:{ImGuiCol_Button,ImGuiCol_ScrollbarGrab}) c[n]=border;
         for(int n:{ImGuiCol_ButtonHovered,ImGuiCol_FrameBgHovered,ImGuiCol_HeaderHovered,ImGuiCol_TabHovered}) c[n]=hover;
-        for(int n:{ImGuiCol_ButtonActive,ImGuiCol_FrameBgActive,ImGuiCol_HeaderActive,ImGuiCol_ScrollbarGrabActive}) c[n]=active;
+        for(int n:{ImGuiCol_ButtonActive,ImGuiCol_FrameBgActive,ImGuiCol_HeaderActive,ImGuiCol_ScrollbarGrabActive,ImGuiCol_ResizeGripActive}) c[n]=active;
+        c[ImGuiCol_ScrollbarGrabHovered]=hover;
+        c[ImGuiCol_ResizeGripHovered]=hover;
         for(int n:{ImGuiCol_Header,ImGuiCol_TabSelected}) c[n]=selectedBg;
-        for(int n:{ImGuiCol_CheckMark,ImGuiCol_SliderGrab,ImGuiCol_TabSelectedOverline,ImGuiCol_PlotHistogram}) c[n]=accent;
+        for(int n:{ImGuiCol_CheckMark,ImGuiCol_SliderGrab,ImGuiCol_SliderGrabActive,ImGuiCol_TabSelectedOverline,ImGuiCol_PlotHistogram}) c[n]=accent;
+        c[ImGuiCol_TextSelectedBg]=selectedBg;
         if(theme==1) {
             c[ImGuiCol_SliderGrab]=rgb(255,166,55);
             c[ImGuiCol_ScrollbarGrabActive]=rgb(255,166,55);

@@ -1,22 +1,52 @@
 # Native resource audit
 
-Development by suvyy.
+Development by suvyy. Scope is read-only inspection of the checked-in implementation and public references. No game archive was opened for this audit.
 
-## Read-only evidence
+## Evidence levels
 
-The existing native reader is implemented in native_collision_preview.h and native_collision_decode.h. These observations describe the supported reader paths. Synthetic tests exercise the decoder. They do not establish a complete game writer specification.
+* Confirmed here means a behavior is exercised by a synthetic test or directly visible in the implementation. It does not establish runtime compatibility.
+* Inferred means a reader or public reference assigns a meaning without independent native validation.
+* Unknown means the field or structure has no established interpretation.
 
-| Resource | Existing reader path |
-| --- | --- |
-| Version 2 | Embedded bound pointer at resource offset 0xC8 |
-| Version 3 | Fragment pointer at 0x10, then physics bound pointer at fragment offset 0x20 |
-| Version 4 | Drawable pointer array at 0x30, then bound pointer at drawable offset 0xC8 |
-| Version 6 | Root bound at offset zero |
+## Reader inventory
 
-Pointers are resolved through the resource reader. They are not raw file offsets. The bound reader checks the kind byte at 0x10, maximum bounds at 0x20 and minimum bounds at 0x30. Composite bounds use child and transform pointers at 0x70 and 0x78 and a count at 0x9A. The decoder limits nesting and geometry size.
+| Area | Entry points | Coverage and limits |
+| --- | --- | --- |
+| Archive and resource addressing | src/rpf9.h, src/rpf9.cpp | Read-only archive access and system/graphics pointer translation. Existing optional crypt dependency is preserved. No protection bypass was added or used. |
+| Structured resources | src/pres.h, src/readers.cpp | PSIN and 0DRP table readers, partial field interpretation. World index uses versions 73 and 74 in src/world_index.cpp. Unknown schemas and fields remain incomplete. |
+| Drawables and fragments | src/native_mesh.cpp, src/native_mesh.h | Versions 2, 3 and 4, supported geometry, LOD and shader parameters. Static extraction does not prove full shader or rig compatibility. |
+| Bounds and collision | src/native_collision_decode.h, src/native_collision_preview.h, src/readers.cpp | Version 6 bounds and selected embedded bounds in versions 2–4. Supported primitive and mesh paths only. Transforms and material IDs are interpreted by existing code. |
+| Texture dictionaries | src/texdict.cpp | Version 5 dispatch in readers.cpp. Metadata, tiled pixel layout and selected DXGI formats. Arrays and cubes are not fully validated. |
+| Other inspection | src/readers.cpp | Version dispatch includes 15–18, 67, 69, 70, 72, 77–79, 86, 88, 95, 99–103, 109, 110, 114. These are partial inspection paths, not round-trip support. |
 
-The material identifier combines fields at 0x4C and 0x5C for supported primitive kinds. Unknown IDs are retained. Undocumented flag bits remain unverified.
+## Field evidence
 
-## Writer boundary
+Texture width at 0x38, height at 0x3A, depth at 0x3C, format at 0x3F and mip count at 0x42 are exercised by a synthetic metadata fixture. Dictionary pointers and counts at 0x20/0x28 and 0x30/0x38 are also exercised. Their native semantics still need independent fixture verification. The name-block offset and type byte at 0x60 are inferred. Flags at 0x10 and the size field at 0x08 remain unknown or inferred.
 
-LWResource v1 is an original editor format documented in WORLD_DEVELOPMENT.md. Its round-trip tests cover project assets only. A native game writer still needs independently validated pointer relocation, allocation, alignment, version and container rules. No original archive is opened for writing.
+Bounds kind and extents are checked by existing synthetic tests. Composite transforms and material ID composition are reader assumptions. Unknown material IDs are retained by the collision reader. Pointer interpretation, allocation rules, relocation and complete dependency lists remain unverified for writing.
+
+## Public references and licensing
+
+* [SixNG at 10cc6e2](https://github.com/holdmysocks/SixNG/tree/10cc6e2ec3758e4aa696a745a72b6f85ad8af9ca) documents texture and material interpretations in its Rust source. Its repository declares GPL-3.0. No code was copied or linked.
+* [CodeWalker](https://github.com/dexyfex/CodeWalker) is a GTA V workflow reference. GitHub returned no detected license in repository metadata. Do not assume permission to reuse code or compatibility of formats.
+* [LeonidaWalker](https://github.com/Atlantic1929/LeonidaWalker) is the foundation. Its MIT notice and the additional notices in NOTICES.md remain applicable. OpenVI-derived components have separate provenance and permission notes.
+
+These observations do not establish a native writer. No native archive was modified or accessed for the audit.
+
+## Verification results
+
+### Verified
+
+Windows Release build succeeded. All five CTest suites passed, including the two new synthetic suites. The existing native texture list reader accepted a constructed one-record dictionary and rejected a truncated record. VWSF serialization passed deterministic, malformed-input and second-reader checks.
+
+### Failed experiment
+
+A constructed name block with its string at offset +8 returned an empty name from the current reader. The test prints this diagnostic without treating the external layout as a verified native specification. This is a synthetic disagreement, not proof of failure on every native file.
+
+### Unknown structures
+
+Texture flags, size semantics, name-block variants, GPU allocation and mip-tail details remain unverified. Native material channel meaning varies by shader. Native container writing, relocations, unknown field preservation and full dependency coverage are unresolved.
+
+### Remaining blockers
+
+Obtain an authorized read-only reference with independently known texture metadata and pixels. Compare name layout, formats, mip and slice output with an independent reader. Establish native container and relocation rules before considering any writer. An authorized runtime test is required before claiming native compatibility. Phase E remains deferred.

@@ -396,3 +396,73 @@ Development by suvyy.
 1. Increased contrast and saturation in Vice Neon, Modern Graphite and Ocean Teal. Added orange slider and cyan histogram accents to Vice Neon. Original remains unchanged.
 2. Recaptured all four theme screenshots and the README comparison from the updated build.
 
+
+## 42. Unreleased — Native resource research and validation
+
+Development by suvyy.
+
+1. Audited existing readers and compared public SixNG, CodeWalker and LeonidaWalker references and licensing.
+2. Added standalone synthetic serialization, independent byte-reader checks and texture metadata regression tests.
+3. Documented native compatibility gates, the unresolved texture name-block discrepancy and material limitations.
+4. Kept native export disabled and original archives read-only.
+
+
+## 43. Unreleased — Texture pixel research
+
+Development by suvyy.
+
+1. Added synthetic RGBA8, BGRA8, untile and packed-mip regression checks.
+2. Recorded the linear palette and name-block differences against SixNG research.
+3. Kept native export disabled and existing native readers unchanged.
+
+## 44. Unreleased — Vicerpf compatibility research
+
+Development by suvyy.
+
+1. Documented texture, PSO, map and interior comparisons against the pinned vicerpf revision.
+2. Added an original DX10 DDS fixture to the existing texture regression suite.
+3. Recorded licensing and validation boundaries. Native export remains disabled.
+
+## 45. Unreleased — Outbound compatibility research
+
+Development by suvyy.
+
+1. Shifted research to outbound native compatibility and documented vicerpf's conversion constraints.
+2. Added an isolated original cube probe. Project save/reopen and GLB reimport passed.
+3. Recorded the missing authorized runtime ingestion path and kept native export disabled.
+
+## 46. Unreleased — VI Interiors interchange research
+
+Development by suvyy.
+
+1. Compared room, portal, placement, entity, collision and validation fields against both pinned vi-interiors repositories.
+2. Added an isolated original two-room JSON conversion experiment and regression tests.
+3. Verified the fixture with both upstream checkers. Documented unsupported fields and kept native export disabled.
+
+## 47. Unreleased — Interface polish
+
+Development by suvyy.
+
+1. Harmonized text, navigation, selection and control colors across the existing themes.
+2. Refined workspace panel headers and spacing.
+3. Added a compact view menu for narrow windows and reserved status-bar space for performance metrics.
+4. Built the Windows Release target and passed all five CTest suites. Captured and reviewed a world workspace preview.
+
+## 48. Unreleased — Workspace interaction polish
+
+Development by suvyy.
+
+1. Highlighted panel resize handles and preserved docking, floating and focus controls.
+2. Added contextual project-tree menus for entities, collisions, archetypes, models, interiors, rooms and portals.
+3. Made resource properties and transform sections collapsible.
+4. Added idle session-layout saving and restoration alongside the manual layout slot. Restored floating panels are kept on screen.
+5. Built Windows Release and passed all five existing CTest suites.
+
+## 49. Unreleased — Faster world editing access
+
+Development by suvyy.
+
+1. Added viewport right-click actions for moving, rotating, scaling, duplicating, hiding, inspecting and focusing objects.
+2. Added collapsible panel rails with session-layout persistence and compatibility with existing saved layouts.
+3. Grouped hierarchy and associations in the collapsible property inspector.
+4. Verified Windows Release build, all five CTest suites and an automated world pick with visible gizmo and selection bounds.

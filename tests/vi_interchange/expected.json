@@ -1,0 +1,106 @@
+{
+  "name": "Synthetic two rooms",
+  "author": "suvyy",
+  "description": "Original offline interchange fixture; model names are placeholders.",
+  "outside": [
+    5,
+    20,
+    30,
+    0
+  ],
+  "origin": [
+    10,
+    20,
+    30
+  ],
+  "heading": 0,
+  "rooms": [
+    {
+      "low": [
+        6,
+        18,
+        30.0
+      ],
+      "high": [
+        10,
+        22,
+        33.0
+      ]
+    },
+    {
+      "low": [
+        10,
+        18,
+        30.0
+      ],
+      "high": [
+        14,
+        22,
+        33.0
+      ]
+    }
+  ],
+  "openings": [
+    {
+      "room": 0,
+      "side": "west",
+      "low": [
+        6,
+        19.4,
+        30
+      ],
+      "high": [
+        6,
+        20.6,
+        32.2
+      ]
+    },
+    {
+      "room": 0,
+      "to": 1,
+      "side": "east",
+      "low": [
+        10,
+        19.4,
+        30
+      ],
+      "high": [
+        10,
+        20.6,
+        32.2
+      ]
+    }
+  ],
+  "items": [
+    {
+      "model": "synthetic_crate",
+      "position": [
+        12,
+        20,
+        30
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "model": "synthetic_door",
+      "position": [
+        6,
+        19.45,
+        30
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "outside": true,
+      "door": true
+    }
+  ]
+}

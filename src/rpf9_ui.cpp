@@ -1747,6 +1747,65 @@ void DrawWorldToolbar() {
 
 }
 
+static void FocusWorldObject(WorldView& w,int id) {
+    auto e=w.Entity(id);
+    auto b=w.BoundsFor(id);
+    editor::Vec lo={1e30f,1e30f,1e30f},hi={-1e30f,-1e30f,-1e30f};
+    editor::Matrix m; memcpy(m.data(),e.m,48);
+    for(int n=0;n<8;++n) {
+        editor::Vec v{}; for(int a=0;a<3;++a) v[a]=(n&(1<<a))?b.bmax[a]:b.bmin[a];
+        v=editor::TransformPoint(m,v);
+        for(int a=0;a<3;++a) {lo[a]=std::min(lo[a],v[a]); hi[a]=std::max(hi[a],v[a]);}
+    }
+    editor::Vec c{},half{};
+    for(int a=0;a<3;++a) {c[a]=(lo[a]+hi[a])*.5f; half[a]=(hi[a]-lo[a])*.5f;}
+    float d=std::clamp(std::sqrt(editor::Dot(half,half))*2.8f,4.f,1000.f);
+    w.SetCamera(c[0]-cosf(w.pitch)*cosf(w.yaw)*d,c[1]-cosf(w.pitch)*sinf(w.yaw)*d,
+                c[2]-sinf(w.pitch)*d,w.yaw*57.2957795f,w.pitch*57.2957795f);
+}
+static void WorldObjectMenu(WorldView& w) {
+    static int target=-1;
+    if(w.objectMenuRequested) {
+        w.objectMenuRequested=false; target=w.editSelected;
+        if(target>=0) ImGui::OpenPopup("world-object-actions");
+    }
+    if(!ImGui::BeginPopup("world-object-actions")) return;
+    int slot=w.ProjectIndex(target);
+    bool valid=target>=0 && (slot>=0 || (size_t)target<w.entityCount());
+    if(valid) {
+        ImGui::TextDisabled("Object"); ImGui::Separator();
+        for(int mode=0;mode<3;++mode) {
+            const char* names[]={"Move","Rotate","Scale"};
+            if(ImGui::MenuItem(names[mode])) {
+                world_editor_ui::Mode()=mode;
+                viewport_navigation::State().editing=true;
+                w.SelectEntity(target);
+            }
+        }
+        ImGui::Separator();
+        if(ImGui::MenuItem("Duplicate")) {
+            int copy=w.DuplicateItem(target);
+            if(copy>=0) project_explorer_ui::Pick(project_explorer_ui::Kind::Entity,copy);
+        }
+        if(ImGui::MenuItem("Hide")) {
+            w.project.Checkpoint();
+            int p=w.EditItem(target);
+            if(p>=0) {w.project.items[p].hidden=true; w.project.Touch();}
+            w.ClearSelection(); project_explorer_ui::Selected()={};
+        }
+        if(ImGui::MenuItem("Inspect properties")) {
+            w.SelectEntity(target);
+            if(slot>=0) project_explorer_ui::Pick(project_explorer_ui::Kind::Entity,slot);
+            else project_explorer_ui::Selected()={};
+            auto& layout=world_workspace::Get();
+            layout.focus=false;
+            layout.collapsed[1]=false;
+            if(layout.panels[1].dock==2) layout.panels[1].apply=true;
+        }
+        if(ImGui::MenuItem("Focus object")) {w.SelectEntity(target); FocusWorldObject(w,target);}
+    }
+    ImGui::EndPopup();
+}
 void DrawWorld() {
     WorldView& w = S.world;
     if(!w.empty()) { world_editor_ui::Tick(w); w.collisionPicking=collision_ui::Mode()!=0; collision_ui::Native().enabled=(collision_ui::ShowNative() || collision_ui::ShowInterior()) && collision_ui::Mode()!=0; collision_ui::Native().Tick(S.meshes,IndexPaths(),w.cam,ImGui::GetTime(),w.yaw,w.pitch,ImGui::GetIO().DisplaySize.x/std::max(1.f,ImGui::GetIO().DisplaySize.y)); }
@@ -1792,6 +1851,7 @@ void DrawWorld() {
         // Edit mode controls keyboard shortcuts, independent of gizmo visibility.
         world_editor_ui::Gizmo(w,p0,sz);
     }
+    WorldObjectMenu(w);
     static const bool film = getenv("TTPF_FILM") != nullptr; if (film) return;
 
 }
@@ -2850,6 +2910,7 @@ void Rpf9WorldDraw(float h) {
             project_explorer_ui::Selected()={};
     }
     auto panel=[&](int i) {
+        if(layout.collapsed[i] && layout.panels[i].dock<2) {world_workspace::Rail(i); return;}
         world_workspace::Header(i);
         if(i==0) {
             if(!S.world.empty()) {
@@ -2885,32 +2946,46 @@ void Rpf9WorldDraw(float h) {
         }
     };
     float budget=std::max(0.f,width-330.f);
-    float lw=left>=0?std::min(layout.left,budget*.5f):0;
+    float lw=left>=0?(layout.collapsed[left]?46.f:std::min(layout.left,budget*.5f)):0;
     bool compact=!layout.focus && width>=400 && width<700 &&
         (layout.panels[0].dock!=2 || layout.panels[1].dock!=2);
-    float rw=compact?std::min(260.f,width*.42f):(right>=0?std::min(layout.right,budget-lw):0);
+    bool compactRails=compact && (layout.panels[0].dock==2 || layout.collapsed[0]) &&
+                                  (layout.panels[1].dock==2 || layout.collapsed[1]);
+    float rw=compact?(compactRails?46.f:std::min(260.f,width*.42f)):
+        (right>=0?(layout.collapsed[right]?46.f:std::min(layout.right,budget-lw)):0);
     if(left>=0) {
         ImGui::BeginChild("world-left",ImVec2(lw,h),ImGuiChildFlags_Borders); panel(left); ImGui::EndChild();
-        ImGui::SameLine(0,2); world_workspace::Splitter("##left-split",layout.left,1,700,180); ImGui::SameLine(0,2);
+        ImGui::SameLine(0,2);
+        if(layout.collapsed[left]) ImGui::Dummy(ImVec2(5,h));
+        else world_workspace::Splitter("##left-split",layout.left,1,700,180);
+        ImGui::SameLine(0,2);
     }
     float cw=std::max(20.f,width-lw-rw-(left>=0?9.f:0)-((right>=0 || compact)?9.f:0)-spacing);
     ImGui::BeginChild("wcenter",ImVec2(cw,h),ImGuiChildFlags_Borders,ImGuiWindowFlags_NoScrollbar|ImGuiWindowFlags_NoScrollWithMouse);
     DrawWorld(); ImGui::EndChild();
     if(compact) {
         ImGui::SameLine(0,2); ImGui::BeginChild("world-compact",ImVec2(rw,h),ImGuiChildFlags_Borders);
-        if(ImGui::BeginTabBar("compact-tabs")) {
+        if(compactRails) {
+            for(int i=0;i<2;++i) if(layout.panels[i].dock!=2) world_workspace::Rail(i);
+        } else if(ImGui::BeginTabBar("compact-tabs")) {
             for(int i=0;i<2;++i) if(layout.panels[i].dock!=2 && ImGui::BeginTabItem(world_workspace::Name(i))) {
-                panel(i); ImGui::EndTabItem();
+                if(layout.collapsed[i]) {
+                    if(ImGui::Button("Expand panel")) layout.collapsed[i]=false;
+                } else panel(i);
+                ImGui::EndTabItem();
             }
             ImGui::EndTabBar();
         }
         ImGui::EndChild();
     } else if(right>=0) {
-        ImGui::SameLine(0,2); world_workspace::Splitter("##right-split",layout.right,-1,800,220);
+        ImGui::SameLine(0,2);
+        if(layout.collapsed[right]) ImGui::Dummy(ImVec2(5,h));
+        else world_workspace::Splitter("##right-split",layout.right,-1,800,220);
         ImGui::SameLine(0,2); ImGui::BeginChild("world-right",ImVec2(rw,h),ImGuiChildFlags_Borders);
         panel(right); ImGui::EndChild();
     }
     world_workspace::Floating(panel);
+    world_workspace::SaveSessionWhenIdle();
     DrawSettings();
     if (!S.world.empty()) PumpWorld();
     static bool toModel = GetEnvironmentVariableW(L"TTPF_TO_MODEL", nullptr, 0) > 0;     // testing aid: on to the Model tab
@@ -2953,13 +3028,39 @@ void Rpf9Draw(float h) {
 
 void Rpf9StatusBar() {
     ImGui::TextColored(S.files ? C_OK : S.started ? C_BAD : C_WARN, "%s", S.files ? "Game files open" : S.started ? "Game files not open" : "Game files");
-    if (S.files && S.files->busy()) { ImGui::SameLine(); ImGui::TextColored(C_WARN, "  working: %s", S.files->busyWhat().c_str()); }
-    if (S.sel >= 0 && S.sel < (int)S.nodes.size()) { ImGui::SameLine(0, 24); ImGui::TextColored(C_DIM, "%s", S.nodes[S.sel].path.c_str()); }
-    if (!S.status.empty()) { ImGui::SameLine(0, 24); ImGui::TextColored(C_ACC, "%s", S.status.c_str()); }
+    char perf[128]="";
     if(S.inWorld) {
-        ImGui::SameLine(0,20);
-        ImGui::TextColored(C_DIM,"%.0f FPS | %.1f ms | VRAM %.0f MiB | %d loading",
+        snprintf(perf,sizeof perf,"%.0f FPS  |  %.1f ms  |  VRAM %.0f MiB  |  %d loading",
             ImGui::GetIO().Framerate,1000.f/std::max(1.f,ImGui::GetIO().Framerate),g_card.local/1048576.,S.world.waiting);
+    }
+    float perfWidth=ImGui::CalcTextSize(perf).x;
+    float right=ImGui::GetWindowWidth()-ImGui::GetStyle().WindowPadding.x-perfWidth;
+    std::string message;
+    if(S.files && S.files->busy()) message="Working: "+S.files->busyWhat();
+    if(S.sel>=0 && S.sel<(int)S.nodes.size()) {
+        if(!message.empty()) message+="  |  ";
+        message+=S.nodes[S.sel].path;
+    }
+    if(!S.status.empty()) {
+        if(!message.empty()) message+="  |  ";
+        message+=S.status;
+    }
+    ImGui::SameLine(0,16);
+    float available=(S.inWorld?right-ImGui::GetCursorPosX()-16:ImGui::GetContentRegionAvail().x);
+    if(available>8 && !message.empty()) {
+        ImVec2 p=ImGui::GetCursorScreenPos();
+        float height=ImGui::GetTextLineHeight();
+        ImGui::Dummy(ImVec2(std::min(available,ImGui::CalcTextSize(message.c_str()).x),height));
+        auto* dl=ImGui::GetWindowDrawList();
+        dl->PushClipRect(p,ImVec2(p.x+available,p.y+height),true);
+        dl->AddText(p,ImGui::GetColorU32(C_DIM),message.c_str());
+        dl->PopClipRect();
+        if(ImGui::IsItemHovered() && ImGui::CalcTextSize(message.c_str()).x>available)
+            ImGui::SetTooltip("%s",message.c_str());
+    }
+    if(S.inWorld && right>0 && right>ImGui::GetCursorPosX()+8) {
+        ImGui::SameLine(right);
+        ImGui::TextColored(C_DIM,"%s",perf);
     }
 }
 

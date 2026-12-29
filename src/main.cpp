@@ -981,15 +981,26 @@ static void DrawFrame() {
             ImGui::TextColored(C_DIM, "UI: Dear ImGui (MIT license)");
             ImGui::EndMenu();
         }
-        // Compact performance readout beside the view selector.
-        toolbar_performance::Draw(ImGui::GetWindowWidth() - 550);
-        // mod seçici
-        ImGui::SameLine(ImGui::GetWindowWidth() - 550);
-        if (ImGui::MenuItem("TTPF textures", nullptr, !g_rpf9)) { g_rpf9 = g_world = g_model = g_clothes = false; }
-        if (ImGui::MenuItem("RPF9 archives", nullptr, g_rpf9 && !g_world && !g_model && !g_clothes)) { g_rpf9 = true; g_world = g_model = g_clothes = false; }
-        if (ImGui::MenuItem("World", nullptr, g_world)) { g_rpf9 = true; g_world = true; g_model = g_clothes = false; }
-        if (ImGui::MenuItem("Model", nullptr, g_model)) { g_rpf9 = g_model = true; g_world = g_clothes = false; }
-        if (ImGui::MenuItem("Clothes", nullptr, g_clothes)) { g_rpf9 = g_clothes = true; g_world = g_model = false; }
+        const char* views[]={"TTPF textures","RPF9 archives","World","Model","Clothes"};
+        auto drawViews=[&]() {
+            if (ImGui::MenuItem(views[0], nullptr, !g_rpf9)) { g_rpf9 = g_world = g_model = g_clothes = false; }
+            if (ImGui::MenuItem(views[1], nullptr, g_rpf9 && !g_world && !g_model && !g_clothes)) { g_rpf9 = true; g_world = g_model = g_clothes = false; }
+            if (ImGui::MenuItem(views[2], nullptr, g_world)) { g_rpf9 = true; g_world = true; g_model = g_clothes = false; }
+            if (ImGui::MenuItem(views[3], nullptr, g_model)) { g_rpf9 = g_model = true; g_world = g_clothes = false; }
+            if (ImGui::MenuItem(views[4], nullptr, g_clothes)) { g_rpf9 = g_clothes = true; g_world = g_model = false; }
+        };
+        float viewsWidth=0;
+        for(const char* label:views)
+            viewsWidth+=ImGui::CalcTextSize(label).x+2*ImGui::GetStyle().FramePadding.x;
+        float start=ImGui::GetWindowWidth()-viewsWidth-ImGui::GetStyle().WindowPadding.x;
+        if(start>ImGui::GetCursorPosX()+16) {
+            toolbar_performance::Draw(start);
+            ImGui::SameLine(start);
+            drawViews();
+        } else if(ImGui::BeginMenu("Views")) {
+            drawViews();
+            ImGui::EndMenu();
+        }
         ImGui::EndMenuBar();
     }
 

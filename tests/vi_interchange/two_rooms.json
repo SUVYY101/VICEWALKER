@@ -1,0 +1,129 @@
+{
+  "version": 3,
+  "interiors": [
+    {
+      "id": "two_rooms",
+      "name": "Synthetic two rooms",
+      "world": [
+        1,
+        0,
+        0,
+        10,
+        0,
+        1,
+        0,
+        20,
+        0,
+        0,
+        1,
+        30
+      ],
+      "rooms": [
+        {
+          "id": "a",
+          "name": "West",
+          "local": [
+            1,
+            0,
+            0,
+            -2,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            1.5
+          ],
+          "half": [
+            2,
+            2,
+            1.5
+          ]
+        },
+        {
+          "id": "b",
+          "name": "East",
+          "local": [
+            1,
+            0,
+            0,
+            2,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            1.5
+          ],
+          "half": [
+            2,
+            2,
+            1.5
+          ]
+        }
+      ],
+      "portals": [
+        {
+          "id": "passage",
+          "front": "a",
+          "back": "b",
+          "vertices": [
+            [
+              0,
+              -0.6,
+              0
+            ],
+            [
+              0,
+              0.6,
+              0
+            ],
+            [
+              0,
+              0.6,
+              2.2
+            ],
+            [
+              0,
+              -0.6,
+              2.2
+            ]
+          ]
+        }
+      ],
+      "sets": []
+    }
+  ],
+  "archetypes": [
+    {
+      "id": "crate",
+      "model": "synthetic_crate"
+    }
+  ],
+  "items": [
+    {
+      "interior": "two_rooms",
+      "archetype": "crate",
+      "room": "b",
+      "matrix": [
+        1,
+        0,
+        0,
+        12,
+        0,
+        1,
+        0,
+        20,
+        0,
+        0,
+        1,
+        30
+      ]
+    }
+  ],
+  "collisions": []
+}

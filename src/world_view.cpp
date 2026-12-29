@@ -2840,7 +2840,12 @@ void WorldView::Draw(float w, float h) {
          ImGui::IsMouseReleased(ImGuiMouseButton_Left) && io.MouseDragMaxDistanceSqr[0]<16));
     collisionClick = collisionPicking && !orbit && !editorDragging && hovered && selectPress;
     // a right click that did not turn the camera
-    bool pick = !orbit && !editorDragging && !collisionPicking && !interiorTool && hovered && selectPress;
+    const ImVec2 rightStart=io.MouseClickedPos[ImGuiMouseButton_Right];
+    bool contextPress=ImGui::IsMouseReleased(ImGuiMouseButton_Right) &&
+        io.MouseDragMaxDistanceSqr[ImGuiMouseButton_Right]<16 &&
+        rightStart.x>=p0.x && rightStart.y>=p0.y && rightStart.x<p0.x+W && rightStart.y<p0.y+H;
+    bool pick = !orbit && !editorDragging && !collisionPicking && !interiorTool &&
+        !io.WantTextInput && hovered && (selectPress || contextPress);
     float pickX = (io.MousePos.x - p0.x) / W, pickY = (io.MousePos.y - p0.y) / H;
     if (orbit) {
         if (active && (ImGui::IsMouseDown(ImGuiMouseButton_Right) || io.KeyShift)) {
@@ -3467,7 +3472,10 @@ void WorldView::Draw(float w, float h) {
         auto ray=viewport.Ray(p0.x+pickX*W,p0.y+pickY*H);
         float dir[3]={ray[0],ray[1],ray[2]};
         Pick(dir, inst, gInst.empty() ? nullptr : gInst[0].r, sizeof(Inst));
-        SelectEntity(hitSel>=0 ? hits[hitSel].entity : -1, ImGui::GetIO().KeyCtrl);
+        int hit=hitSel>=0 ? hits[hitSel].entity : -1;
+        bool alreadySelected=std::find(editSelection.begin(),editSelection.end(),hit)!=editSelection.end();
+        if(!contextPress || !alreadySelected) SelectEntity(hit,contextPress ? false : ImGui::GetIO().KeyCtrl);
+        if(contextPress && editSelected>=0) objectMenuRequested=true;
     }
     if(showMapExtents) {
         for(const auto& map:project.maps) {

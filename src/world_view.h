@@ -286,6 +286,7 @@ public:
     // right click (without dragging): everything under the cursor, nearest first; hitSel is the one chosen
     std::vector<WorldHit> hits; int hitSel = -1, picks = 0;      // picks: counts the clicks
     bool pickNew = false;                  // set by a click, for the owner to clear
+    bool objectMenuRequested = false;
     float pickAt[2] = {-1, -1};            // testing aid: click here (0..1) once everything in view is loaded
 
     editor::Project project;

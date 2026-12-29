@@ -24,3 +24,11 @@ Development by suvyy.
 4. ⬜ Expand DCC and interior regression coverage with complex original assets.
 
 See [LIMITATIONS.md](LIMITATIONS.md) for current constraints and [CHANGELOG.md](CHANGELOG.md) for completed work.
+
+## Native research gates
+
+1. ✅ Audit existing readers and document evidence levels.
+2. ✅ Add synthetic metadata and serialization checks.
+3. ⬜ Resolve the texture name-block discrepancy with authorized reference fixtures.
+4. ⬜ Independently validate one native resource type before enabling export.
+5. ⬜ Evaluate native MLO compatibility only after the minimal resource gate passes.

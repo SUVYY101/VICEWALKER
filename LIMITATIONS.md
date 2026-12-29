@@ -12,3 +12,5 @@ Development by suvyy.
 8. **Uploads** — Project uploads are paced and bounded. Some publishing and texture work remains on the viewport thread.
 
 See [ROADMAP.md](ROADMAP.md) for planned work and [CHANGELOG.md](CHANGELOG.md) for history.
+
+9. **Native research** — Synthetic texture metadata and VWSF serialization tests do not prove native compatibility. The texture name-block interpretation differs from SixNG's documented layout. No independent native fixture or runtime test has resolved it. See [the compatibility matrix](docs/RESOURCE_COMPATIBILITY_MATRIX.md).

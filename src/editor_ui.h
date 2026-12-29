@@ -34,7 +34,7 @@ inline void TransformFields(WorldView& w) {
     static editor::Matrix start{};
     auto e=w.Entity(w.editSelected);
     float pos[3],rot[3],scale[3]; Decompose(e.m,pos,rot,scale);
-    ImGui::SeparatorText("World transform");
+    if(!ImGui::CollapsingHeader("World transform",ImGuiTreeNodeFlags_DefaultOpen)) return;
     auto field=[&](const char* label,float* value,float speed,float lo,float hi) {
         bool changed=ImGui::DragFloat3(label,value,speed,lo,hi);
         if(ImGui::IsItemActivated()) { start=MatrixOf(e); entries=w.BeginTransform(LinkLod()); }
@@ -51,7 +51,8 @@ inline void CollisionFields(WorldView& w,int index) {
     if(index<0 || (size_t)index>=w.project.collisions.size()) return;
     auto& c=w.project.collisions[index];
     float pos[3],rot[3],scale[3]; Decompose(c.transform.data(),pos,rot,scale);
-    ImGui::SeparatorText(c.owner>=0?"Owner-local transform":"World transform");
+    if(!ImGui::CollapsingHeader(c.owner>=0?"Owner-local transform":"World transform",
+                                ImGuiTreeNodeFlags_DefaultOpen)) return;
     auto field=[&](const char* label,float* value,float speed,float lo,float hi) {
         bool changed=ImGui::DragFloat3(label,value,speed,lo,hi);
         if(ImGui::IsItemActivated()) w.project.Checkpoint();
