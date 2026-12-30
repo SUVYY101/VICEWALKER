@@ -2,7 +2,7 @@
 
 <img src="src/vicewalker-icon.png" alt="ViceWalker logo" width="200" height="200">
 
-# ViceWalker
+# ViceWalker https://fluxer.com/channels/1587896084359806976/1587896084359806979
 
 **World editor development by suvyy** — [Editor guide](docs/WORLD_EDITOR.md) · [Workspace and navigation](docs/WORLD_WORKSPACE.md) · [Changelog](CHANGELOG.md)
 
