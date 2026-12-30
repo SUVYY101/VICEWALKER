@@ -43,18 +43,6 @@ ViceWalker is work in progress through Phase 22. It builds on [LeonidaWalker](ht
 
 See [CHANGELOG.md](CHANGELOG.md), [ROADMAP.md](ROADMAP.md) and [LIMITATIONS.md](LIMITATIONS.md).
 
-## Character rendering comparisons
-
-### Phase 67 — Matched character previews
-
-![Phase 66 and 67 full-body previews](docs/character-previews/phase67-compare-body.png)
-
-![Phase 66 and 67 face previews](docs/character-previews/phase67-compare-face.png)
-
-![Phase 66 and 67 side profiles](docs/character-previews/phase67-compare-side.png)
-
-Rows show Phase 66 and Phase 67 using the same characters, outfits, camera settings and synthetic studio HDR. See [rendering notes and measurements](docs/CHARACTER_PREVIEW.md).
-
 ### Phase 66 — Full-body comparison
 
 ![Legacy, Natural, High Fidelity and individual rendering feature comparisons](docs/character-previews/phase66-all-comparison.png)
