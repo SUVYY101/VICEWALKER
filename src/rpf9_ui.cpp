@@ -223,6 +223,8 @@ void LoadSettings() {
         else if (k == "game") b.game = v; else if (k == "exe") b.exe = v; else if (k == "keybank") b.keybank = v; else if (k == "crypt_cfg") b.cryptCfg = v;
         else if (k == "screen") S.cfg.screen = std::clamp(_wtoi(v.c_str()), 0, 16);
         else if (k == "load_threads") S.cfg.loadThreads = std::clamp(_wtoi(v.c_str()), 0, 64);
+        else if (k == "parallax") S.world.parallax = _wtoi(v.c_str()) != 0;
+        else if (k == "translucency") S.world.translucency = _wtoi(v.c_str()) != 0;
     }
     std::error_code ec; if (!fs::exists(fs::path(b.lists) / L"rpf9_names.tsv", ec) && fs::exists(exe / L"data" / L"rpf9_names.tsv", ec)) b.lists = (exe / L"data").wstring();       // (the program was moved)
     if (b.exe.empty() && !b.game.empty()) b.exe = (fs::path(b.game) / L"game_scarlett_master.exe").wstring();
@@ -235,6 +237,7 @@ void SaveSettings() {
       << "\nexe=" << Utf8(b.exe) << "\nkeybank=" << Utf8(b.keybank) << "\ncrypt_cfg=" << Utf8(b.cryptCfg) << "\n";
     if (S.cfg.screen > 0) f << "screen=" << S.cfg.screen << "\n";
     if (S.cfg.loadThreads > 0) f << "load_threads=" << S.cfg.loadThreads << "\n";
+    f << "parallax=" << S.world.parallax << "\ntranslucency=" << S.world.translucency << "\n";
 }
 void CopyField(char* dst, const std::wstring& v) { strncpy_s(dst, 512, Utf8(v).c_str(), _TRUNCATE); }
 
@@ -1441,6 +1444,9 @@ static std::vector<WorldPart> ParseParts(Reply& r) {
         p.overlayMode = pi["overlaymode"].num() != 0;
         auto& tm = pi["tintmask"].arr;
         if (tm.size() == 2) { p.tintMasked = (float)tm[0].num(); p.tintSharpen = (float)tm[1].num(); }
+        if (pi["maskblue"].boolean()) p.tintSharpen = -1 - p.tintSharpen;
+        auto& thin = pi["thinmaps"].arr;
+        for (size_t l = 0; l < thin.size() && l < 2; l++) p.thinMaps[l] = strtoull(thin[l].str().c_str(), nullptr, 16);
         auto& mo = pi["material"].arr;
 
         if (mo.size() == 16) for (int l = 0; l < 16; l++) p.one[l] = (float)mo[l].num();
@@ -2322,6 +2328,8 @@ void DrawWorldOptions() {
     box("Textured", &w.textured, "Off: plain shapes");
     box("Normal maps", &w.normalMaps, "The fine relief of surfaces");
     box("Close-up detail", &w.detail, "The small textures that are added to surfaces near the camera");
+    if (box("Parallax", &w.parallax, "Height marching for supported single-layer PXM materials. Higher GPU cost.")) SaveSettings();
+    if (box("Translucency", &w.translucency, "Backlighting for supported thin materials.")) SaveSettings();
     label("Vehicle wear"); ImGui::SliderFloat("##wear", &w.wear, 0, 1, "%.2f");
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("How worn boats, wrecks and car parts look.\nThe game rolls this for each vehicle; the map files do not store it.");
 

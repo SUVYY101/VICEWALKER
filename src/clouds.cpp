@@ -188,11 +188,13 @@ float4 March(float3 d, float end, float jitter, int most, out float dist) {
     float big = clamp(t0 * 0.018, 25, 320), t = t0 + big * jitter;
     [loop] for (int i = 0; i < most && t < t1; i++) {
         if (t > i0 && t < i1) { t = i1 + big * jitter; continue; }
-        big = clamp(t * 0.018, 25, 320); float ds = fine > 0 ? big / 8 : big;
+        // Grow steps in long, thin cloud layers so the ray can reach the far side.
+        big = clamp(t * 0.018, 25, 320) * (1 + max(i - most * 0.4, 0) * 0.02); float ds = fine > 0 ? big / 8 : big;
         float3 p = kCam.xyz + d * t; float h = High(p); float4 f = h > 0 && h < 1 ? FieldAt(p, h) : 0; float s = Density(p, h, f, 0);
         if (s > 0 && fine <= 0) { fine = 12; t = max(t - big * 0.875, t0); continue; }                      // it began somewhere on the last step
         if (s > 0) {
             s *= saturate((far - t) / 6000);
+            ds = clamp(0.06 / max(s * kDrift.z, 1e-6), ds, big * 0.5);
             float st = exp(-s * kDrift.z * ds), v = T * (1 - st); int n = max(4, (int)(8 * sqrt(T) * saturate(1 - 0.0002 * t)));
             float lit = Through(p, n, 1);
             float3 m = multi.SampleLevel(wrap, float3((p.xy + kDrift.xy) / 32000 + 0.5, clamp(h, 1 / 64.0, 1 - 1 / 64.0)), 0).rgb * kSunL.w;

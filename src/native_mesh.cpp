@@ -13,6 +13,7 @@
 
 #include "hashes.h"
 #include "native_mesh.h"
+#include "packed_tangent.h"
 #include "ttpf.h"
 
 namespace fs = std::filesystem;
@@ -94,6 +95,20 @@ struct Geometry {
         if (!any) j.clear(), w.clear();
     }
     size_t triangles() const { return idx.size() / 3; }
+
+    // Some vertex layouts store the first tangent in the normal's packed word.
+    std::unique_ptr<Stream> NormalTangent() const {
+        if (replaced || r.u8(format + 0x104 + NORMAL) != 0x29 ||
+            r.u8(format + 0xD0 + NORMAL) != 4 || count != size()) return nullptr;
+        auto s = std::make_unique<Stream>();
+        s->k = 4; s->n = count; s->v.resize(count * 4);
+        const uint8_t* p = r.data.data() + vertices + r.u32(format + 4 * NORMAL);
+        for (size_t i = 0; i < count; ++i) {
+            uint32_t u; memcpy(&u, p + i * 4, 4);
+            packed_tangent::Decode(u, &s->v[i * 4]);
+        }
+        return s;
+    }
 
     // the stream of a slot if it has one value a vertex, else null (as the callers want it)
     const Stream* get(int slot) {
@@ -694,9 +709,27 @@ bool NativeMeshes::Impl::MakePart(Geometry& g, const Shader& s, const std::strin
         (part.on("palette") || (value(PALETTE_SHARPEN, 0) > 0 && *std::min_element(second.begin(), second.end()) < 1))) {
         part.set("tintmask", Nums({value(PALETTE_MASKED, 0), value(PALETTE_SHARPEN, 0)}));
         if (value(PALETTE_MASKED, 0) > 0 && has(MATERIAL_MASK)) part.set("masktex", Hex(id(MATERIAL_MASK)));
+        else if (shader == FAR_BUILDING && has(FAR_MATERIAL_B)) {
+            part.set("masktex", Hex(id(FAR_MATERIAL_B))); part.set("maskblue", Yes(true));
+        }
     }
     Vals more; for (double x : second) more.push_back(x <= 0.04045 ? x / 12.92 : pow((x + 0.055) / 1.055, 2.4));
     Add(more, {value(NORMAL_STRENGTH, 1), 0, 1, 1, 0, 0, 1, 0, 0, opacity, (double)In(shader, CUTOUTS), relief, 0});
+    const bool farGround = In(shader, FAR_GROUND) && part.has("diffuse") && has(FAR_BUMP) && has(FAR_GLOSS);
+    if (farGround) more[14] = -2;
+    // The standard PXM material uses the blue channel of its metal map as height.
+    // Keep the native parameters only for the single-layer path implemented below.
+    const double depth = value(DEEP, 0);
+    const bool deepSurface = std::isfinite(depth) && depth > 0 && hasUV && has(METAL_MAP) &&
+        part.has("diffuse") && !part.has("layers") && !part.has("overlay") && !part.has("sdf") && !decal && !flow;
+    if (deepSurface) {
+        const double from = value(DEEP_FROM, 0);
+        more[4] = std::min(depth, 1.0); more[5] = std::isfinite(from) ? Clamp(from, 0, 1) : 0;
+        more[14] = -3; part.set("deep", Yes(true));
+    } else if (!farGround && !decal && !part.has("layers") && !flow && relief == 0) {
+        const double thin = value(TRANSLUCENCY, 0);
+        if (std::isfinite(thin) && thin > 0) more[14] = -Clamp(thin, 0, 1);
+    }
     const bool bare = decal && relief > 0 && hasUV && has(NORMAL_MAP) && !part.has("diffuse") && !part.has("layers") && !part.has("sdf") && !part.has("water");      // relief alone
     if (isOne(FOLIAGE[0]) || isOne(FOLIAGE[1])) { more[13] = 2; for (int i = 0; i < 3; i++) more[4 + i] = value(FOLIAGE_EDGE[i], 0); more[9] = value(FOLIAGE_GAIN, 1); }
     if (In(shader, TERRAIN_DECALS) && (part.has("diffuse") || bare)) {
@@ -725,6 +758,11 @@ bool NativeMeshes::Impl::MakePart(Geometry& g, const Shader& s, const std::strin
         }
     }
     if (decal && !bare && !part.has("diffuse") && !part.has("layers") && !part.has("sdf")) return false;
+    if (farGround && part.has("overlay") && colour1) {
+        Wide(colour1, 1);
+        weights.assign(n * 4, 255);
+        for (size_t i = 0; i < n; ++i) weights[i * 4] = Byte(colour1->at(i, 0));
+    }
     if (flow) {
         // colour0.a: opacity, colour0.b: palette entry; colour2: foam, how far it sways along the normal and the tangent
         auto fid = [&](uint32_t t) { auto it = flowTex.find(t); return it == flowTex.end() ? 0 : it->second; };
@@ -737,6 +775,19 @@ bool NativeMeshes::Impl::MakePart(Geometry& g, const Shader& s, const std::strin
         if (shader == FLOW_FALL && hasUV) { if (flowTex.count(DIFFUSE)) part.set("diffuse", Hex(fid(DIFFUSE))); if (flowTex.count(FLOW_TEXTURE1)) part.set("overlay", Hex(fid(FLOW_TEXTURE1))); }
     }
     if ((part.has("diffuse") || part.has("plain")) && has(METAL_MAP) && shader != CLOTH && !decal && !part.has("layers") && !part.has("sdf") && !part.has("water")) part.set("metalmap", Hex(id(METAL_MAP)));
+    // The distant structure shader uses speculartexture rather than the standard slot.
+    if (shader == FAR_BUILDING && part.has("diffuse") && has(FAR_GLOSS) && !decal)
+        part.set("metalmap", Hex(id(FAR_GLOSS)));
+    if (farGround) {
+        part.set("metalmap", Hex(id(FAR_GLOSS)));
+        if (part.has("overlay") && colour1 && has(FAR_GLOSS2) && has(FAR_BUMP2))
+            part.set("metalmap1", Hex(id(FAR_GLOSS2)));
+        if (has(FAR_MATERIAL_B)) {
+            json::Value thin = Arr(); thin.arr.push_back(Hex(id(FAR_MATERIAL_B)));
+            if (part.has("metalmap1") && has(FAR_MATERIAL_B2)) thin.arr.push_back(Hex(id(FAR_MATERIAL_B2)));
+            part.set("thinmaps", std::move(thin));
+        }
+    }
     if (part.has("twolayer") && !part.on("fade") && has(PAINT_GLOSS0) && has(PAINT_GLOSS1)) { part.set("metalmap", Hex(id(PAINT_GLOSS0))); part.set("metalmap1", Hex(id(PAINT_GLOSS1))); }
     Vals glow;
     const bool glowPlain = In(shader, GLOW_IS_PLAIN), glowSign = In(shader, GLOW_IS_SIGN);
@@ -776,11 +827,31 @@ bool NativeMeshes::Impl::MakePart(Geometry& g, const Shader& s, const std::strin
         add(PAINT_NORMAL); add(PAINT_NORMAL1); if (many) for (auto& t : MORE_TEXTURES) add(t[2]);
     }
     else if (part.on("paint") && has(PAINT_NORMAL)) maps.push_back(id(PAINT_NORMAL));
+    else if (farGround) {
+        maps.push_back(id(FAR_BUMP));
+        if (part.has("metalmap1") && has(FAR_BUMP2)) maps.push_back(id(FAR_BUMP2));
+    }
+    else if (shader == FAR_BUILDING && has(FAR_BUMP) && part.has("diffuse")) maps.push_back(id(FAR_BUMP));
     else if (has(NORMAL_MAP) && (part.has("diffuse") || part.has("layers") || part.has("plain") || bare)) maps.push_back(id(NORMAL_MAP));
     std::vector<int8_t> tangent;
-    if (!maps.empty() && hasUV) if (const Stream* t = Wide(g.get(TANGENT), 3)) {
+    std::unique_ptr<Stream> packedTangent;
+    const Stream* tangentStream = nullptr;
+    if (!maps.empty() && hasUV) {
+        tangentStream = Wide(g.get(TANGENT), 3);
+        if (!tangentStream) {
+            packedTangent = g.NormalTangent();
+            tangentStream = packedTangent.get();
+        }
+    }
+    if (farGround) part.set("normals", Hexes(maps));
+    if (const Stream* t = tangentStream) {
         tangent.resize(n * 4);
-        for (size_t i = 0; i < n; i++) { for (int c = 0; c < 3; c++) tangent[i * 4 + c] = (int8_t)std::min(std::max(nearbyintf(t->at(i, c) * 127), -127.0f), 127.0f); tangent[i * 4 + 3] = t->k > 3 && t->at(i, 3) < 0 ? -127 : 127; }
+        for (size_t i = 0; i < n; i++) {
+            for (int c = 0; c < 3; c++) tangent[i * 4 + c] = (int8_t)std::min(std::max(nearbyintf(t->at(i, c) * 127), -127.0f), 127.0f);
+            const int fmt = packedTangent ? -1 : r.u8(g.format + 0x104 + TANGENT);
+            const float sign = t->k > 3 ? t->at(i, 3) : 1;
+            tangent[i * 4 + 3] = (fmt == -1 ? sign < 0 : (fmt == 0x29 || fmt == 0x18 ? sign < 1.5f : sign < 0)) ? -127 : 127;
+        }
         part.set("normals", Hexes(maps));
     }
     part.set("tangent", Yes(!tangent.empty()));
@@ -800,7 +871,7 @@ bool NativeMeshes::Impl::MakePart(Geometry& g, const Shader& s, const std::strin
         for (size_t i = 0; i < n; i++) { moved.v[i * 2] = uv1->at(i, 0) * sx + ox; moved.v[i * 2 + 1] = 1 - (1 - uv1->at(i, 1)) * sy + oy; }
         uv1 = &moved;
     }
-    const Stream* uv2 = (part.has("terrain") || part.has("glowover")) && hasUV ? g.get(UV2) : nullptr;
+    const Stream* uv2 = (part.has("terrain") || part.has("glowover") || deepSurface) && hasUV ? g.get(UV2) : nullptr;
     // A room behind the glass: where in it a point lies (texcoord2), its measures (colour2, texcoord3), which way is along the wall
     struct Behind { int8_t t[4]; uint8_t c[4]; float uv[2]; }; std::vector<Behind> behind;
     if (In(shader, ROOM_SHADERS) && hasUV && !decal && !part.on("fade") && (part.has("diffuse") || part.has("twolayer")) && has(ROOM_TEXTURES[0]) && has(ROOM_TEXTURES[1])) {

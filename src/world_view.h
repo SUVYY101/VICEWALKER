@@ -74,6 +74,7 @@ struct WorldSubmesh {
     uint64_t normals[4];                                                      // normal maps (one, or one per terrain layer)
     float one[16] = {1, 1, 1, 1, 0, 1, 1, 0, 0, 1, 0, 0, 1, 0, 0, 0};   // material constants, laid out as one0..one3 of the shader
     uint64_t metalMap = 0, metalMap1 = 0;                                                    // r metalness, g roughness; metalMap1: of a second layer
+    uint64_t thinMaps[2] = {};
     uint64_t overlay = 0;                                                     // plain diffuse: grime / advert layer (uv1)
     bool overlayMode = false;                                                 // that layer is an "overlay" blend, not a mix
     uint64_t maskTex = 0;                                                     // its alpha holds the palette colour back
@@ -147,6 +148,7 @@ struct WorldPart {
     float one[16] = {1, 1, 1, 1, 0, 1, 1, 0, 0, 1, 0, 0, 1, 0, 0, 0};   // material constants (see WorldSubmesh)
 
     uint64_t metalMap = 0, metalMap1 = 0;               // r metalness, g roughness; metalMap1: of a second layer
+    uint64_t thinMaps[2] = {};
     uint64_t maskTex = 0; float tintMasked = -1, tintSharpen = 0;   // palette colour held back by a mask's alpha
     bool detail = false; float detailK[32] = {}; uint32_t detailTable[16] = {};                   // close-up detail, laid out as cbuffer D of the shader
     bool fade = false;                   // overlay (leaf litter): always blended, by its weights' r (colour0.a)
@@ -259,6 +261,8 @@ public:
     bool interiors = true;      // draw what is inside buildings
     float wear = 0.5f;          // vehicle props: how old they look (the game rolls it for each vehicle)
     bool normalMaps = true;     // per-pixel normals where a part has a normal map and tangents
+    bool parallax = false;      // optional height-map marching on supported PXM materials
+    bool translucency = true;   // light transmitted through supported thin materials
     bool rtShadows = true;      // ray traced sun shadows (Direct3D 12 with DXR 1.1 only)
     float rtDistance = 1500;    // entities further than this cast no shadow
     float waterLevel = 0.0f;

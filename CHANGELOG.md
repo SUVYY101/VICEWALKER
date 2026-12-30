@@ -466,3 +466,43 @@ Development by suvyy.
 2. Added collapsible panel rails with session-layout persistence and compatibility with existing saved layouts.
 3. Grouped hierarchy and associations in the collapsible property inspector.
 4. Verified Windows Release build, all five CTest suites and an automated world pick with visible gizmo and selection bounds.
+
+## 50. Unreleased — Workspace input verification
+
+Development by suvyy.
+
+1. Aligned right-click selection and context-menu thresholds with the lighting drag threshold to prevent short navigation drags becoming clicks.
+2. Verified a collapsed panel restores after restarting Windows ViceWalker and checked gizmo dragging with the panel collapsed.
+
+## 51. Unreleased — LeonidaWalker 0.3.0 integration audit
+
+Development by suvyy. Upstream research and adapted rendering code by Atlantic1929.
+
+1. Compared the 0.3.0 release with ViceWalker on a separate development branch. Preserved the editor architecture and project formats.
+2. Added packed normal tangent reconstruction and handedness handling, with synthetic regression coverage.
+3. Adapted the upstream cloud marching step adjustment.
+4. Documented deferred terrain tessellation, parallax, LOD material, alpha-tested shadow and translucency work in [the integration audit](docs/LEONIDAWALKER_030_AUDIT.md).
+5. Built Windows Release, passed all five regression suites, checked live picking and move/undo, and sampled the default aerial view on the RX 6750 XT. Raw counters are in docs/benchmarks. Native export remains disabled.
+## 52. Unreleased — Distant structure materials
+
+Development by suvyy. Material slot reference by Atlantic1929.
+
+1. Recognized the upstream distant structure bump and specular texture slots and routed them through the existing normal and metallic/roughness paths.
+2. Built Windows Release. Far-ground layering, palette masks and visual validation of native LOD scenes remain pending. Tessellation, parallax, transmission and alpha-tested ray shadows remain deferred.
+
+## 53. Unreleased — Material rendering follow-up
+
+Development by suvyy. Rendering references adapted from LeonidaWalker by Atlantic1929.
+
+1. Added supported distant-ground world-space normals, gloss and second-layer blending.
+2. Added optional single-layer height-map parallax and thin-surface transmission controls, saved with user settings.
+3. Built Windows Release, passed all five regression suites and smoke-tested world loading in the rebuilt executable.
+4. Terrain tessellation, alpha-tested ray shadows and complete native material parity remain unfinished. Native export remains disabled.
+
+## 54. Unreleased — Distant material refinement
+
+Update author and ViceWalker integration by suvyy. Original LeonidaWalker renderer and material research by [Atlantic1929](https://github.com/Atlantic1929/LeonidaWalker).
+
+1. Added blue-channel palette masking for supported distant structures and green-channel transmission maps for distant ground.
+2. Corrected second-layer distant-ground gloss binding.
+3. Terrain tessellation and alpha-tested ray shadows remain unfinished. Native material appearance still needs targeted visual validation.

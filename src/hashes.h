@@ -79,6 +79,12 @@ constexpr uint32_t FLOW_NORMAL1 = 0xAD2AB117;
 constexpr uint32_t FLOW_TEXTURE1 = 0xED5F5957;
 constexpr uint32_t NORMAL_MAP = 0x1E77BF4C;
 constexpr uint32_t METAL_MAP = 0xC6F46E79;
+constexpr uint32_t DEEP = 0x38757622, DEEP_FROM = 0x13BA4503, TRANSLUCENCY = 0x8B8582AC;
+// LeonidaWalker 0.3.0 structure_lod_wetness material and its texture slots.
+constexpr uint32_t FAR_BUILDING = 0x5E1DCC16, FAR_BUMP = 0xD7C38241, FAR_GLOSS = 0x9E3722E4;
+constexpr uint32_t FAR_GROUND[] = {0xD76AD078, 0x31873A26};
+constexpr uint32_t FAR_BUMP2 = 0x5462ABC0, FAR_GLOSS2 = 0xC7F84D36;
+constexpr uint32_t FAR_MATERIAL_B = 0xFFB38CD5, FAR_MATERIAL_B2 = 0x8EB4938D;
 // glass with a room behind it: standard_interior, standard_2lyr_interior, .._pxm_interior, .._curved_interior. Its pictures (colours and light
 // of the six walls, the furniture), then its constants as the shader wants them (cbuffer R)
 constexpr uint32_t ROOM_SHADERS[] = {0xB77D4C90, 0x281E9287, 0x4DBCAECB, 0x6D8B28B2};

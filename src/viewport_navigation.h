@@ -95,7 +95,9 @@ inline bool SelectionPressed() {
     int k=Get().keys[Select];
     if(k<MouseBase) return ImGui::IsKeyPressed((ImGuiKey)k,false);
     int b=k-MouseBase;
-    return ImGui::IsMouseReleased((ImGuiMouseButton)b) && ImGui::GetIO().MouseDragMaxDistanceSqr[b]<16;
+    // Right-button navigation starts at 2 pixels. Do not turn that drag into a selection.
+    float clickLimit = b==ImGuiMouseButton_Right ? 4.f : 16.f;
+    return ImGui::IsMouseReleased((ImGuiMouseButton)b) && ImGui::GetIO().MouseDragMaxDistanceSqr[b]<clickLimit;
 }
 inline std::string KeyName(int k) {
     if(k>=MouseBase) {static const char* m[]={"Mouse left","Mouse right","Mouse middle","Mouse X1","Mouse X2"}; return m[k-MouseBase];}

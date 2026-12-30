@@ -154,6 +154,9 @@ Texture2DArray ramps : register(t26);               // the vehicles' colour ramp
 cbuffer V : register(b3) { float4 vk[2560]; };      // vehicle props: 10 rows a material (openvi_vehicles.py lays them out)
 Texture2D gloss : register(t27);                     // r metalness, g roughness (there where onePad is 1)
 Texture2D gloss1 : register(t33);                    // ... of a two-layer material's layer 1
+Texture2D heightMap : register(t52);
+Texture2D farThin0 : register(t53);
+Texture2D farThin1 : register(t54);
 Texture2D noiseA : register(t24);                    // the game's noise images: three independent channels ...
 Texture2D noiseB : register(t25);                    // ... and "perlinnoise"
 cbuffer G : register(b5) { float4 gCol; float4 gPow; float4 gHow; float4 gOver; };      // a surface that shines (WorldPart::glow)
@@ -567,6 +570,26 @@ float3 RoomBehind(VO i, float a, inout float3 wall) {
 }
 #endif
 )" R"(
+// Single-layer height march adapted from LeonidaWalker 0.3.0 (MIT).
+float2 ParallaxUV(VO i) {
+    const float3 n = normalize(i.n), t = normalize(i.tg.xyz - n * dot(n, i.tg.xyz));
+    const float3 b = cross(n, t) * (i.tg.w < 0 ? -1 : 1), v = normalize(cam.xyz - i.w);
+    const float up = abs(dot(v, n)), dist = length(cam.xyz - i.w);
+    const float much = (1 - saturate((dist - 3) / 15)) * (1 - saturate(i.uv2.x)) * saturate(4 * (1 - up));
+    if (much <= 0) return 0;
+    float2 to = float2(dot(v, t), dot(v, b)) / max(max(clamp(1 - i.uv2.y, 0.1, 1), up), 0.1) * much;
+    const float2 dx = ddx(i.uv), dy = ddy(i.uv);
+    const float steps = floor(15 - 14 * saturate(0.8 * saturate((dist - 3) / 15) + 0.2 * up)) * 3;
+    float2 at = i.uv + to * tdHigh, go = -to * tdLow / steps;
+    float ray = 1, was = 1, high = heightMap.SampleGrad(smp, at, dx, dy).b + 1e-6, before = high;
+    [loop] for (int k = 0; k < 45 && high < ray; ++k) {
+        was = ray; before = high; at += go; ray -= 1 / steps;
+        high = heightMap.SampleGrad(smp, at, dx, dy).b;
+    }
+    const float a = was - before, c = ray - high;
+    const float hit = saturate(a - c > 1e-6 ? (a * ray - was * c) / (a - c) : high);
+    return to * (tdHigh - (1 - hit) * tdLow);
+}
 PO ps(VO i) {
     GradeAt(i.p.y * grEye.w);
     PO o; o.a = o.n = 0; o.d = 0; UnderClouds(i.w);
@@ -577,6 +600,8 @@ PO ps(VO i) {
         clip(i.fd > 0 ? (1 - i.fd) - d : d + i.fd);
     }
     if (params.z > 0.5) { o.c = float4(Paint(float3(0.9, 0.75, 0.3)), 1); return o; }
+    [branch] if (onePad > 0.5 && relief < -2.5 && dot(i.tg.xyz, i.tg.xyz) > 1e-4)
+        i.uv += ParallaxUV(i);
     if (params.w > 0.5) {                          // sea: flat colour, brighter towards the horizon
         float3 v = normalize(cam.xyz - i.w);
         float fr = pow(1 - saturate(v.z), 4);
@@ -778,14 +803,15 @@ PO ps(VO i) {
             base = pow(max(lerp(c, v, tdAmount * (tdByAlpha != 0 ? m1.a : 1)), 0), 1 / 2.2);
         } else {                                   // held back by the mask; sharpened: white - palette - second colour
             float q = 1;
-            if (mat.x > 0) q = 1 - (1 - tex1.Sample(smp, i.uv).a) * mat.x;
-            float3 c = lerp(1, pal, q + mat.y * (smoothstep(0, 1, 2 * q) - q));
-            c = lerp(c, colour2, mat.y * smoothstep(0, 1, 2 * q - 1));
+            if (mat.x > 0) { float4 mask = tex1.Sample(smp, i.uv); q = 1 - (1 - (mat.y < 0 ? mask.b : mask.a)) * mat.x; }
+            float sharp = mat.y < 0 ? -1 - mat.y : mat.y;
+            float3 c = lerp(1, pal, q + sharp * (smoothstep(0, 1, 2 * q) - q));
+            c = lerp(c, colour2, sharp * smoothstep(0, 1, 2 * q - 1));
             base = t.rgb * pow(max(c, 0), 1 / 2.2);
         }
         if (LAYW > 2.5) {                         // overlay layer on uv1 (grime, adverts): its alpha x colour0.a
             float4 g = tex3.Sample(smp, i.uv1);
-            float a = saturate(i.wt.r * g.a);      // blended in linear colour, as the game does
+            float a = saturate(i.wt.r * (relief < -1.5 && relief > -2.5 ? 1 : g.a));
             float3 b = pow(max(base, 0), 2.2), o1 = pow(max(g.rgb, 0), 2.2);
             if (LAYW > 3.5) {                     // "overlay" blend over the base, desaturated by the weight
                 float3 s = lerp(b, dot(b, float3(0.2125, 0.7154, 0.0721)), a);
@@ -803,6 +829,10 @@ PO ps(VO i) {
 #endif
     if (onePad > 0.5 && params.x > 0.5) {          // metal has no colour of its own, it tints what it mirrors; the rest mirrors 4 %
         float3 g = gloss.Sample(smp, tlw >= 0 ? tl0 : i.uv).rgb;
+        if (relief < -1.5 && relief > -2.5) {
+            if (tdKeep > 0.5) g = lerp(g, gloss1.Sample(smp, i.uv1).rgb, saturate(i.wt.r));
+            g = float3(0, 1 - g.g, 0);
+        }
         if (tlw >= 0) {
             g = lerp(g, gloss1.Sample(smp, tl1).rgb, saturate(tlw));
             if (more) g = lerp(g, matmap2.Sample(smp, tl2).rgb, saturate(tlw - 1));
@@ -816,7 +846,16 @@ PO ps(VO i) {
 )" R"(
     room = inside > 0.5;
     float3 n = normalize(i.n);
-    if (params.x > 0.5 && sun.w > 0.5 && dot(i.tg.xyz, i.tg.xyz) > 1e-4) {   // normal map (tangent space)
+    if (params.x > 0.5 && sun.w > 0.5 && relief < -1.5 && relief > -2.5) {
+        float3 m = nrm0.Sample(smp, i.uv).rgb;
+        if (m.b < 0.002) m.b = 1;
+        if (sun.w > 1.5) {
+            float3 m1 = nrm1.Sample(smp, i.uv1).rgb;
+            if (m1.b < 0.002) m1.b = 1;
+            m = lerp(m, m1, saturate(i.wt.r));
+        }
+        n = normalize(m * 2 - 1);
+    } else if (params.x > 0.5 && sun.w > 0.5 && dot(i.tg.xyz, i.tg.xyz) > 1e-4) {   // normal map (tangent space)
         float3 m;
         if (tlw >= 0) {                            // two-layer material: blended like its colours, less colour1.g
             float k = max(0, tlw - i.vx);
@@ -863,6 +902,23 @@ PO ps(VO i) {
     else {
         if (!leaf && dot(i.n, v) < 0) n = -n;      // seen from behind
         d = leaf ? saturate(dot(n, S) * 0.6 + 0.4) : saturate(dot(n, S));       // leaves let light through
+        // Native translucency describes light passing through a thin surface.
+        // Negative relief values in [-1,0) carry this parameter for non-decals.
+        if (!leaf && ((relief < -0.001 && relief >= -1) || (relief < -1.5 && relief > -2.5 && tdByAlpha > 0))) {
+            float transmission = saturate(-relief);
+            if (relief < -1.5) {
+                transmission = farThin0.Sample(smp, i.uv).g;
+                if (tdByAlpha > 1.5) transmission = lerp(transmission, farThin1.Sample(smp, i.uv1).g, saturate(i.wt.r));
+            }
+            float thin = saturate(transmission * (1 - shine.metal));
+            float much = saturate(2 * thin), ahead = saturate(2 * thin - 1), g = 0.9 * ahead;
+            float edge = 1 - 0.5 * pow(1 - saturate(dot(n, v)), 5);
+            float e = exp2((0.0913707 * much * much - 0.0961797) / max(0.2 * thin, 1e-4));
+            float back = 0.25 * e * (e * e + 3) * (1 - 0.82838 * ahead) *
+                ((1 - g * g) * pow(max(1 + g * g + 2 * g * dot(v, S), 1e-4), -1.5) + 2) *
+                0.5 * edge * saturate(-dot(n, S));
+            d = d * (1 - 0.6 * much) * edge + back * (relief < -1.5 ? saturate(dot(normalize(i.n), S) * 10) : 1);
+        }
         amb = Amb(n); dir = SunL() * d;
     }
     float3 lin = Lin(base);
@@ -2498,8 +2554,10 @@ m.levels = made->levels; if (until) memcpy(m.until, until, 16);
         bool blend = p.weights.size() >= n * 4;   // terrain: layer weights; paint: grime + palette colour; else palette colour
         WorldSubmesh s{made->first[part++], (uint32_t)p.idx.size(), p.hasUV ? p.diffuse : 0, {}, mode};
         if (mode) memcpy(s.layers, p.layers, sizeof s.layers);
-        if (tan) memcpy(s.normals, p.normals, sizeof s.normals);
-        if (tan && !p.imposter && !p.water && !p.flow) for (uint64_t v : s.normals) if (v) atlas::AsNormal(v);
+        const bool farGround = p.one[14] < -1.5f && p.one[14] > -2.5f;
+        if (farGround) { memcpy(s.thinMaps, p.thinMaps, sizeof s.thinMaps); s.metalMap1 = p.metalMap1; }
+        if (tan || farGround) memcpy(s.normals, p.normals, sizeof s.normals);
+        if (tan && !farGround && !p.imposter && !p.water && !p.flow) for (uint64_t v : s.normals) if (v) atlas::AsNormal(v);
         s.valpha = p.valpha && blend;
         s.fade = p.fade && s.valpha;
         s.adecal = p.adecal && mode == 2;
@@ -2842,7 +2900,7 @@ void WorldView::Draw(float w, float h) {
     // a right click that did not turn the camera
     const ImVec2 rightStart=io.MouseClickedPos[ImGuiMouseButton_Right];
     bool contextPress=ImGui::IsMouseReleased(ImGuiMouseButton_Right) &&
-        io.MouseDragMaxDistanceSqr[ImGuiMouseButton_Right]<16 &&
+        io.MouseDragMaxDistanceSqr[ImGuiMouseButton_Right]<4.f &&
         rightStart.x>=p0.x && rightStart.y>=p0.y && rightStart.x<p0.x+W && rightStart.y<p0.y+H;
     bool pick = !orbit && !editorDragging && !collisionPicking && !interiorTool &&
         !io.WantTextInput && hovered && (selectPress || contextPress);
@@ -3745,7 +3803,11 @@ void WorldView::Draw(float w, float h) {
     float fine = 0;                          // ... close-up detail: 0 none, 1 on, 2 on with the material map bound
     auto setCB = [&](float textured, float wirePass, float waterPass = 0, float alphaMode = 1, float layered = 0, float normalMode = 0, float masked = -1, float sharpen = 0) {
         float key[25] = {textured, wirePass, waterPass, alphaMode, layered, normalMode, masked, sharpen};
-        memcpy(key + 8, one, 64); key[24] = fine;
+        float effective[16]; memcpy(effective, one, sizeof effective);
+        if (!translucency && effective[14] < 0 && effective[14] >= -1) effective[14] = 0;
+        if (!translucency && effective[14] < -1.5f && effective[14] > -2.5f) effective[11] = 0;
+        if (!parallax && effective[14] < -2.5f) effective[14] = 0;
+        memcpy(key + 8, effective, 64); key[24] = fine;
         CbSlot* slot = nullptr;
         uint64_t hash = 14695981039346656037ull;
         for (int a = 0; a < 25; a++) { uint32_t u; memcpy(&u, key + a, 4); hash = (hash ^ u) * 1099511628211ull; hash ^= hash >> 29; }
@@ -3765,7 +3827,7 @@ void WorldView::Draw(float w, float h) {
         c->sun[0] = sun[0]; c->sun[1] = sun[1]; c->sun[2] = sun[2]; c->sun[3] = normalMode;
         c->params[0] = textured; c->params[1] = alphaMode; c->params[2] = wirePass; c->params[3] = waterPass;
             memcpy(c->sky, sky, 16); c->sky[3] = layered;
-            c->mat[0] = masked; c->mat[1] = sharpen; c->mat[2] = fine; c->mat[3] = waterPass > 1.5f ? FlowTime() : wear; memcpy(c->one, one, sizeof c->one);
+            c->mat[0] = masked; c->mat[1] = sharpen; c->mat[2] = fine; c->mat[3] = waterPass > 1.5f ? FlowTime() : wear; memcpy(c->one, effective, sizeof c->one);
             ctx->Unmap((ID3D11Buffer*)slot->buf, 0);
         }
         if (slot->buf != boundCb) {
@@ -3905,12 +3967,35 @@ void WorldView::Draw(float w, float h) {
         float shiny[16];
         auto bindMetal = [&](const WorldSubmesh& s) {       // call before setCB, after one = s.one
             bool bad, none;
+            if (s.one[14] < -1.5f && s.one[14] > -2.5f) {
+                ID3D11ShaderResourceView* g = atlas::Get(s.metalMap);
+                if (!g) return;
+                ID3D11ShaderResourceView* g1 = s.metalMap1 ? atlas::Get(s.metalMap1) : nullptr;
+                ctx->PSSetShaderResources(27, 1, &g);
+                if (g1) ctx->PSSetShaderResources(33, 1, &g1);
+                memcpy(shiny, s.one, sizeof shiny); shiny[15] = 1; shiny[6] = g1 ? 1.0f : 0.0f;
+                shiny[11] = 0;
+                if (translucency && s.thinMaps[0]) {
+                    ID3D11ShaderResourceView* t0 = atlas::Get(s.thinMaps[0]);
+                    ID3D11ShaderResourceView* t1 = s.thinMaps[1] ? atlas::Get(s.thinMaps[1]) : nullptr;
+                    if (t0) { ctx->PSSetShaderResources(53, 1, &t0); shiny[11] = 1; }
+                    if (t0 && t1) { ctx->PSSetShaderResources(54, 1, &t1); shiny[11] = 2; }
+                }
+                one = shiny;
+                return;
+            }
             ID3D11ShaderResourceView* g = s.metalMap ? atlas::Metal(s.metalMap, &bad, &none) : nullptr;
             ID3D11ShaderResourceView* g1 = g && s.metalMap1 ? atlas::Metal(s.metalMap1, &bad, &none) : nullptr;
             if (!g || (s.metalMap1 && !g1)) return;
             ctx->PSSetShaderResources(27, 1, &g);
             if (g1) ctx->PSSetShaderResources(33, 1, &g1);
-            memcpy(shiny, s.one, sizeof shiny); shiny[15] = 1; one = shiny;
+        memcpy(shiny, s.one, sizeof shiny); shiny[15] = 1;
+        if (s.one[14] < -2.5f) {
+            ID3D11ShaderResourceView* height = parallax && normalMaps ? atlas::Get(s.metalMap) : nullptr;
+            if (height) ctx->PSSetShaderResources(52, 1, &height);
+            else shiny[14] = 0;
+        }
+        one = shiny;
         };
         // binds the normal maps of a part: 0 none, 1 one map, 2 one per layer (missing ones: the first)
         auto bindNormals = [&](const WorldSubmesh& s) {

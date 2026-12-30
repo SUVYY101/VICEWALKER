@@ -1,4 +1,5 @@
 #include "synthetic_resource_validation.h"
+#include "packed_tangent.h"
 #include <iostream>
 #include <random>
 using namespace vw_validation;
@@ -30,6 +31,20 @@ static void rejects(const Bytes& b) {
 }
 int main() {
     try {
+        // Wide normal near +Z. The decoded tangent must be perpendicular to it.
+        for (uint32_t angle : {0u, 127u, 512u, 1023u}) {
+            uint32_t word=0x80000000u | (angle<<20) | (512u<<10) | 512u;
+            float t[4], mirrored[4];
+            packed_tangent::Decode(word,t);
+            packed_tangent::Decode(word|0x40000000u,mirrored);
+            const float nx=512.f/511.5f-1, nz=1-2*nx;
+            check(std::abs(t[0]*nx+t[1]*nx+t[2]*nz)<0.0001f,"tangent perpendicular");
+            check(std::abs(t[0]*t[0]+t[1]*t[1]+t[2]*t[2]-1)<0.0001f,"tangent unit length");
+            check(t[3]==1 && mirrored[3]==-1,"tangent handedness");
+        }
+        float narrow[4];
+        packed_tangent::Decode((63u<<16)|(63u<<23),narrow);
+        check(std::abs(narrow[2])>0.99f && narrow[3]==1,"narrow tangent");
         std::vector<Record> r={{9,3,"room"},{3,0,"texture"},{14,9,"portal"}};
         Bytes b=Serialize(r); independent(b,3); auto parsed=Parse(b);
         check(parsed.size()==3 && parsed[0].id==3 && parsed[1].dependency==3,"roundtrip");
