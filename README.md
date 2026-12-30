@@ -95,15 +95,20 @@ Screenshots use the same camera position for comparison.
 
 ### Clothes
 
-<img src="docs/character-previews/phase67-clothes.png" alt="ViceWalker Clothes viewer with Lucia, clothing thumbnails and worn items" width="100%">
+<img src="docs/img/clothes.jpg" alt="The Clothes mode: pictures of jackets at the left, a character wearing one in the middle, its colours at the right" width="100%">
 
-![Phase 67 full-body character previews](docs/character-previews/phase67-body.png)
+<table>
+<tr>
+<td width="50%"><img src="docs/img/outfits.jpg" alt="Three character outfit previews side by side"><br><sub>Outfits the game puts together, or your own</sub></td>
+<td width="50%"><img src="docs/img/cut.jpg" alt="Side of a head with lines shaved into short hair"><br><sub>Hair grown strand by strand, with patterns shaved into it</sub></td>
+</tr>
+<tr>
+<td><img src="docs/img/hair.jpg" alt="Portrait showing highlights in dark hair"><br><sub>Highlights, under the game's own light on hair</sub></td>
+<td><img src="docs/img/watch.jpg" alt="Smartwatch on a wrist"><br><sub>Watches, jewellery, glasses, hats</sub></td>
+</tr>
+</table>
 
-![Phase 67 face and hair previews](docs/character-previews/phase67-face.png)
-
-![Phase 67 side profiles and accessories](docs/character-previews/phase67-side.png)
-
-<sub>Images are captures from the editor. Character assets belong to their respective owners.</sub>
+<sub>Images are captures from ViceWalker. Character assets belong to their respective owners.</sub>
 
 ## What it does
 
