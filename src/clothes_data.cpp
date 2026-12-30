@@ -128,6 +128,27 @@ std::shared_ptr<Library> Load(rpf9::Archives& a, const world_index::Paths& p, st
     size_t at = 0;
     for (uint64_t h : hashes) { const std::string s(&text[at]); at += s.size() + 1; if (s.empty()) break; lib->modelAt.emplace(h, (uint32_t)lib->models.size()); lib->models.push_back({h, s}); }
     while (at < text.size()) { lib->people.push_back(&text[at]); at += lib->people.back().size() + 1; }
+    // Some kit filenames have no entry in the name dictionary. Recover a
+    // candidate from a head model only when its hash matches the actual kit.
+    std::unordered_map<uint64_t, std::string> candidates;
+    for (const auto& model : lib->models) {
+        const auto n = model.name();
+        const auto head = n.find("_head_");
+        if (head == std::string::npos || head == 0) continue;
+        const auto person = n.substr(0, head);
+        candidates.emplace(rpf9::NameHash(person), person);
+        candidates.emplace(rpf9::NameHash(std::string(KITS) + person), person);
+    }
+    for (auto& person : lib->people) {
+        if (person.size() != 17 || person[0] != '#') continue;
+        char* end = nullptr;
+        const uint64_t raw = strtoull(person.c_str() + 1, &end, 16);
+        if (*end) continue;
+        uint64_t hash = 0;
+        for (int i = 0; i < 8; ++i) hash |= ((raw >> (56 - 8 * i)) & 255) << (8 * i);
+        auto found = candidates.find(hash);
+        if (found != candidates.end()) person = found->second;
+    }
     lib->all.Link(); return lib;
 }
 

@@ -376,10 +376,10 @@ bool CompilePost(const char* entry, const char* target, ID3DBlob** out, std::str
 struct App {
     std::shared_ptr<NativeMeshes> meshes; world_index::Paths paths;
     std::shared_ptr<Library> lib; std::shared_ptr<Cloths> cloths; std::shared_ptr<hair::Files> hair; std::string hairError; std::map<uint32_t, uint32_t> dyes; std::future<std::tuple<std::shared_ptr<Library>, std::shared_ptr<Cloths>, std::shared_ptr<hair::Files>, std::string>> loading; std::atomic<int> progress[2] = {}; std::string error, status; std::vector<Item> items;
-    std::string person; std::shared_ptr<Kits> own; std::future<std::shared_ptr<Kits>> ownLoading; std::vector<int> outfits; int outfit = -1; std::string type; bool man = false;
+    std::string person, loadingPerson, requestedPerson; std::shared_ptr<Kits> own; std::future<std::shared_ptr<Kits>> ownLoading; std::vector<int> outfits; int outfit = -1; std::string type; bool man = false;
     std::vector<Piece> worn; int nextId = 1; std::vector<std::future<Loaded>> jobs; std::deque<std::function<Loaded()>> queue;
     // the list
-    char find[128] = ""; char findPerson[96] = ""; uint32_t category = 0; bool every = false, hideFaceless = true; int item = -1; std::vector<int> shown; std::string shownFor; int hover = -1;
+    char find[128] = ""; char findPerson[96] = ""; uint32_t category = 0; bool every = false, hideFaceless = true, showPersonHashes = false; int item = -1; std::vector<int> shown; std::string shownFor; int hover = -1;
     std::map<uint32_t, ID3D11ShaderResourceView*> tints;
     // what the command line asked for
     std::string wantPerson = "player_story000_00", wantWear; int wantOutfit = -1; std::wstring wantSave; bool camSet = false;
@@ -571,6 +571,9 @@ void WearOutfit(int which) {
 void Wear(const std::pair<uint32_t, uint32_t>& what, bool over) { if (const Kit* k = FindKit(what.first)) { Piece p; if (MakePiece(*k, what.second, p)) { if (p.own) A.dyes.erase(p.category); Put(std::move(p), over); Cover(); } } }
 
 void OpenPerson(const std::string& name) {
+    A.requestedPerson = name;
+    if (A.ownLoading.valid()) return;
+    A.loadingPerson = name;
     A.floorReady = false;
     A.ownLoading = std::async(std::launch::async, [name, m = A.meshes] { return Person(m->files(), name); });
 }
@@ -1073,8 +1076,9 @@ void DrawList() {
     ImGui::SeparatorText("Character"); ImGui::SetNextItemWidth(-1);
     if (ImGui::BeginCombo("##who", PersonLabel(A.person), ImGuiComboFlags_HeightLarge)) {
         for (const char* n : {"player_story000_00", "player_story000_01"}) if (ImGui::Selectable(PersonLabel(n), A.person == n)) OpenPerson(n);
-        ImGui::Separator(); ImGui::SetNextItemWidth(-1); ImGui::InputTextWithHint("##findwho", "search the others", A.findPerson, sizeof A.findPerson);
-        if (A.lib) for (auto& n : A.lib->people) { if (n[0] == '#' || !n.compare(0, 13, "player_story0") || (A.findPerson[0] && !Has(n, A.findPerson)) || (n[0] == 'c' && n[1] == 'r' && n.size() > 3 && n[3] == '_')) continue; if (ImGui::Selectable(n.c_str(), A.person == n)) OpenPerson(n); }
+        ImGui::Separator(); ImGui::SetNextItemWidth(-1); ImGui::InputTextWithHint("##findwho", "Search character name or hash", A.findPerson, sizeof A.findPerson);
+        ImGui::Checkbox("Show unresolved hashes", &A.showPersonHashes);
+        if (A.lib) for (auto& n : A.lib->people) { if (n.empty() || (!A.showPersonHashes && n[0] == '#') || !n.compare(0, 13, "player_story0") || (A.findPerson[0] && !Has(n, A.findPerson))) continue; if (ImGui::Selectable(n.c_str(), A.person == n)) OpenPerson(n); }
         ImGui::EndCombo();
     }
     if (!A.lib) { ImGui::Spacing(); if (!A.error.empty()) ImGui::TextWrapped("%s", A.error.c_str()); else { if (A.progress[1]) ImGui::TextColored(C_WARN, "Reading the clothes: %d of %d", (int)A.progress[0], (int)A.progress[1]); else ImGui::TextColored(C_WARN, "Listing the clothes ..."); } if (A.error.empty()) ImGui::TextWrapped("The first time this takes a little longer; the list is kept."); return; }
@@ -1257,12 +1261,21 @@ void Step() {
     }
     if (A.ownLoading.valid() && A.ownLoading.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
         try {
-            A.own = A.ownLoading.get(); A.own->Link(); const Kits& o = *A.own; for (int i = 0; i < (int)o.outfits.size(); i++) if (o.outfits[i].person) A.outfits.push_back(i);
+            auto loaded = A.ownLoading.get();
+            if (A.requestedPerson != A.loadingPerson) { OpenPerson(A.requestedPerson); return; }
+            loaded->Link();
+            for (auto& p : A.worn) p.Release();
+            A.worn.clear(); A.outfits.clear(); A.dyes.clear();
+            A.own = std::move(loaded); A.person = A.loadingPerson; A.outfit = -1; A.type.clear(); A.status.clear();
+            const Kits& o = *A.own; for (int i = 0; i < (int)o.outfits.size(); i++) if (o.outfits[i].person) A.outfits.push_back(i);
             if (A.outfits.empty()) for (int i = 0; i < (int)o.outfits.size(); i++) if (o.outfits[i].parts.size() > 5) A.outfits.push_back(i);
             if (A.outfits.empty()) A.status = "No outfits in this one's file."; else WearOutfit(std::clamp(A.wantOutfit, 0, (int)A.outfits.size() - 1));
             for (size_t f = 0, e; f < A.wantWear.size(); f = e + 1) { e = std::min(A.wantWear.find(',', f), A.wantWear.size()); std::string n = A.wantWear.substr(f, e - f); size_t v = 0; std::string dye; if (auto c = n.find('#'); c != std::string::npos) { dye = n.substr(c + 1); v = atoi(dye.c_str()); n.resize(c); } for (int i = 0; i < (int)A.items.size(); i++) if (Short(A.items[i].name) == n) { A.item = i; Wear(A.items[i].kits[v % A.items[i].kits.size()], false); if (Grows(A.items[i].category) && A.hair && A.hair->tables.Find(rpf9::Joaat(dye))) A.dyes[A.items[i].category] = rpf9::Joaat(dye); break; } }
             A.wantWear.clear(); A.wantOutfit = -1;
-        } catch (std::exception& e) { A.status = std::string("Could not read the character: ") + e.what(); }
+        } catch (std::exception& e) {
+            A.status = std::string("Could not read the character: ") + e.what();
+            if (A.requestedPerson != A.loadingPerson) OpenPerson(A.requestedPerson);
+        }
     }
     if (atlas::state() == atlas::Ready || atlas::state() == atlas::Failed) Take();        // the parts ask which textures there are
     if (!A.wantSave.empty() && A.own && A.saveTo.empty()) { A.saving = Everything(true); A.saveTo = A.wantSave; A.wantSave.clear(); }

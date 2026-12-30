@@ -572,3 +572,25 @@ Update by suvyy.
 4. Compared matched Lucia captures and five sampled camera positions with legacy and filtered hair. Added synthetic HDR regression tests.
 5. Built Windows Release and passed six regression suites. Recorded single-run GPU timings on the RX 6750 XT.
 6. Added [rendering comparisons](docs/CHARACTER_PREVIEW.md) and the animated hair comparison to the repository.
+
+## 63. Unreleased — Character switching fix
+
+Update by suvyy.
+
+1. Fixed stale character and outfit state when loading or switching characters asynchronously.
+2. Verified `cs_tal_sr` renders in the Windows Release preview and all six regression suites pass.
+
+## 64. Unreleased — Character discovery
+
+Update by suvyy.
+
+1. Recovered missing character kit names using matching model-name hashes.
+2. Made unresolved kit hashes searchable and removed character-prefix exclusions.
+3. Verified `cs_tal_kb` and `cs_tal_sr` appear in the loaded character list.
+
+## 65. Unreleased — Character picker filtering
+
+Update by suvyy.
+
+1. Hide unresolved character hashes by default.
+2. Add a Show unresolved hashes checkbox for research and hash searches.
