@@ -225,6 +225,12 @@ void LoadSettings() {
         else if (k == "load_threads") S.cfg.loadThreads = std::clamp(_wtoi(v.c_str()), 0, 64);
         else if (k == "parallax") S.world.parallax = _wtoi(v.c_str()) != 0;
         else if (k == "translucency") S.world.translucency = _wtoi(v.c_str()) != 0;
+        else if (k == "lod_scale") {
+            wchar_t* end = nullptr;
+            float value = wcstof(v.c_str(), &end);
+            if (end != v.c_str() && *end == L'\0' && std::isfinite(value))
+                S.world.lodScale = std::clamp(value, 0.25f, 4.0f);
+        }
     }
     std::error_code ec; if (!fs::exists(fs::path(b.lists) / L"rpf9_names.tsv", ec) && fs::exists(exe / L"data" / L"rpf9_names.tsv", ec)) b.lists = (exe / L"data").wstring();       // (the program was moved)
     if (b.exe.empty() && !b.game.empty()) b.exe = (fs::path(b.game) / L"game_scarlett_master.exe").wstring();
@@ -238,6 +244,7 @@ void SaveSettings() {
     if (S.cfg.screen > 0) f << "screen=" << S.cfg.screen << "\n";
     if (S.cfg.loadThreads > 0) f << "load_threads=" << S.cfg.loadThreads << "\n";
     f << "parallax=" << S.world.parallax << "\ntranslucency=" << S.world.translucency << "\n";
+    f << "lod_scale=" << S.world.lodScale << "\n";
 }
 void CopyField(char* dst, const std::wstring& v) { strncpy_s(dst, 512, Utf8(v).c_str(), _TRUNCATE); }
 
@@ -2336,6 +2343,7 @@ void DrawWorldOptions() {
     title("LEVEL OF DETAIL");
     box("Lighter models far off", &w.modelLevels, "Plants, rocks and props change to their own lighter models with the distance, where the game's files say.\nOff: always the most detailed one (slower).");
     label("LOD distance"); ImGui::SliderFloat("##lods", &w.lodScale, 0.25f, 4.0f, "x%.2f", ImGuiSliderFlags_Logarithmic);
+    if (ImGui::IsItemDeactivatedAfterEdit()) SaveSettings();
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("Multiplies every lodDist / childLodDist: higher = more detail further away");
     label("Finest level"); ImGui::Combo("##finest", &w.finestLevel, "HD\0LOD\0SLOD1\0SLOD2\0SLOD3\0");
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("Most detailed LOD level to switch to (coarser levels stay in place of finer ones)");

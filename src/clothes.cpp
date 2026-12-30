@@ -2,6 +2,7 @@
 
 #include <commdlg.h>
 #include <d3dcompiler.h>
+#include <dxgi1_4.h>
 #include <wincodec.h>
 #include <algorithm>
 #include <array>
@@ -20,6 +21,7 @@
 #include "clothes.h"
 #include "clothes_data.h"
 #include "hair.h"
+#include "preview_hdr.h"
 #include "rig.h"
 
 
@@ -81,17 +83,18 @@ struct Loaded { int id; std::vector<raw::Worn> parts; std::shared_ptr<Cloth> clo
 struct Item { uint32_t model, category; std::string name, type; std::vector<std::pair<uint32_t, uint32_t>> kits; };        // a model and its colour variants: kit and state
 
 struct Vertex { float p[3], n[3], uv[2], uv1[2]; };
-struct Frame { float m[4][4]; float eye[4], key[4]; float bake[4]; };
+struct Frame { float m[4][4]; float eye[4], key[4]; float bake[4], preview[4], effects[4], floorInfo[4], lightColor[4], envInfo[4]; };
 struct Material { ClothSlot slot[8]; float all[4]; float mode[4]; float what[4]; float back[4]; float tint[4]; };      // back: how far behind its place it is drawn (m); mode: 1 cloth, cut out, has a normal map, highlighted; what: has an id map, a mask map, a colour map, skin
 
 const char* kShader = R"(
 struct Tones { float4 low, mid, high; };
 struct Pattern { float4 u, v; Tones face, back; };
 struct Slot { float4 weaveU, weaveV; Tones face, back; Pattern pattern[4]; float4 shade; };
-cbuffer Frame : register(b0) { row_major float4x4 viewProj; float4 eye, key, bake; };
+cbuffer Frame : register(b0) { row_major float4x4 viewProj; float4 eye, key, bake, preview, effects, floorInfo, lightColor, envInfo; };
 cbuffer Material : register(b1) { Slot slots[8]; float4 all; float4 mode; float4 what; float4 back; float4 tint; };
 Texture2D colourTex : register(t0); Texture2D normalTex : register(t1); Texture2D maskTex : register(t2); Texture2D idTex : register(t3);
 Texture2D weaveTex[8] : register(t4); Texture2D patternTex[32] : register(t12); Texture2D tintTex : register(t44);
+Texture2D environmentTex : register(t45);
 SamplerState wrap : register(s0); SamplerState points : register(s1); SamplerState border : register(s2); SamplerState mirrored : register(s3);
 struct VI { float3 p : POSITION; float3 n : NORMAL; float2 uv : TEXCOORD0; float2 uv1 : TEXCOORD1; };
 struct VO { float4 p : SV_POSITION; float3 w : WORLD; float3 n : NORMAL; float2 uv : TEXCOORD0; float2 uv1 : TEXCOORD1; };
@@ -103,6 +106,17 @@ VO vs(VI i) {
 }
 float3 ToLinear(float3 c) { return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4); }
 float3 ToSrgb(float3 c) { c = saturate(c); return c <= 0.0031308 ? c * 12.92 : 1.055 * pow(c, 1 / 2.4) - 0.055; }
+float3 Environment(float3 d, float level) {
+    float a=envInfo.y, cs=cos(a), sn=sin(a);
+    d=float3(cs*d.x-sn*d.y,sn*d.x+cs*d.y,d.z);
+    float u=atan2(d.y,d.x)/6.2831853+0.5;
+    float v=acos(clamp(d.z,-1,1))/3.14159265;
+    v=clamp(v,0.5/32,1-0.5/32);
+    float lo=floor(level), hi=min(lo+1,6);
+    float3 a0=environmentTex.SampleLevel(wrap,float2(u,(lo+v)/7),0).rgb;
+    float3 a1=environmentTex.SampleLevel(wrap,float2(u,(hi+v)/7),0).rgb;
+    return lerp(a0,a1,frac(level));
+}
 float3 Ramp(Tones t, float h) { return h < 0.5 ? lerp(t.low.rgb, t.mid.rgb, 2 * h) : lerp(t.mid.rgb, t.high.rgb, 2 * h - 1); }
 float4 PatternAt(int slot, int i, float2 uv, float2 dx, float2 dy, int flags) {
     float4 c = 0; const int at = slot * 4 + i;
@@ -153,6 +167,15 @@ float3 Cloth(float2 uv, float2 uv1, float2 dx, float2 dy) {
     return c;
 }
 struct PO { float4 colour : SV_TARGET0; float4 normal : SV_TARGET1; };
+// GGX distribution and Smith visibility for a dielectric surface.
+float Specular(float3 n, float3 v, float3 l, float rough) {
+    float3 h = normalize(v + l + 1e-6); float nv = max(dot(n,v), 0.001), nl = saturate(dot(n,l));
+    float nh = saturate(dot(n,h)), vh = saturate(dot(v,h));
+    float a = max(rough * rough, 0.025), a2 = a*a;
+    float d = a2 / max(3.14159265 * pow(nh*nh*(a2-1)+1,2), 1e-5);
+    float vis = 0.5 / max(nl * sqrt(nv*nv*(1-a2)+a2) + nv * sqrt(nl*nl*(1-a2)+a2), 1e-4);
+    return d * vis * (0.04 + 0.96 * pow(1-vh,5)) * nl;
+}
 PO ps(VO i, bool front : SV_IsFrontFace) {
     float3 c = 0.55; float alpha = 1;
     const float2 dx = ddx(i.uv1), dy = ddy(i.uv1);
@@ -167,28 +190,186 @@ PO ps(VO i, bool front : SV_IsFrontFace) {
     }
     // the body always has plain underwear on, whatever is worn over it
     const bool plain = back.y > 0.5 && abs(i.w.x) < 0.19 && ((i.w.z > (back.y > 1.5 ? -0.2 : -0.25) && i.w.z < 0.0) || (back.y > 1.5 && i.w.z > 0.12 && i.w.z < 0.285)); if (plain) c = 0.09;
-    if (mode.y > 0.5) clip(alpha - 0.35);
+    float coverage = 1;
+    if (mode.y > 0.5) {
+        if (floorInfo.w > 0.5) {
+            float width = max(fwidth(alpha), 0.01);
+            coverage = saturate((alpha - 0.35) / width + 0.5);
+            clip(coverage - 0.01);
+        } else clip(alpha - 0.35);
+    }
     float3 t = float3(0, 0, 1);
     if (mode.z > 0.5) { t.xy = normalTex.Sample(wrap, i.uv).rg * 2 - 1; t.z = sqrt(saturate(1 - dot(t.xy, t.xy))); if (plain) t = float3(0, 0, 1); }
     PO o; o.normal = float4(t * 0.5 + 0.5, 1);
     if (bake.x > 0.5) { o.colour = float4(ToSrgb(c), mode.y > 0.5 ? alpha : 1); return o; }
     float3 n = normalize(i.n); const float3 v = normalize(eye.xyz - i.w); if (dot(n, v) < 0) n = -n;
     const float3 px = ddx(i.w), py = ddy(i.w); const float2 ux = ddx(i.uv), uy = ddy(i.uv);
-    const float3 a = cross(py, n), b = cross(n, px); const float3 T = a * ux.x + b * uy.x, B = a * ux.y + b * uy.y; const float inv = rsqrt(max(max(dot(T, T), dot(B, B)), 1e-20));
-    if (mode.z > 0.5) n = normalize(T * inv * t.x + B * inv * t.y * bake.w + n * t.z);
-    const float3 l = key.xyz, hv = normalize(l + v); const float skin = what.w;
-    const float wrapped = saturate((dot(n, l) + 0.25) / 1.25), sky = 0.5 + 0.5 * n.z, rim = pow(1 - saturate(dot(n, v)), 3);
-    float3 light = float3(1.0, 0.97, 0.92) * wrapped * 1.25 + lerp(float3(0.16, 0.15, 0.15), float3(0.42, 0.46, 0.54), sky);
-    float3 r = c * light + pow(saturate(dot(n, hv)), lerp(18, 34, skin)) * 0.06 * wrapped + rim * 0.05 * sky;
+    if (lightColor.w > 0.5) {
+        const float3 a = cross(py,n), b = cross(n,px);
+        float3 T = a*ux.x + b*uy.x, B = a*ux.y + b*uy.y;
+        float inv = rsqrt(max(max(dot(T,T),dot(B,B)),1e-20));
+        if (mode.z > 0.5) n = normalize(T*inv*t.x + B*inv*t.y*bake.w + n*t.z);
+        float wrapped = saturate((dot(n,key.xyz)+0.25)/1.25), sky = 0.5+0.5*n.z;
+        float3 light = float3(1,0.97,0.92)*wrapped*1.25 + lerp(float3(0.16,0.15,0.15),float3(0.42,0.46,0.54),sky);
+        float3 old = c*light + pow(saturate(dot(n,normalize(key.xyz+v))),lerp(18,34,what.w))*0.06*wrapped + pow(1-saturate(dot(n,v)),3)*0.05*sky;
+        old = lerp(old,float3(1,0.6,0.15),mode.w*0.25);
+        old = old*1.15/(1+0.3*max(old.r,max(old.g,old.b)));
+        o.colour = float4(ToSrgb(old),coverage); return o;
+    }
+    float det = ux.x * uy.y - ux.y * uy.x;
+    if (mode.z > 0.5 && abs(det) > 1e-10) {
+        float3 T = (px * uy.y - py * ux.y) / det;
+        float3 B = (py * ux.x - px * uy.x) / det;
+        T = normalize(T - n * dot(n,T) + 1e-9);
+        B = normalize(cross(n,T)) * (dot(cross(n,T), B) < 0 ? -1 : 1);
+        n = normalize(T*t.x + B*t.y*bake.w + n*t.z);
+    }
+    const float3 l = normalize(key.xyz); const float skin = back.w == 1 ? 1 : 0;
+    const float eyeSurface = back.w == 2 ? 1 : 0;
+    const float nl = saturate(dot(n,l)), sky = saturate(0.5 + 0.5*n.z);
+    float diffuse = nl;
+    if (effects.x > 0.5 && skin > 0.5) diffuse = lerp(nl, saturate((dot(n,l)+0.35)/1.35), 0.7);
+    float rough = eyeSurface ? 0.12 : skin ? 0.48 : preview.w;
+    // Preserve the normal map while broadening highlights on subpixel detail.
+    float normalVariance = dot(ddx(t),ddx(t)) + dot(ddy(t),ddy(t));
+    rough = sqrt(saturate(rough*rough + min(normalVariance*0.12,0.12)));
+    float3 env = lerp(float3(0.055,0.045,0.045), float3(0.32,0.38,0.48), sky) * preview.x;
+    if (envInfo.x > 0.5) env = Environment(n,6) * preview.x;
+    float3 r = c * (env + lightColor.rgb * diffuse * key.w);
+    if (effects.x > 0.5 && skin > 0.5) {
+        // Approximate wavelength-dependent scattering at the terminator.
+        float facing = dot(n,l);
+        float3 scatter = saturate((facing + float3(0.48,0.24,0.12)) / float3(1.48,1.24,1.12));
+        r += c * lightColor.rgb * key.w * (scatter - diffuse) * float3(0.45,0.25,0.15);
+        // Thin-surface transmission approximation at the light terminator.
+        float backlit = pow(saturate(dot(-l,v)),4) * saturate(1-abs(facing));
+        r += c * lightColor.rgb * key.w * backlit * float3(0.12,0.035,0.018);
+    }
+    if (effects.y > 0.5) r += Specular(n,v,l,rough) * key.w * lightColor.rgb;
+    if (effects.y > 0.5) {
+        float3 reflected = reflect(-v,n);
+        float fresnel = 0.04 + 0.96 * pow(1-saturate(dot(n,v)),5);
+        float3 skyLight = lerp(float3(0.045,0.035,0.03),float3(0.38,0.46,0.58),saturate(reflected.z*0.5+0.5));
+        float softLight = pow(saturate(dot(reflected,l)),lerp(64,4,rough));
+        float3 reflection = skyLight + lightColor.rgb*softLight*key.w*0.3;
+        if (envInfo.x > 0.5) reflection = Environment(reflected,rough*5);
+        r += reflection * fresnel * preview.x * (1-rough*0.55);
+    }
+    if (effects.y > 0.5 && eyeSurface > 0.5) {
+        // A soft rectangular light reflected in the eye surface.
+        float3 refl = reflect(-v,n);
+        float fresnel = 0.04 + 0.96 * pow(1-saturate(dot(n,v)),5);
+        float3 right = normalize(cross(l, abs(l.z) > 0.95 ? float3(0,1,0) : float3(0,0,1)));
+        float3 up = cross(right,l);
+        float facing = dot(refl,l);
+        float2 projected = float2(dot(refl,right),dot(refl,up)) / max(facing,0.01);
+        float2 edge = 1 - smoothstep(float2(0.14,0.23),float2(0.21,0.30),abs(projected));
+        float box = edge.x * edge.y * step(0.1,facing);
+        float skyReflection = lerp(0.025,0.11,saturate(0.5+0.5*refl.z)) * preview.x;
+        r += lightColor.rgb * box * fresnel * key.w * 1.5;
+        r += skyReflection * fresnel;
+    }
+    if (effects.z > 0.5 && mode.x > 0.5) r += c * pow(1-saturate(dot(n,v)), 4) * 0.12 * sky;
     r = lerp(r, float3(1, 0.6, 0.15), mode.w * 0.25);
-    r = r * 1.15 / (1 + 0.3 * max(r.r, max(r.g, r.b)));
-    o.colour = float4(ToSrgb(r), 1); return o;
+    r *= exp2(preview.y);
+    if (preview.z > 1.5) {
+        // Fitted filmic shoulder in linear light.
+        r = saturate((r*(2.51*r+0.03))/(r*(2.43*r+0.59)+0.14));
+    }
+    else if (preview.z > 0.5) r = r / (1 + max(r.r, max(r.g, r.b)));
+    else r = r * 1.15 / (1 + 0.3 * max(r.r, max(r.g, r.b)));
+    o.colour = float4(ToSrgb(r), coverage); return o;
+}
+struct FloorVO { float4 p : SV_POSITION; float2 xy : TEXCOORD0; };
+FloorVO floorVS(uint id : SV_VertexID) {
+    float2 q = float2((id == 1 || id == 2 || id == 4) ? 1 : -1, (id == 2 || id == 4 || id == 5) ? 1 : -1);
+    FloorVO o; float3 p = float3(floorInfo.xy + q * 8, floorInfo.z);
+    o.p = mul(float4(p,1), viewProj); o.xy = p.xy - floorInfo.xy; return o;
+}
+float4 floorPS(FloorVO i) : SV_TARGET {
+    float shadow = effects.w > 0.5 ? exp(-dot(i.xy * float2(2,2), i.xy * float2(2,2))) : 0;
+    float fade = smoothstep(4,7.8,length(i.xy));
+    return float4(lerp(float3(0.19,0.20,0.22) * (1 - 0.7 * shadow),float3(0.135,0.145,0.165),fade),1);
+}
+)";
+
+// Screen-space occlusion from the preview's multisampled depth buffer.
+const char* kPostShader = R"(
+cbuffer Frame : register(b0) { row_major float4x4 viewProj; float4 eye, key, bake, preview, effects, floorInfo, lightColor; };
+Texture2D<float4> image : register(t0);
+Texture2DMS<float,4> depth : register(t1);
+Texture2D<float4> occlusion : register(t2);
+float4 postVS(uint id : SV_VertexID) : SV_POSITION {
+    return float4(id == 2 ? 3 : -1, id == 1 ? 3 : -1, 0, 1);
+}
+float Z(int2 p) {
+    float d = depth.Load(p,0);
+    if (d >= 0.999999) return 1e6;
+    return bake.y * bake.z / min(d + bake.z, -1e-7);
+}
+float3 Position(int2 p, float z, int w, int h) {
+    float2 uv = (float2(p)+0.5)/float2(w,h);
+    return float3((uv.x*2-1)*z*bake.w*w/h,(1-uv.y*2)*z*bake.w,z);
+}
+float4 postPS(float4 pos : SV_POSITION) : SV_TARGET {
+    int w,h; image.GetDimensions(w,h);
+    int2 p = clamp(int2(pos.xy),int2(0,0),int2(w-1,h-1));
+    float z = Z(p);
+    if (z > 10000) return 1;
+    // Reconstruct a view-space normal from the closest depth neighbors.
+    int2 limit = int2(w-1,h-1);
+    int2 a=max(p-int2(1,0),int2(0,0)), b=min(p+int2(1,0),limit);
+    int2 d=max(p-int2(0,1),int2(0,0)), e=min(p+int2(0,1),limit);
+    float za=Z(a), zb=Z(b), zd=Z(d), ze=Z(e);
+    float3 centre=Position(p,z,w,h);
+    float3 dx=abs(za-z)<abs(zb-z) ? centre-Position(a,za,w,h) : Position(b,zb,w,h)-centre;
+    float3 dy=abs(zd-z)<abs(ze-z) ? centre-Position(d,zd,w,h) : Position(e,ze,w,h)-centre;
+    float3 normal=normalize(cross(dx,dy)+1e-12);
+    if(dot(normal,-centre)<0) normal=-normal;
+    float radius=clamp(0.045*h/(2*bake.w*max(z,0.01)),2,40);
+    static const float2 dirs[8] = {float2(1,0),float2(.707,.707),float2(0,1),float2(-.707,.707),
+        float2(-1,0),float2(-.707,-.707),float2(0,-1),float2(.707,-.707)};
+    float ao=0;
+    [unroll] for(int i=0;i<8;i++) {
+        float2 off = dirs[i] * radius * (i%2 ? 0.5 : 1);
+        int2 q = p + int2(round(off));
+        if (q.x<0 || q.y<0 || q.x>=w || q.y>=h) continue;
+        float sampleZ = Z(q);
+        if (sampleZ>10000) continue;
+        float3 delta=Position(q,sampleZ,w,h)-centre;
+        float len=length(delta);
+        float angle=dot(normal,delta)/max(len,1e-5);
+        ao += saturate((angle-0.12)*2) * (1-smoothstep(0.012,0.06,len));
+    }
+    return 1 - bake.x * (ao/8);
+}
+float4 compositePS(float4 pos : SV_POSITION) : SV_TARGET {
+    int w,h; image.GetDimensions(w,h);
+    int2 p=clamp(int2(pos.xy),int2(0,0),int2(w-1,h-1));
+    float4 c=image.Load(int3(p,0)); float z=Z(p);
+    if(z>10000) return c;
+    float sum=0, weights=0;
+    [unroll] for(int y=-2;y<=2;y++) [unroll] for(int x=-2;x<=2;x++) {
+        int2 q=clamp(p+int2(x,y),int2(0,0),int2(w-1,h-1));
+        float qz=Z(q);
+        float weight=exp(-0.45*(x*x+y*y))*exp(-abs(qz-z)/max(0.002,z*0.0015));
+        sum+=occlusion.Load(int3(q,0)).r*weight; weights+=weight;
+    }
+    c.rgb *= sum/max(weights,1e-5);
+    return c;
 }
 )";
 
 bool Compile(const char* entry, const char* target, ID3DBlob** out, std::string& error) {
     ID3DBlob* e = nullptr; const HRESULT hr = D3DCompile(kShader, strlen(kShader), nullptr, nullptr, nullptr, entry, target, D3DCOMPILE_OPTIMIZATION_LEVEL2, 0, out, &e);
     if (FAILED(hr) && e) error.assign((const char*)e->GetBufferPointer(), e->GetBufferSize()); Drop(e); return SUCCEEDED(hr);
+}
+bool CompilePost(const char* entry, const char* target, ID3DBlob** out, std::string& error) {
+    ID3DBlob* e = nullptr;
+    HRESULT hr = D3DCompile(kPostShader, strlen(kPostShader), nullptr, nullptr, nullptr, entry, target,
+        D3DCOMPILE_OPTIMIZATION_LEVEL2, 0, out, &e);
+    if (FAILED(hr) && e) error.assign((const char*)e->GetBufferPointer(), e->GetBufferSize());
+    Drop(e); return SUCCEEDED(hr);
 }
 
 // ------------------------------------------------------------ the state of the mode
@@ -206,16 +387,49 @@ struct App {
     std::vector<int> saving; std::wstring saveTo;
     // drawing
     ID3D11VertexShader* vs = nullptr; ID3D11PixelShader* ps = nullptr; ID3D11InputLayout* layout = nullptr; ID3D11Buffer *frame = nullptr, *material = nullptr; ID3D11SamplerState* samplers[4] = {};
+    ID3D11VertexShader* floorVs = nullptr; ID3D11PixelShader* floorPs = nullptr;
+    ID3D11VertexShader* postVs = nullptr; ID3D11PixelShader* postPs = nullptr; ID3D11PixelShader* compositePs = nullptr;
+    ID3D11Texture2D* post = nullptr; ID3D11RenderTargetView* postRtv = nullptr;
+    ID3D11ShaderResourceView *postSrv = nullptr, *depthSrv = nullptr;
+    ID3D11Texture2D* ao = nullptr; ID3D11RenderTargetView* aoRtv = nullptr; ID3D11ShaderResourceView* aoSrv = nullptr;
+    ID3D11ShaderResourceView* hdrSrv = nullptr;
+    std::future<std::pair<std::vector<float>,std::string>> hdrJob;
+    std::string hdrName, hdrStatus;
+    float hdrRotation = 0;
+    bool hdrEnabled = true;
+    ID3D11BlendState* coverage = nullptr;
+    int lighting = 0, fabric = 0, tone = 2;
+    float exposure = 0, environment = 1, fov = 34.38f, keyIntensity = 1.25f, lightYaw = -35, lightHeight = 0.55f;
+    bool skinWrap = true, pbr = true, sheen = true, ground = false, contact = true, coverageEnabled = true;
+    bool occlusion = false, postUsed = false; float aoStrength = 0.25f;
+    bool hairFilter = getenv("TTPF_CLOTHES_HAIR_LEGACY") == nullptr;
+    bool legacy = getenv("TTPF_CLOTHES_LEGACY") != nullptr;
+    bool floorReady = false; float floorInfo[4] = {};
     ID3D11RasterizerState *solid = nullptr; ID3D11DepthStencilState *depth = nullptr, *noDepth = nullptr; ID3D11ShaderResourceView* white = nullptr; bool made = false; std::string shaderError;
     ID3D11Texture2D *msaa = nullptr, *zbuf = nullptr, *flat = nullptr; ID3D11RenderTargetView* rtv = nullptr; ID3D11DepthStencilView* dsv = nullptr; ID3D11ShaderResourceView* srv = nullptr; int w = 0, h = 0; bool waiting = false;
     float yaw = -1.35f, pitch = 0.06f, dist = 3.6f, target[3] = {0, 0, -0.1f};
 } A;
 
-void ReleaseTargets() { Drop(A.msaa); Drop(A.zbuf); Drop(A.flat); Drop(A.rtv); Drop(A.dsv); Drop(A.srv); A.w = A.h = 0; }
+void ReleaseTargets() { Drop(A.msaa); Drop(A.zbuf); Drop(A.flat); Drop(A.rtv); Drop(A.dsv); Drop(A.srv); Drop(A.post); Drop(A.postRtv); Drop(A.postSrv); Drop(A.depthSrv); Drop(A.ao); Drop(A.aoRtv); Drop(A.aoSrv); A.w = A.h = 0; }
 void MakePipeline() {
     if (A.made) return; A.made = true; ID3DBlob *v = nullptr, *p = nullptr;
     if (!Compile("vs", "vs_5_0", &v, A.shaderError) || !Compile("ps", "ps_5_0", &p, A.shaderError)) { Drop(v); return; }
     g_dev->CreateVertexShader(v->GetBufferPointer(), v->GetBufferSize(), nullptr, &A.vs); g_dev->CreatePixelShader(p->GetBufferPointer(), p->GetBufferSize(), nullptr, &A.ps);
+    ID3DBlob *fv = nullptr, *fp = nullptr;
+    if (Compile("floorVS", "vs_5_0", &fv, A.shaderError) && Compile("floorPS", "ps_5_0", &fp, A.shaderError)) {
+        g_dev->CreateVertexShader(fv->GetBufferPointer(), fv->GetBufferSize(), nullptr, &A.floorVs);
+        g_dev->CreatePixelShader(fp->GetBufferPointer(), fp->GetBufferSize(), nullptr, &A.floorPs);
+    }
+    Drop(fv); Drop(fp);
+    ID3DBlob *pv = nullptr, *pp = nullptr;
+    if (CompilePost("postVS","vs_5_0",&pv,A.shaderError) && CompilePost("postPS","ps_5_0",&pp,A.shaderError)) {
+        g_dev->CreateVertexShader(pv->GetBufferPointer(),pv->GetBufferSize(),nullptr,&A.postVs);
+        g_dev->CreatePixelShader(pp->GetBufferPointer(),pp->GetBufferSize(),nullptr,&A.postPs);
+    }
+    Drop(pv); Drop(pp);
+    ID3DBlob* cp=nullptr;
+    if(CompilePost("compositePS","ps_5_0",&cp,A.shaderError)) g_dev->CreatePixelShader(cp->GetBufferPointer(),cp->GetBufferSize(),nullptr,&A.compositePs);
+    Drop(cp);
     const D3D11_INPUT_ELEMENT_DESC il[] = {{"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0}, {"NORMAL", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 12, D3D11_INPUT_PER_VERTEX_DATA, 0},
         {"TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 24, D3D11_INPUT_PER_VERTEX_DATA, 0}, {"TEXCOORD", 1, DXGI_FORMAT_R32G32_FLOAT, 0, 32, D3D11_INPUT_PER_VERTEX_DATA, 0}};
     g_dev->CreateInputLayout(il, 4, v->GetBufferPointer(), v->GetBufferSize(), &A.layout); Drop(v); Drop(p);
@@ -225,6 +439,9 @@ void MakePipeline() {
     for (int i = 0; i < 4; i++) { D3D11_SAMPLER_DESC s = {}; s.Filter = i == 1 ? D3D11_FILTER_MIN_MAG_MIP_POINT : D3D11_FILTER_ANISOTROPIC; s.MaxAnisotropy = 8; s.AddressU = s.AddressV = s.AddressW = how[i]; s.MaxLOD = i == 1 ? 0 : D3D11_FLOAT32_MAX; g_dev->CreateSamplerState(&s, &A.samplers[i]); }
     D3D11_RASTERIZER_DESC r = {}; r.FillMode = D3D11_FILL_SOLID; r.CullMode = D3D11_CULL_NONE; r.DepthClipEnable = TRUE; r.MultisampleEnable = TRUE; g_dev->CreateRasterizerState(&r, &A.solid);
     D3D11_DEPTH_STENCIL_DESC d = {}; d.DepthEnable = TRUE; d.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ALL; d.DepthFunc = D3D11_COMPARISON_LESS_EQUAL; g_dev->CreateDepthStencilState(&d, &A.depth); d.DepthEnable = FALSE; g_dev->CreateDepthStencilState(&d, &A.noDepth);
+    D3D11_BLEND_DESC blend = {}; blend.AlphaToCoverageEnable = TRUE;
+    blend.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
+    g_dev->CreateBlendState(&blend, &A.coverage);
 }
 
 // ------------------------------------------------------------ dressing
@@ -354,7 +571,7 @@ void WearOutfit(int which) {
 void Wear(const std::pair<uint32_t, uint32_t>& what, bool over) { if (const Kit* k = FindKit(what.first)) { Piece p; if (MakePiece(*k, what.second, p)) { if (p.own) A.dyes.erase(p.category); Put(std::move(p), over); Cover(); } } }
 
 void OpenPerson(const std::string& name) {
-    A.person = name; A.own.reset(); A.outfits.clear(); A.outfit = -1; for (auto& p : A.worn) p.Release(); A.worn.clear(); A.status.clear();
+    A.floorReady = false;
     A.ownLoading = std::async(std::launch::async, [name, m = A.meshes] { return Person(m->files(), name); });
 }
 
@@ -411,6 +628,9 @@ bool Bind(const Piece& p, const Part& x, bool lit, bool brief = false) {
         }
     }
     c.mode[0] = cloth; c.mode[1] = x.cut && t[0]; c.mode[2] = t[1] != nullptr; c.mode[3] = lit; c.what[0] = t[3] != nullptr; c.what[1] = t[2] != nullptr; c.what[2] = t[0] != nullptr; c.what[3] = p.place == Body || p.place == Face;
+    // Preview classifications use known editor categories only.
+    c.back[3] = p.category == 0xEA24B45E ? 2.0f :
+        (p.place == Body || p.category == 0x378AD10C ? 1.0f : 0.0f);
     c.back[0] = Behind(p); c.back[2] = p.place == Body || p.place == Face || p.palette == UNTINTED || (x.colour && atlas::Srgb(x.colour)) ? 0.0f : p.palette ? 2.0f : 1.0f;
     if (c.back[2] > 1) if (auto* v = TintTable(p.palette)) { t[44] = v; c.back[2] = 3; for (int i = 0; i < 3; i++) c.tint[i] = p.tint[i] == 255 ? -1.0f : (p.tint[i] + 0.5f) / 256; }
     c.back[1] = p.place != Body ? 0.0f : p.name.find("_mr") != std::string::npos || A.man ? 1.0f : 2.0f; g_ctx->Unmap(A.material, 0); g_ctx->PSSetShaderResources(0, 45, t); return all;
@@ -418,45 +638,172 @@ bool Bind(const Piece& p, const Part& x, bool lit, bool brief = false) {
 void Common(const Frame& f) {
     D3D11_MAPPED_SUBRESOURCE m; if (SUCCEEDED(g_ctx->Map(A.frame, 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) { memcpy(m.pData, &f, sizeof f); g_ctx->Unmap(A.frame, 0); }
     ID3D11Buffer* cb[2] = {A.frame, A.material}; g_ctx->VSSetConstantBuffers(0, 2, cb); g_ctx->PSSetConstantBuffers(0, 2, cb); g_ctx->PSSetSamplers(0, 4, A.samplers);
+    g_ctx->PSSetShaderResources(45,1,&A.hdrSrv);
     g_ctx->IASetInputLayout(A.layout); g_ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST); g_ctx->VSSetShader(A.vs, nullptr, 0); g_ctx->PSSetShader(A.ps, nullptr, 0);
-    g_ctx->GSSetShader(nullptr, nullptr, 0); g_ctx->HSSetShader(nullptr, nullptr, 0); g_ctx->DSSetShader(nullptr, nullptr, 0); const float b[4] = {}; g_ctx->OMSetBlendState(nullptr, b, ~0u);
+    g_ctx->GSSetShader(nullptr, nullptr, 0); g_ctx->HSSetShader(nullptr, nullptr, 0); g_ctx->DSSetShader(nullptr, nullptr, 0); const float b[4] = {}; g_ctx->OMSetBlendState(f.floorInfo[3] > 0 ? A.coverage : nullptr, b, ~0u);
 }
 void DrawPart(const Part& x) { const UINT stride = sizeof(Vertex), off = 0; g_ctx->IASetVertexBuffers(0, 1, &x.vb, &stride, &off); g_ctx->IASetIndexBuffer(x.ib, DXGI_FORMAT_R32_UINT, 0); g_ctx->DrawIndexed(x.count, 0, 0); }
-void Unbind() { ID3D11ShaderResourceView* none[45] = {}; g_ctx->PSSetShaderResources(0, 45, none); }
+void Unbind() { ID3D11ShaderResourceView* none[46] = {}; g_ctx->PSSetShaderResources(0, 46, none); }
 
 struct View { float yaw, pitch, dist, target[3]; };
-void Matrices(const View& A, int w, int h, Frame& f) {
+void Matrices(const View& A, int w, int h, Frame& f, float halfFov = 0.3f) {
     const float cp = cosf(A.pitch), z[3] = {cp * cosf(A.yaw), cp * sinf(A.yaw), sinf(A.pitch)}, x[3] = {-sinf(A.yaw), cosf(A.yaw), 0}, y[3] = {z[1] * x[2] - z[2] * x[1], z[2] * x[0] - z[0] * x[2], z[0] * x[1] - z[1] * x[0]};
     float eye[3]; for (int i = 0; i < 3; i++) eye[i] = A.target[i] + A.dist * z[i];
     auto dot = [&](const float* a) { return a[0] * eye[0] + a[1] * eye[1] + a[2] * eye[2]; };
-    const float s = 1 / tanf(0.3f), a = s * h / w, zn = std::max(0.01f, A.dist * 0.05f), zf = A.dist + 6, q = zf / (zn - zf);
+    const float s = 1 / tanf(halfFov), a = s * h / w, zn = std::max(0.01f, A.dist * 0.05f), zf = A.dist + 30, q = zf / (zn - zf);
     for (int i = 0; i < 3; i++) { f.m[i][0] = x[i] * a; f.m[i][1] = y[i] * s; f.m[i][2] = z[i] * q; f.m[i][3] = -z[i]; f.eye[i] = eye[i]; }
     f.m[3][0] = -dot(x) * a; f.m[3][1] = -dot(y) * s; f.m[3][2] = -dot(z) * q + zn * q; f.m[3][3] = dot(z);
     float k[3]; float n = 0; for (int i = 0; i < 3; i++) { k[i] = z[i] * 0.75f - x[i] * 0.45f + (i == 2 ? 0.55f : 0); n += k[i] * k[i]; } for (int i = 0; i < 3; i++) f.key[i] = k[i] / sqrtf(n);
+    f.key[3] = 1.25f; f.preview[0] = 1; f.preview[3] = 0.75f;
+    f.effects[0] = f.effects[1] = f.effects[2] = 1;
+    f.lightColor[0]=1; f.lightColor[1]=0.97f; f.lightColor[2]=0.92f;
 }
+// Optional nonblocking GPU timestamps for the character preview.
+struct PreviewBench {
+    struct Slot { ID3D11Query *disjoint=nullptr, *begin=nullptr, *end=nullptr; double cpu=0, frame=0; bool pending=false; } slots[8];
+    FILE* file=nullptr; IDXGIAdapter3* adapter=nullptr; unsigned at=0, samples=0, warm=0; bool initialized=false, active=false;
+    std::chrono::steady_clock::time_point started;
+    void Begin() {
+        const char* path=getenv("TTPF_CLOTHES_BENCH"); if (!path || samples>=120) return;
+        if (!initialized) {
+            initialized=true; fopen_s(&file,path,"w"); if (!file) return;
+            for (auto& s:slots) {
+                D3D11_QUERY_DESC d={D3D11_QUERY_TIMESTAMP_DISJOINT,0}; g_dev->CreateQuery(&d,&s.disjoint);
+                d.Query=D3D11_QUERY_TIMESTAMP; g_dev->CreateQuery(&d,&s.begin); g_dev->CreateQuery(&d,&s.end);
+            }
+            IDXGIDevice* dev=nullptr; IDXGIAdapter* base=nullptr;
+            if (SUCCEEDED(g_dev->QueryInterface(IID_PPV_ARGS(&dev)))) {
+                if (SUCCEEDED(dev->GetAdapter(&base))) { base->QueryInterface(IID_PPV_ARGS(&adapter)); base->Release(); } dev->Release();
+            }
+            fprintf(file,"frame_ms,preview_cpu_ms,preview_gpu_ms,local_vram_bytes\n");
+        }
+        if (!file || ++warm<30) return;
+        auto& s=slots[at%8];
+        if (!s.disjoint || !s.begin || !s.end) return;
+        if (s.pending) {
+            D3D11_QUERY_DATA_TIMESTAMP_DISJOINT d={}; UINT64 a=0,b=0;
+            if (g_ctx->GetData(s.disjoint,&d,sizeof d,D3D11_ASYNC_GETDATA_DONOTFLUSH)!=S_OK ||
+                g_ctx->GetData(s.begin,&a,sizeof a,D3D11_ASYNC_GETDATA_DONOTFLUSH)!=S_OK ||
+                g_ctx->GetData(s.end,&b,sizeof b,D3D11_ASYNC_GETDATA_DONOTFLUSH)!=S_OK) return;
+            if (!d.Disjoint && d.Frequency && b>=a) {
+                DXGI_QUERY_VIDEO_MEMORY_INFO mem={}; if (adapter) adapter->QueryVideoMemoryInfo(0,DXGI_MEMORY_SEGMENT_GROUP_LOCAL,&mem);
+                fprintf(file,"%.4f,%.4f,%.4f,%llu\n",s.frame,s.cpu,(b-a)*1000.0/d.Frequency,(unsigned long long)mem.CurrentUsage);
+                fflush(file); ++samples;
+            }
+            s.pending=false; if (samples>=120) return;
+        }
+        started=std::chrono::steady_clock::now(); s.frame=ImGui::GetIO().DeltaTime*1000.0;
+        g_ctx->Begin(s.disjoint); g_ctx->End(s.begin); active=true;
+    }
+    void End() {
+        if (!active) return; active=false;
+        auto& s=slots[at%8]; g_ctx->End(s.end); g_ctx->End(s.disjoint);
+        s.cpu=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-started).count(); s.pending=true; ++at;
+    }
+    void Close() { if(file) {fclose(file); file=nullptr;} Drop(adapter); for(auto& s:slots) {Drop(s.disjoint); Drop(s.begin); Drop(s.end);} }
+} previewBench;
 float Green() { static const float g = getenv("TTPF_GREEN") ? (float)atof(getenv("TTPF_GREEN")) : 1.0f; return g; }       // testing aid: the way a normal map's green points
 
 void Render(int w, int h) {
+    if (A.own && !A.worn.empty() && !A.waiting && !A.hdrJob.valid()) previewBench.Begin();
     if (w != A.w || h != A.h) {
         ReleaseTargets(); D3D11_TEXTURE2D_DESC d = {}; d.Width = w; d.Height = h; d.MipLevels = d.ArraySize = 1; d.Format = DXGI_FORMAT_R8G8B8A8_UNORM; d.SampleDesc.Count = 4; d.BindFlags = D3D11_BIND_RENDER_TARGET;
-        g_dev->CreateTexture2D(&d, nullptr, &A.msaa); d.Format = DXGI_FORMAT_D32_FLOAT; d.BindFlags = D3D11_BIND_DEPTH_STENCIL; g_dev->CreateTexture2D(&d, nullptr, &A.zbuf);
+        g_dev->CreateTexture2D(&d, nullptr, &A.msaa); d.Format = DXGI_FORMAT_R32_TYPELESS; d.BindFlags = D3D11_BIND_DEPTH_STENCIL | D3D11_BIND_SHADER_RESOURCE; g_dev->CreateTexture2D(&d, nullptr, &A.zbuf);
         d.Format = DXGI_FORMAT_R8G8B8A8_UNORM; d.SampleDesc.Count = 1; d.BindFlags = D3D11_BIND_SHADER_RESOURCE; g_dev->CreateTexture2D(&d, nullptr, &A.flat);
         if (!A.msaa || !A.zbuf || !A.flat) { ReleaseTargets(); return; }
-        g_dev->CreateRenderTargetView(A.msaa, nullptr, &A.rtv); g_dev->CreateDepthStencilView(A.zbuf, nullptr, &A.dsv); g_dev->CreateShaderResourceView(A.flat, nullptr, &A.srv); A.w = w; A.h = h;
+        g_dev->CreateRenderTargetView(A.msaa, nullptr, &A.rtv);
+        D3D11_DEPTH_STENCIL_VIEW_DESC dv = {}; dv.Format = DXGI_FORMAT_D32_FLOAT; dv.ViewDimension = D3D11_DSV_DIMENSION_TEXTURE2DMS;
+        D3D11_SHADER_RESOURCE_VIEW_DESC sv = {}; sv.Format = DXGI_FORMAT_R32_FLOAT; sv.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2DMS;
+        g_dev->CreateDepthStencilView(A.zbuf, &dv, &A.dsv);
+        g_dev->CreateShaderResourceView(A.zbuf, &sv, &A.depthSrv);
+        g_dev->CreateShaderResourceView(A.flat, nullptr, &A.srv);
+        d.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
+        if (SUCCEEDED(g_dev->CreateTexture2D(&d,nullptr,&A.post))) {
+            g_dev->CreateRenderTargetView(A.post,nullptr,&A.postRtv);
+            g_dev->CreateShaderResourceView(A.post,nullptr,&A.postSrv);
+        }
+        if (SUCCEEDED(g_dev->CreateTexture2D(&d,nullptr,&A.ao))) {
+            g_dev->CreateRenderTargetView(A.ao,nullptr,&A.aoRtv);
+            g_dev->CreateShaderResourceView(A.ao,nullptr,&A.aoSrv);
+        }
+        if (!A.rtv || !A.dsv || !A.srv) { ReleaseTargets(); return; }
+        A.w = w; A.h = h;
     }
     ID3D11RenderTargetView* oldR = nullptr; ID3D11DepthStencilView* oldD = nullptr; g_ctx->OMGetRenderTargets(1, &oldR, &oldD); UINT n = 1; D3D11_VIEWPORT oldV; g_ctx->RSGetViewports(&n, &oldV);
     const float bg[4] = {0.135f, 0.145f, 0.165f, 1}; g_ctx->ClearRenderTargetView(A.rtv, bg); g_ctx->ClearDepthStencilView(A.dsv, D3D11_CLEAR_DEPTH, 1, 0); g_ctx->OMSetRenderTargets(1, &A.rtv, A.dsv);
     const D3D11_VIEWPORT vp = {0, 0, (float)w, (float)h, 0, 1}; g_ctx->RSSetViewports(1, &vp);
-    Frame f = {}; Matrices({A.yaw, A.pitch, A.dist, {A.target[0], A.target[1], A.target[2]}}, w, h, f); f.bake[3] = Green(); Common(f); g_ctx->OMSetDepthStencilState(A.depth, 0); A.waiting = false;
+    Frame f = {}; Matrices({A.yaw, A.pitch, A.dist, {A.target[0], A.target[1], A.target[2]}}, w, h, f, A.fov * 0.0087266463f);
+    f.bake[3] = Green(); f.preview[0] = A.environment; f.preview[1] = A.exposure;
+    f.preview[2] = (float)A.tone; const float rough[] = {0.75f, 0.8f, 0.85f, 0.3f, 0.22f};
+    f.preview[3] = rough[A.fabric]; f.effects[0] = A.skinWrap; f.effects[1] = A.pbr; f.effects[2] = A.sheen; f.effects[3] = A.contact;
+    f.envInfo[0] = A.hdrEnabled && A.hdrSrv ? 1.0f : 0.0f;
+    f.envInfo[1] = A.hdrRotation * 0.01745329252f;
+    f.key[3] = A.keyIntensity;
+    f.lightColor[3] = A.legacy ? 1.0f : 0.0f;
+    f.floorInfo[3] = A.coverageEnabled && !A.legacy ? 1.0f : 0.0f;
+    if (A.lighting != 0) {
+        const float yaw[] = {0, -35, 35, 145, A.lightYaw};
+        const float height[] = {0, 0.65f, 1.0f, 0.3f, A.lightHeight};
+        float a = yaw[A.lighting] * 0.0174532925f, z = height[A.lighting];
+        float len = sqrtf(1 + z*z); f.key[0] = cosf(a)/len; f.key[1] = sinf(a)/len; f.key[2] = z/len;
+        if (A.lighting == 2) { f.lightColor[0]=1; f.lightColor[1]=1; f.lightColor[2]=0.98f; }
+        if (A.lighting == 3) { f.lightColor[0]=0.55f; f.lightColor[1]=0.68f; f.lightColor[2]=1; }
+    }
+    Common(f); g_ctx->OMSetDepthStencilState(A.depth, 0); A.waiting = false;
+    if (A.ground && A.floorVs && A.floorPs) {
+        if (!A.floorReady) for (auto& p : A.worn) if (p.place == Body && p.ready) {
+            float lo[3] = {FLT_MAX,FLT_MAX,FLT_MAX}, hi[3] = {-FLT_MAX,-FLT_MAX,-FLT_MAX};
+            for (auto& part : p.parts) for (size_t i=0; i+2<part.mesh.pos.size(); i+=3)
+                for (int k=0;k<3;++k) {lo[k]=std::min(lo[k],part.mesh.pos[i+k]); hi[k]=std::max(hi[k],part.mesh.pos[i+k]);}
+            if (lo[2] < hi[2]) { A.floorInfo[0]=(lo[0]+hi[0])*0.5f; A.floorInfo[1]=(lo[1]+hi[1])*0.5f; A.floorInfo[2]=lo[2]-0.005f; A.floorReady=true; }
+            break;
+        }
+        if (A.floorReady) {
+            memcpy(f.floorInfo,A.floorInfo,3*sizeof(float)); Common(f);
+            g_ctx->RSSetState(A.solid); g_ctx->IASetInputLayout(nullptr);
+            g_ctx->VSSetShader(A.floorVs,nullptr,0); g_ctx->PSSetShader(A.floorPs,nullptr,0); g_ctx->Draw(6,0);
+            Common(f);
+        }
+    }
     bool covered = true; for (auto& p : A.worn) if (p.place == Full || p.place == Top || p.place == Bottom || p.place == UnderTop || p.place == UnderBottom) covered &= p.ready && !p.parts.empty();     // the body waits for its clothes
     bool top = A.man, bottom = false; for (auto& p : A.worn) { top |= Covers(p, true) && p.visible; bottom |= Covers(p, false) && p.visible; } covered &= top && bottom;
     std::vector<hair::Strands::Shell> hats; uint64_t hatted = 0; for (auto& p : A.worn) if (p.ready && p.visible && p.place == Hat) { hatted = hatted * 100003 + p.id; for (auto& x : p.parts) hats.push_back({&x.mesh.pos, &x.mesh.idx}); }
     for (auto& p : A.worn) if (p.ready && p.visible && (p.place != Body || covered)) {
         g_ctx->RSSetState(A.solid);
         if (p.parts.size()) Common(f); for (auto& x : p.parts) { if (!Bind(p, x, A.hover == p.id)) A.waiting = true; DrawPart(x); }
-        if (p.strands) { if (p.category == HAIR) p.strands->Press(hats, hatted); hair::Lighting l; memcpy(l.m, f.m, 96); l.height = 2 * tanf(0.3f) / h; l.lit = A.hover == p.id; hair::Draw(*p.strands, *A.hair, DyeOf(p), l); }
+        if (p.strands) {
+            if (p.category == HAIR) p.strands->Press(hats, hatted);
+            hair::Lighting l; memcpy(l.m, f.m, 96);
+            l.height = 2 * tanf(A.fov * 0.0087266463f) / h; l.lit = A.hover == p.id;
+            l.preview[0]=A.environment; l.preview[1]=A.exposure; l.preview[2]=(float)A.tone;
+            l.preview[3]=A.hairFilter && !A.legacy ? 1.0f : 0.0f;
+            memcpy(l.envInfo,f.envInfo,sizeof l.envInfo);
+            memcpy(l.tint,f.lightColor,3*sizeof(float)); l.tint[3]=f.key[3];
+            hair::Draw(*p.strands, *A.hair, DyeOf(p), l);
+        }
     } else if (!p.ready) A.waiting = true;
-    Unbind(); g_ctx->ResolveSubresource(A.flat, 0, A.msaa, 0, DXGI_FORMAT_R8G8B8A8_UNORM); g_ctx->OMSetRenderTargets(1, &oldR, oldD); if (n) g_ctx->RSSetViewports(1, &oldV); Drop(oldR); Drop(oldD);
+    Unbind(); g_ctx->OMSetRenderTargets(0,nullptr,nullptr);
+    g_ctx->ResolveSubresource(A.flat, 0, A.msaa, 0, DXGI_FORMAT_R8G8B8A8_UNORM);
+    bool post = A.occlusion && !A.legacy && A.postVs && A.postPs && A.compositePs && A.postRtv && A.postSrv && A.depthSrv && A.aoRtv && A.aoSrv;
+    A.postUsed = post;
+    if (post) {
+        float zn = std::max(0.01f,A.dist*0.05f), zf = A.dist+30;
+        f.bake[0]=A.aoStrength; f.bake[1]=zn; f.bake[2]=zf/(zn-zf); f.bake[3]=tanf(A.fov*0.0087266463f);
+        Common(f);
+        g_ctx->OMSetRenderTargets(1,&A.aoRtv,nullptr);
+        g_ctx->OMSetDepthStencilState(A.noDepth,0);
+        g_ctx->OMSetBlendState(nullptr,nullptr,~0u);
+        g_ctx->RSSetState(A.solid);
+        g_ctx->IASetInputLayout(nullptr); g_ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        g_ctx->VSSetShader(A.postVs,nullptr,0); g_ctx->PSSetShader(A.postPs,nullptr,0);
+        ID3D11ShaderResourceView* inputs[] = {A.srv,A.depthSrv};
+        g_ctx->PSSetShaderResources(0,2,inputs); g_ctx->Draw(3,0);
+        g_ctx->OMSetRenderTargets(1,&A.postRtv,nullptr);
+        g_ctx->PSSetShader(A.compositePs,nullptr,0); g_ctx->PSSetShaderResources(2,1,&A.aoSrv); g_ctx->Draw(3,0);
+        ID3D11ShaderResourceView* none[3] = {}; g_ctx->PSSetShaderResources(0,3,none);
+    }
+    g_ctx->OMSetRenderTargets(1, &oldR, oldD); if (n) g_ctx->RSSetViewports(1, &oldV); Drop(oldR); Drop(oldD);
+    previewBench.End();
 }
 
 // ------------------------------------------------------------ the small pictures of the list
@@ -763,7 +1110,94 @@ void DrawList() {
     ImGui::EndChild();
 }
 
+void UpdateHdr() {
+    if (!A.hdrJob.valid() || A.hdrJob.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+    try {
+        auto result=A.hdrJob.get();
+        if(result.first.empty()) { A.hdrStatus=result.second; return; }
+        D3D11_TEXTURE2D_DESC d={}; d.Width=preview_hdr::Width; d.Height=preview_hdr::Height*preview_hdr::Levels;
+        d.MipLevels=d.ArraySize=1; d.Format=DXGI_FORMAT_R32G32B32A32_FLOAT; d.SampleDesc.Count=1;
+        d.Usage=D3D11_USAGE_IMMUTABLE; d.BindFlags=D3D11_BIND_SHADER_RESOURCE;
+        D3D11_SUBRESOURCE_DATA data={result.first.data(),preview_hdr::Width*4*sizeof(float),0};
+        ID3D11Texture2D* tex=nullptr; ID3D11ShaderResourceView* view=nullptr;
+        if(SUCCEEDED(g_dev->CreateTexture2D(&d,&data,&tex))) {
+            g_dev->CreateShaderResourceView(tex,nullptr,&view); Drop(tex);
+        }
+        if(!view) { A.hdrStatus="Could not upload HDR environment"; return; }
+        Drop(A.hdrSrv); A.hdrSrv=view; A.hdrEnabled=true; A.hdrStatus="HDR environment ready";
+    } catch(const std::exception& e) { A.hdrStatus=e.what(); }
+}
+void StartHdr(std::wstring file) {
+    if(A.hdrJob.valid()) return;
+    A.hdrName=std::filesystem::path(file).filename().u8string();
+    A.hdrStatus="Preparing HDR irradiance and reflections...";
+    A.hdrJob=std::async(std::launch::async,[file] {
+        preview_hdr::Image image; std::string error;
+        if(!preview_hdr::Read(file,image,error)) return std::make_pair(std::vector<float>{},error);
+        return std::make_pair(preview_hdr::Bake(image),std::string("HDR bake failed"));
+    });
+}
+void ChooseHdr() {
+    wchar_t path[32768]={}; OPENFILENAMEW dlg={}; dlg.lStructSize=sizeof(dlg);
+    dlg.lpstrFilter=L"Radiance HDR (*.hdr)\0*.hdr\0\0"; dlg.lpstrFile=path;
+    dlg.nMaxFile=32768; dlg.Flags=OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
+    if(!GetOpenFileNameW(&dlg)) return;
+    StartHdr(path);
+}
+void PreviewOptions() {
+    static bool requested=false;
+    if(!requested) {
+        requested=true;
+        if(const wchar_t* path=_wgetenv(L"TTPF_CLOTHES_HDR")) StartHdr(path);
+        if(getenv("TTPF_CLOTHES_AO")) A.occlusion=true;
+    }
+    UpdateHdr();
+    if (!ImGui::CollapsingHeader("Preview lighting")) return;
+    if (ImGui::Combo("Lighting", &A.lighting, "Original\0Studio\0Daylight\0Nighttime\0Custom\0")) {
+        if (A.lighting != 4) {
+            A.environment = A.lighting == 3 ? 0.45f : 1.0f;
+            A.keyIntensity = A.lighting == 3 ? 0.8f : 1.25f;
+        }
+    }
+    ImGui::SliderFloat("Environment", &A.environment, 0.0f, 2.0f, "%.2f");
+    ImGui::BeginDisabled(A.hdrJob.valid());
+    if(ImGui::Button("Load HDR environment...")) ChooseHdr();
+    ImGui::EndDisabled();
+    if(!A.hdrStatus.empty()) ImGui::TextWrapped("%s",A.hdrStatus.c_str());
+    if(A.hdrSrv) {
+        ImGui::TextWrapped("%s",A.hdrName.c_str());
+        ImGui::Checkbox("Use HDR environment",&A.hdrEnabled);
+        ImGui::SliderFloat("Environment rotation",&A.hdrRotation,-180,180,"%.0f deg");
+        if(ImGui::Button("Unload HDR")) { Drop(A.hdrSrv); A.hdrStatus.clear(); A.hdrName.clear(); }
+    }
+    ImGui::SliderFloat("Key intensity", &A.keyIntensity, 0.0f, 3.0f, "%.2f");
+    if (A.lighting == 4) {
+        ImGui::SliderFloat("Light angle", &A.lightYaw, -180, 180, "%.0f deg");
+        ImGui::SliderFloat("Light height", &A.lightHeight, -1, 2, "%.2f");
+    }
+    ImGui::SliderFloat("Exposure", &A.exposure, -3, 3, "%+.1f EV");
+    ImGui::SliderFloat("Vertical FOV", &A.fov, 20, 70, "%.1f deg");
+    ImGui::Checkbox("Legacy shading comparison", &A.legacy);
+    ImGui::Combo("Tone mapping", &A.tone, "Original curve\0Reinhard\0Filmic\0");
+    ImGui::Checkbox("Experimental screen-space occlusion", &A.occlusion);
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("May introduce bands on layered character meshes.");
+    ImGui::BeginDisabled(!A.occlusion);
+    ImGui::SliderFloat("Occlusion strength", &A.aoStrength, 0.0f, 1.0f, "%.2f");
+    ImGui::EndDisabled();
+    ImGui::Combo("Fabric preview", &A.fabric, "Generic\0Denim\0Cotton\0Leather\0Silk\0");
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Manual roughness preview for clothing and accessories.");
+    ImGui::Checkbox("Skin wrap", &A.skinWrap);
+    ImGui::Checkbox("PBR highlights", &A.pbr);
+    ImGui::Checkbox("Fabric sheen", &A.sheen);
+    ImGui::Checkbox("Alpha edge smoothing", &A.coverageEnabled);
+    ImGui::Checkbox("Filtered hair coverage", &A.hairFilter);
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Filter subpixel strands before MSAA coverage. Disable to compare the previous sampling.");
+    ImGui::Checkbox("Ground plane", &A.ground);
+    ImGui::BeginDisabled(!A.ground); ImGui::Checkbox("Contact shadow", &A.contact); ImGui::EndDisabled();
+}
+
 void DrawWorn() {
+    PreviewOptions();
     if (!A.lib) return; ImGui::SeparatorText("Worn"); int away = -1; A.hover = -1; bool cover = false;
     for (int i = 0; i < (int)A.worn.size(); i++) {
         Piece& p = A.worn[i]; if (p.place == Body || p.place == Face) continue; ImGui::PushID(p.id);
@@ -810,7 +1244,7 @@ void DrawView() {
         else { const float s = A.dist * 0.62f / h; A.target[0] += sinf(A.yaw) * io.MouseDelta.x * s; A.target[1] -= cosf(A.yaw) * io.MouseDelta.x * s; A.target[2] += io.MouseDelta.y * s; }
     }
     if (ImGui::IsItemHovered()) { if (io.MouseWheel != 0) A.dist = std::clamp(A.dist * powf(0.88f, io.MouseWheel), 0.25f, 8.0f); if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) || ImGui::IsKeyPressed(ImGuiKey_F)) { A.dist = 3.6f; A.target[0] = A.target[1] = 0; A.target[2] = -0.1f; } }
-    if (A.vs && A.ps) { Render(w, h); if (A.srv) ImGui::GetWindowDrawList()->AddImage(ImTextureRef((ImTextureID)(intptr_t)A.srv), at, ImVec2(at.x + w, at.y + h)); }
+    if (A.vs && A.ps) { Render(w, h); auto* shown = A.postUsed ? A.postSrv : A.srv; if (shown) ImGui::GetWindowDrawList()->AddImage(ImTextureRef((ImTextureID)(intptr_t)shown), at, ImVec2(at.x + w, at.y + h)); }
     ImGui::GetWindowDrawList()->AddText(ImVec2(at.x + 10, at.y + h - 24), ImGui::GetColorU32(C_DIM), A.waiting ? "loading ..." : "drag: turn   right drag: move   wheel: closer   F: whole");
 }
 
@@ -854,7 +1288,8 @@ void CommandLine(const std::wstring& person, const std::wstring& outfit, const s
 }
 bool Busy() { return A.meshes && A.error.empty() && (!A.lib || A.ownLoading.valid() || !A.jobs.empty() || !A.queue.empty() || A.waiting || !A.saveTo.empty() || P.missing); }
 void Shutdown() {
+    previewBench.Close();
     if (A.loading.valid()) A.loading.wait(); if (A.ownLoading.valid()) A.ownLoading.wait(); for (auto& j : A.jobs) j.wait(); A.jobs.clear(); A.queue.clear(); DropPictures();
-    for (auto& p : A.worn) p.Release(); A.worn.clear(); ReleaseTargets(); Drop(A.vs); Drop(A.ps); Drop(A.layout); Drop(A.frame); Drop(A.material); for (auto& s : A.samplers) Drop(s); Drop(A.solid); Drop(A.depth); Drop(A.noDepth); Drop(A.white); for (auto& [n, v] : A.tints) Drop(v); A.tints.clear(); A.cloths.reset(); A.hair.reset(); hair::Shutdown(); A.lib.reset(); A.own.reset(); A.meshes.reset();
+    for (auto& p : A.worn) p.Release(); A.worn.clear(); ReleaseTargets(); Drop(A.vs); Drop(A.ps); Drop(A.floorVs); Drop(A.floorPs); Drop(A.postVs); Drop(A.postPs); Drop(A.compositePs); Drop(A.hdrSrv); Drop(A.coverage); Drop(A.layout); Drop(A.frame); Drop(A.material); for (auto& s : A.samplers) Drop(s); Drop(A.solid); Drop(A.depth); Drop(A.noDepth); Drop(A.white); for (auto& [n, v] : A.tints) Drop(v); A.tints.clear(); A.cloths.reset(); A.hair.reset(); hair::Shutdown(); A.lib.reset(); A.own.reset(); A.meshes.reset();
 }
 }

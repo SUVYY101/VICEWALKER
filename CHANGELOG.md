@@ -518,3 +518,57 @@ Update by suvyy.
 Update by suvyy.
 
 1. Moved the viewport object action menu to double-left-click. Right-click retains its selection and navigation bindings.
+
+## 57. Unreleased — LOD preference persistence
+
+Update by suvyy.
+
+1. Save LOD distance when the slider is released and restore it from settings on startup.
+
+## 58. Unreleased — Character preview lighting
+
+Update by suvyy.
+
+1. Added a GGX highlight path, optional skin wrap, fabric sheen and manual fabric roughness previews.
+2. Added lighting presets, exposure, FOV, tone mapping, alpha-edge smoothing and an optional ground/contact preview.
+3. Corrected derivative-based tangent handedness for mirrored UVs. Existing strand shading and outfit data remain in use.
+4. Added opt-in GPU timestamp benchmarking and compared matching Lucia previews on the RX 6750 XT. Mean preview GPU times were 3.926 ms legacy and 3.979 ms PBR in one 120-sample run.
+5. Preview shading remains approximate. Screen-space occlusion and full corneal reflections remain unimplemented.
+
+## 59. Unreleased — Hair coverage and character preview
+
+Update by suvyy.
+
+1. Added filtered subpixel hair coverage and a toggle for comparison with legacy sampling.
+2. Matched strand lighting, exposure and tone mapping to the character preview.
+3. Refined the skin wrap and eye reflection approximations. Hair remains dependent on source geometry and textures.
+4. Compared matching local captures and ran the Windows build and five regression suites.
+
+## 60. Unreleased — Character highlight and hair stability
+
+Update by suvyy.
+
+1. Attached filtered strand coverage dithering to strand IDs to reduce screen-space swimming during camera movement.
+2. Replaced the eye preview's point-like reflection with a soft rectangular light and an environment reflection approximation.
+3. Built the Windows Release executable and passed all five regression suites. Verified the character preview renders locally.
+4. Full eyelid occlusion, physical skin subsurface scattering and motion-based shimmer measurements remain outstanding.
+
+## 61. Unreleased — Character lighting experiments
+
+Update by suvyy.
+
+1. Added a darker directional sky approximation, roughness-aware environment highlights and normal variance filtering.
+2. Added a filmic tone curve for mesh and strand previews.
+3. Added experimental depth-based screen-space occlusion. Captures showed bands on layered meshes, so it is disabled by default.
+4. Built the Windows Release and passed all five regression suites. Captured the clean default preview locally.
+
+## 62. Unreleased — Advanced character rendering research
+
+Update by suvyy.
+
+1. Added optional Radiance HDR loading, asynchronous diffuse and GGX prefiltering, environment rotation and intensity for meshes and strands.
+2. Added a depth-aware bilateral composite to experimental screen-space occlusion. Layered meshes still show bands, so it remains disabled by default.
+3. Refined approximate skin backlighting and retained normal-map variance filtering. Eye reflections remain approximate and eyelid shadowing is not independently validated.
+4. Compared matched Lucia captures and five sampled camera positions with legacy and filtered hair. Added synthetic HDR regression tests.
+5. Built Windows Release and passed six regression suites. Recorded single-run GPU timings on the RX 6750 XT.
+6. Added [rendering comparisons](docs/CHARACTER_PREVIEW.md) and the animated hair comparison to the repository.

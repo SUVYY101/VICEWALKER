@@ -161,18 +161,29 @@ void Shade(Strands& s) {
 }
 
 const char* kShader = R"(
-cbuffer A : register(b0) { row_major float4x4 m; float4 eye, key; float height, lit; uint first, points; float4 colour[64]; float4 shine[64]; };
+cbuffer A : register(b0) { row_major float4x4 m; float4 eye, key; float height, lit; uint first, points; float4 preview, tint; float4 colour[64]; float4 shine[64]; float4 envInfo; };
 struct P { float3 p; uint what; uint light; uint up; };
 StructuredBuffer<P> strands : register(t0);
 Texture3D<float4> Along : register(t1); Texture3D<float4> Around : register(t2); Texture2D<float4> Through : register(t3); Texture3D<float> Seen : register(t4); SamplerState Edge : register(s0);
-struct VO { float4 p : SV_POSITION; float3 w : WORLD; float3 t : TANGENT; float cover : COVER; float along : ALONG; float side : SIDE; nointerpolation uint what : WHAT; nointerpolation float3 up : UP; float4 light : LIGHT; };
+Texture2D<float4> envTex : register(t45); SamplerState EnvWrap : register(s1);
+float3 Hdr(float3 d,float level) {
+    float a=envInfo.y, cs=cos(a), sn=sin(a);
+    d=float3(cs*d.x-sn*d.y,sn*d.x+cs*d.y,d.z);
+    float u=atan2(d.y,d.x)/6.2831853+0.5;
+    float v=clamp(acos(clamp(d.z,-1,1))/3.14159265,0.5/32,1-0.5/32);
+    float lo=floor(level), hi=min(lo+1,6);
+    return lerp(envTex.SampleLevel(EnvWrap,float2(u,(lo+v)/7),0).rgb,
+                envTex.SampleLevel(EnvWrap,float2(u,(hi+v)/7),0).rgb,frac(level));
+}
+struct VO { float4 p : SV_POSITION; float3 w : WORLD; float3 t : TANGENT; float cover : COVER; float along : ALONG; float side : SIDE; nointerpolation uint what : WHAT; nointerpolation float3 up : UP; float4 light : LIGHT; nointerpolation uint strand : STRAND; };
 VO vs(uint v : SV_VertexID, uint i : SV_InstanceID) {
     static const uint2 corner[6] = {uint2(0, 0), uint2(1, 0), uint2(0, 1), uint2(0, 1), uint2(1, 0), uint2(1, 1)};
     const uint at = first + i * points, j = v / 6 + corner[v % 6].y; const float side = corner[v % 6].x - 0.5; const P a = strands[at + j];
     const float3 t = normalize(strands[at + min(j + 1, points - 1)].p - strands[at + (j ? j - 1 : 0)].p + 1e-9);
-    const float3 to = eye.xyz - a.p; const float3 across = normalize(cross(t, to) + 1e-9); float wide = (a.what & 0xFFFF) * 2e-8; const float least = length(to) * height;
+    const float3 to = eye.xyz - a.p; const float3 across = normalize(cross(t, to) + 1e-9); float wide = (a.what & 0xFFFF) * 2e-8;
+    const float least = max(length(to) * height * (preview.w > 0.5 ? 2.25 : 1), 1e-8);
     VO o; o.cover = saturate(wide / least); wide = max(wide, least); o.w = a.p + across * side * wide; o.p = mul(float4(o.w, 1), m); o.t = t; o.along = (a.what >> 16 & 255) / 255.0; o.side = side * 2; o.what = strands[at].what; o.up = normalize((float3(a.up & 255, a.up >> 8 & 255, a.up >> 16 & 255) - 128) / 127);
-    o.light = float4(a.light & 255, a.light >> 8 & 255, a.light >> 16 & 255, a.light >> 24) / 255.0; return o;
+    o.light = float4(a.light & 255, a.light >> 8 & 255, a.light >> 16 & 255, a.light >> 24) / 255.0; o.strand = at; return o;
 }
 // The game's light on hair (TL_PS_PBR_MATERIAL_HAIR): Chiang's model. Light goes four ways: off the strand, through it, through it with one turn
 // inside, and with more. Its tables have how each spreads along the strand (Along) and around it (Around). s: roughness, how clear.
@@ -194,22 +205,55 @@ float3 Strand(float3 c, float2 s, float3 n, float3 t, float3 up, float3 v, float
 float3 Sky(float up) { return lerp(float3(0.16, 0.15, 0.15), float3(0.42, 0.46, 0.54), 0.5 + 0.5 * up); }
 struct PO { float4 c : SV_TARGET0; uint cover : SV_Coverage; };
 PO ps(VO i) {
-    const uint2 px = uint2(i.p.xy); const uint h = (px.x * 1973 + px.y * 9277 + (i.what >> 26) * 26699) * 2654435761u; const float chance = (h >> 8 & 1023) / 1024.0;
-    const uint n = min(4, (uint)(i.cover * 4 + chance)); if (!n) discard; const uint turn = h >> 20 & 3; uint bits = (1u << n) - 1; bits = (bits << turn | bits >> (4 - turn)) & 15;
+    const uint2 px = uint2(i.p.xy); const uint h = (px.x * 1973 + px.y * 9277 + (preview.w > 0.5 ? i.strand : (i.what >> 26)) * 26699) * 2654435761u;
+    // Keep coverage decisions attached to the strand as the camera moves.
+    uint stable = i.strand * 747796405u + 2891336453u;
+    stable = ((stable >> ((stable >> 28) + 4)) ^ stable) * 277803737u;
+    stable = (stable >> 22) ^ stable;
+    const float chance = preview.w > 0.5 ? (stable & 1023) / 1024.0 : (h >> 8 & 1023) / 1024.0;
+    uint bits = 0;
+    if (preview.w > 0.5) {
+        // Integrate the strand width over the pixel footprint before selecting MSAA samples.
+        float dx = ddx(i.side), dy = ddy(i.side), footprint = max(abs(dx)+abs(dy), 1e-4);
+        float lo = i.side-footprint*0.5, hi = i.side+footprint*0.5;
+        float coverage = saturate((min(hi,i.cover)-max(lo,-i.cover))/footprint);
+        uint count = min(4u,(uint)(coverage*4+chance));
+        if (!count) discard;
+        const float2 offsets[4] = {float2(-2,-6)/16,float2(6,-2)/16,float2(-6,2)/16,float2(2,6)/16};
+        float dist[4];
+        [unroll] for (int s=0;s<4;s++) dist[s]=abs(i.side+dot(float2(dx,dy),offsets[s]));
+        [unroll] for (int s=0;s<4;s++) {
+            uint rank=0;
+            [unroll] for (int j=0;j<4;j++) rank += (dist[j]<dist[s] || (dist[j]==dist[s] && j<s)) ? 1 : 0;
+            if (rank<count) bits |= 1u<<s;
+        }
+    } else {
+        const uint n = min(4, (uint)(i.cover * 4 + chance)); if (!n) discard;
+        const uint turn = h >> 20 & 3; bits = (1u << n) - 1; bits = (bits << turn | bits >> (4 - turn)) & 15;
+    }
     const uint kind = i.what >> 24 & 3; const float x = i.along * 15; const uint k = min(14, (uint)x) + kind * 16; const float3 c = lerp(colour[k].rgb, colour[k + 1].rgb, saturate(x - (k & 15))); const float2 s = lerp(shine[k].xy, shine[k + 1].xy, saturate(x - (k & 15)));
     const float3 t = normalize(i.t), v = normalize(eye.xyz - i.w), l = key.xyz, front = normalize(v - t * dot(t, v) + 1e-6), across = normalize(cross(t, v) + 1e-6), nn = normalize(across * i.side + front * sqrt(saturate(1 - i.side * i.side)));
     const float3 open = i.light.yzw * 2 - 1; const float sky = i.light.x, sun = saturate(sky + dot(open, l) * 0.9), shadow = sun * sun * (3 - 2 * sun);
-    float3 r = Strand(c, s, nn, t, normalize(i.up), v, l) * float3(1.0, 0.97, 0.92) * (1.25 * 3.14159265) * shadow;
+    float3 r = Strand(c, s, nn, t, normalize(i.up), v, l) * tint.rgb * (tint.w * 3.14159265) * shadow;
     // light from all around, as the game takes it, with this studio's sky
     const float tv = dot(t, v), off = Through.SampleLevel(Edge, float2(tv * tv, 0.5), 0).x, a = s.x * s.x, near = sqrt(0.5333 * sky), nv = saturate(dot(nn, v)); const float4 e = s.x * float4(-1, -0.0275, -0.572, 0.022) + float4(1, 0.0425, 1.04, -0.04); const float2 ab = float2(-1.04, 1.04) * (min(e.x * e.x, exp2(-9.28 * nv)) * e.x + e.y) + e.zw;
     const float shiny = (0.046461 * ab.x + ab.y) * saturate(lerp(0.55 + 0.65 * a, 1.4 + 0.16 * a, a) * (0.3 + 1.4 * near)), much = (0.31831 + 0.68169 * exp2(-7.21348 * (1 - s.x) * (1 - 0.5 * (1 - off + sqrt(saturate(1 - tv * tv)))))) * (0.195 + 0.91 * near);
-    r += c * Sky(normalize(open + i.up * 0.5 + 1e-4).z) * much * (1 - shiny) + Sky(reflect(-v, nn).z) * shiny * sky;
-    r = lerp(r, float3(1, 0.6, 0.15), lit * 0.25); r = r * 1.15 / (1 + 0.3 * max(r.r, max(r.g, r.b)));
+    r += (c * Sky(normalize(open + i.up * 0.5 + 1e-4).z) * much * (1 - shiny) + Sky(reflect(-v, nn).z) * shiny * sky) * preview.x;
+    if (envInfo.x > 0.5) {
+        float3 diffuseEnv=Hdr(normalize(open+i.up*0.5+1e-4),6);
+        float3 specEnv=Hdr(reflect(-v,nn),s.x*5);
+        r = Strand(c,s,nn,t,normalize(i.up),v,l)*tint.rgb*(tint.w*3.14159265)*shadow;
+        r += (c*diffuseEnv*much*(1-shiny)+specEnv*shiny*sky)*preview.x;
+    }
+    r = lerp(r, float3(1, 0.6, 0.15), lit * 0.25) * exp2(preview.y);
+    if (preview.z > 1.5) r = saturate((r*(2.51*r+0.03))/(r*(2.43*r+0.59)+0.14));
+    else if (preview.z > 0.5) r = r / (1 + max(r.r,max(r.g,r.b)));
+    else r = r * 1.15 / (1 + 0.3 * max(r.r, max(r.g, r.b)));
     PO o; o.c = float4(r <= 0.0031308 ? r * 12.92 : 1.055 * pow(max(r, 1e-6), 1 / 2.4) - 0.055, 1); o.cover = bits; return o;
 }
 )";
-struct Constants { float m[4][4], eye[4], key[4]; float height, lit; uint32_t first, points; float colour[64][4], shine[64][4]; };
-ID3D11VertexShader* vs = nullptr; ID3D11PixelShader* ps = nullptr; ID3D11Buffer* constants = nullptr; bool made = false; ID3D11ShaderResourceView* light[4] = {}; ID3D11SamplerState* edge = nullptr;
+struct Constants { float m[4][4], eye[4], key[4]; float height, lit; uint32_t first, points; float preview[4], tint[4], colour[64][4], shine[64][4], envInfo[4]; };
+ID3D11VertexShader* vs = nullptr; ID3D11PixelShader* ps = nullptr; ID3D11Buffer* constants = nullptr; bool made = false; ID3D11ShaderResourceView* light[4] = {}; ID3D11SamplerState* edge = nullptr; ID3D11SamplerState* envWrap = nullptr;
 template <class T> void Drop(T*& p) { if (p) { p->Release(); p = nullptr; } }
 float Linear(float v) { return v <= 0.04045f ? v / 12.92f : powf((v + 0.055f) / 1.055f, 2.4f); }
 }
@@ -296,6 +340,7 @@ void Draw(Strands& s, const Files& files, uint32_t colour, const Lighting& l) {
         if (ID3DBlob* b = compile("vs", "vs_5_0")) { g_dev->CreateVertexShader(b->GetBufferPointer(), b->GetBufferSize(), nullptr, &vs); Drop(b); } if (ID3DBlob* b = compile("ps", "ps_5_0")) { g_dev->CreatePixelShader(b->GetBufferPointer(), b->GetBufferSize(), nullptr, &ps); Drop(b); }
         D3D11_BUFFER_DESC b = {}; b.ByteWidth = sizeof(Constants); b.Usage = D3D11_USAGE_DYNAMIC; b.BindFlags = D3D11_BIND_CONSTANT_BUFFER; b.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE; g_dev->CreateBuffer(&b, nullptr, &constants);
         D3D11_SAMPLER_DESC sd = {}; sd.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR; sd.AddressU = sd.AddressV = sd.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP; sd.MaxLOD = D3D11_FLOAT32_MAX; g_dev->CreateSamplerState(&sd, &edge);
+        sd.AddressU = D3D11_TEXTURE_ADDRESS_WRAP; g_dev->CreateSamplerState(&sd,&envWrap);
         for (int i = 0; i < 4; i++) {
             const Table& k = kLight[i]; if (files.light[i].empty()) continue; const D3D11_SUBRESOURCE_DATA d = {files.light[i].data(), (UINT)(k.w * k.bytes), (UINT)(k.w * k.h * k.bytes)}; const DXGI_FORMAT f = k.bytes == 8 ? DXGI_FORMAT_R16G16B16A16_FLOAT : DXGI_FORMAT_R16_FLOAT; ID3D11Resource* r = nullptr;
             if (k.d > 1) { D3D11_TEXTURE3D_DESC q = {(UINT)k.w, (UINT)k.h, (UINT)k.d, 1, f, D3D11_USAGE_IMMUTABLE, D3D11_BIND_SHADER_RESOURCE}; ID3D11Texture3D* x = nullptr; g_dev->CreateTexture3D(&q, &d, &x); r = x; } else { D3D11_TEXTURE2D_DESC q = {(UINT)k.w, (UINT)k.h, 1, 1, f, {1, 0}, D3D11_USAGE_IMMUTABLE, D3D11_BIND_SHADER_RESOURCE}; ID3D11Texture2D* x = nullptr; g_dev->CreateTexture2D(&q, &d, &x); r = x; }
@@ -303,12 +348,16 @@ void Draw(Strands& s, const Files& files, uint32_t colour, const Lighting& l) {
         }
     }
     if (!vs || !ps || !constants || !s.Upload()) return;
-    Constants c = {}; memcpy(c.m, l.m, 96); c.height = l.height; c.lit = l.lit; uint8_t rgb[4][16][3]; Ramp(t, colour, rgb);
+    Constants c = {}; memcpy(c.m, l.m, 96); c.height = l.height; c.lit = l.lit;
+    memcpy(c.preview,l.preview,sizeof c.preview); memcpy(c.tint,l.tint,sizeof c.tint);
+    memcpy(c.envInfo,l.envInfo,sizeof c.envInfo);
+    uint8_t rgb[4][16][3]; Ramp(t, colour, rgb);
     const auto kind = t.kindAt.find(s.kind);
     for (int i = 0; i < 64; i++) { for (int k = 0; k < 3; k++) c.colour[i][k] = Linear(rgb[i / 16][i % 16][k] / 255.0f); const uint32_t m = kind == t.kindAt.end() ? 0 : t.kinds[kind->second].material[i / 16]; if (m < t.materials.size()) { c.shine[i][0] = t.materials[m].rough[i % 16] / 255.0f; c.shine[i][1] = t.materials[m].clear[i % 16] / 255.0f; } }
     g_ctx->IASetInputLayout(nullptr); g_ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST); g_ctx->VSSetShader(vs, nullptr, 0); g_ctx->PSSetShader(ps, nullptr, 0); g_ctx->VSSetConstantBuffers(0, 1, &constants); g_ctx->PSSetConstantBuffers(0, 1, &constants); g_ctx->VSSetShaderResources(0, 1, &s.view); g_ctx->PSSetShaderResources(1, 4, light); g_ctx->PSSetSamplers(0, 1, &edge);
+    g_ctx->PSSetSamplers(1,1,&envWrap);
     for (auto& g : s.groups) { c.first = g.first; c.points = g.points; D3D11_MAPPED_SUBRESOURCE m; if (FAILED(g_ctx->Map(constants, 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) break; memcpy(m.pData, &c, sizeof c); g_ctx->Unmap(constants, 0); g_ctx->DrawInstanced((g.points - 1) * 6, g.strands, 0, 0); }
     ID3D11ShaderResourceView* none = nullptr; g_ctx->VSSetShaderResources(0, 1, &none);
 }
-void Shutdown() { Drop(vs); Drop(ps); Drop(constants); Drop(edge); for (auto& x : light) Drop(x); made = false; }
+void Shutdown() { Drop(vs); Drop(ps); Drop(constants); Drop(edge); Drop(envWrap); for (auto& x : light) Drop(x); made = false; }
 }

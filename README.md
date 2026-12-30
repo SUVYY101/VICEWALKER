@@ -42,6 +42,14 @@ ViceWalker is work in progress through Phase 22. It builds on [LeonidaWalker](ht
 - Windows Release and regression tests passed. Synthetic full-world stress samples reached approximately 28–30 FPS. Complex authored interiors and stable 60 FPS need further testing.
 
 See [CHANGELOG.md](CHANGELOG.md), [ROADMAP.md](ROADMAP.md) and [LIMITATIONS.md](LIMITATIONS.md).
+
+## Character rendering comparisons
+
+![Matched Lucia preview comparing the stable baseline, new shading, HDR lighting and experimental occlusion](docs/character-previews/phase62-comparison.png)
+
+[All rendering comparisons](docs/character-previews/all-rendering-comparisons.png) · [Animated hair comparison](docs/character-previews/hair-motion-comparison.gif) · [Rendering notes and benchmarks](docs/CHARACTER_PREVIEW.md)
+
+The HDR comparison uses an original synthetic studio environment. Experimental occlusion remains disabled by default because layered meshes show artifacts.
 ## Interface themes
 
 Choose a theme from the **Theme** menu. ViceWalker remembers your selection.

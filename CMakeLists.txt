@@ -3,6 +3,10 @@ project(LeonidaWalker CXX)
 
 include(CTest)
 if(BUILD_TESTING)
+    add_executable(preview_hdr_tests tests/preview_hdr_tests.cpp src/preview_hdr.cpp)
+    target_include_directories(preview_hdr_tests PRIVATE src)
+    target_compile_features(preview_hdr_tests PRIVATE cxx_std_17)
+    add_test(NAME preview_hdr_tests COMMAND preview_hdr_tests)
     add_executable(texture_dictionary_tests tests/texture_dictionary_tests.cpp src/texdict.cpp)
     target_include_directories(texture_dictionary_tests PRIVATE src)
     target_link_libraries(texture_dictionary_tests PRIVATE ole32 windowscodecs)
@@ -41,7 +45,7 @@ add_custom_command(
     COMMENT "dxc rt_shadow.hlsl")
 add_executable(LeonidaWalker WIN32
     src/collision_gpu.cpp src/editor_world.cpp src/model_asset.cpp src/project_textures.cpp
-    src/editor_selection.cpp
+    src/editor_selection.cpp src/preview_hdr.cpp
     src/main.cpp
     src/ttpf.cpp
     src/mesh_view.cpp

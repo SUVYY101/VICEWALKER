@@ -56,7 +56,12 @@ private:
     std::shared_ptr<Shape> ShapeOf(uint32_t name) const;
 };
 
-struct Lighting { float m[4][4], eye[4], key[4]; float height, lit; };
+struct Lighting {
+    float m[4][4], eye[4], key[4]; float height, lit;
+    float preview[4] = {1,0,0,1}; // environment, exposure, tone curve, filtered coverage
+    float tint[4] = {1,0.97f,0.92f,1.25f}; // key colour and intensity
+    float envInfo[4] = {}; // HDR enabled and rotation
+};
 void Draw(Strands& s, const Files& t, uint32_t colour, const Lighting& l); // into the bound targets
 void Ramp(const Tables& t, uint32_t colour, uint8_t (&rgb)[4][16][3]);
 void Shutdown();
