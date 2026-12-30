@@ -594,3 +594,15 @@ Update by suvyy.
 
 1. Hide unresolved character hashes by default.
 2. Add a Show unresolved hashes checkbox for research and hash searches.
+
+## 66. Unreleased — Character rendering fidelity
+
+Update by suvyy.
+
+1. Added a fitted directional shadow map with filtered sampling for visible character meshes.
+2. Added a conservative jewelry metalness approximation and roughness-aware environment reflections.
+3. Added Legacy, Natural and High Fidelity presets, with independent shadow and metal controls.
+4. Added a mild preview-only clothing saturation adjustment and fabric-specific sheen strengths.
+5. Captured matched Lucia previews and measured individual feature toggles on the RX 6750 XT. See [character preview research](docs/CHARACTER_PREVIEW.md).
+6. Added synthetic shadow projection tests. Experimental occlusion stays off by default.
+7. Added [eight-way full-body and close-up comparisons](docs/CHARACTER_PREVIEW.md#phase-66--character-rendering-fidelity).

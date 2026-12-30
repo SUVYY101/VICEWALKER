@@ -22,6 +22,7 @@
 #include "clothes_data.h"
 #include "hair.h"
 #include "preview_hdr.h"
+#include "preview_shadow.h"
 #include "rig.h"
 
 
@@ -73,6 +74,7 @@ std::string Short(std::string n) { if (n.size() > 5 && !n.compare(n.size() - 5, 
 struct Part {
     ID3D11Buffer *vb = nullptr, *ib = nullptr; uint32_t count = 0; bool cloth = false, cut = false; uint64_t colour = 0, normal = 0, mask = 0, ids = 0;
     raw::Worn mesh;
+    bool boundsReady = false; float lo[3] = {}, hi[3] = {};
 };
 struct Piece {                       // something worn
     uint32_t kit = 0, category = 0, state = BASE; Place place = Other; uint64_t model = 0, colour = 0, normal = 0; uint32_t preset = 0, palette = 0; uint8_t tint[3] = {255, 255, 255}; std::string name, path; bool visible = true, base = false;
@@ -83,18 +85,19 @@ struct Loaded { int id; std::vector<raw::Worn> parts; std::shared_ptr<Cloth> clo
 struct Item { uint32_t model, category; std::string name, type; std::vector<std::pair<uint32_t, uint32_t>> kits; };        // a model and its colour variants: kit and state
 
 struct Vertex { float p[3], n[3], uv[2], uv1[2]; };
-struct Frame { float m[4][4]; float eye[4], key[4]; float bake[4], preview[4], effects[4], floorInfo[4], lightColor[4], envInfo[4]; };
-struct Material { ClothSlot slot[8]; float all[4]; float mode[4]; float what[4]; float back[4]; float tint[4]; };      // back: how far behind its place it is drawn (m); mode: 1 cloth, cut out, has a normal map, highlighted; what: has an id map, a mask map, a colour map, skin
+struct Frame { float m[4][4]; float eye[4], key[4]; float bake[4], preview[4], effects[4], floorInfo[4], lightColor[4], envInfo[4], shadowM[4][4]; };
+struct Material { ClothSlot slot[8]; float all[4]; float mode[4]; float what[4]; float back[4]; float tint[4], surface[4]; };
 
 const char* kShader = R"(
 struct Tones { float4 low, mid, high; };
 struct Pattern { float4 u, v; Tones face, back; };
 struct Slot { float4 weaveU, weaveV; Tones face, back; Pattern pattern[4]; float4 shade; };
-cbuffer Frame : register(b0) { row_major float4x4 viewProj; float4 eye, key, bake, preview, effects, floorInfo, lightColor, envInfo; };
-cbuffer Material : register(b1) { Slot slots[8]; float4 all; float4 mode; float4 what; float4 back; float4 tint; };
+cbuffer Frame : register(b0) { row_major float4x4 viewProj; float4 eye, key, bake, preview, effects, floorInfo, lightColor, envInfo; row_major float4x4 shadowM; };
+cbuffer Material : register(b1) { Slot slots[8]; float4 all; float4 mode; float4 what; float4 back; float4 tint, surface; };
 Texture2D colourTex : register(t0); Texture2D normalTex : register(t1); Texture2D maskTex : register(t2); Texture2D idTex : register(t3);
 Texture2D weaveTex[8] : register(t4); Texture2D patternTex[32] : register(t12); Texture2D tintTex : register(t44);
 Texture2D environmentTex : register(t45);
+Texture2D shadowTex : register(t46);
 SamplerState wrap : register(s0); SamplerState points : register(s1); SamplerState border : register(s2); SamplerState mirrored : register(s3);
 struct VI { float3 p : POSITION; float3 n : NORMAL; float2 uv : TEXCOORD0; float2 uv1 : TEXCOORD1; };
 struct VO { float4 p : SV_POSITION; float3 w : WORLD; float3 n : NORMAL; float2 uv : TEXCOORD0; float2 uv1 : TEXCOORD1; };
@@ -116,6 +119,23 @@ float3 Environment(float3 d, float level) {
     float3 a0=environmentTex.SampleLevel(wrap,float2(u,(lo+v)/7),0).rgb;
     float3 a1=environmentTex.SampleLevel(wrap,float2(u,(hi+v)/7),0).rgb;
     return lerp(a0,a1,frac(level));
+}
+void shadowPS(VO i) {
+    if (mode.y > 0.5) clip(colourTex.Sample(wrap, i.uv).a - 0.35);
+}
+float Shadow(float3 p, float3 n, float3 l) {
+    if (envInfo.z < 0.5) return 1;
+    float4 q = mul(float4(p,1), shadowM);
+    float2 uv = q.xy * float2(0.5,-0.5) + 0.5;
+    if (any(uv < 0) || any(uv > 1) || q.z < 0 || q.z > 1) return 1;
+    float bias = 0.00065 + 0.0015 * (1-saturate(dot(n,l)));
+    float s = 0;
+    int radius = envInfo.w > 0.5 ? 2 : 1;
+    for (int y=-radius;y<=radius;y++) for (int x=-radius;x<=radius;x++) {
+        float d = shadowTex.SampleLevel(points, uv + float2(x,y)/1024, 0).r;
+        s += step(q.z-bias,d);
+    }
+    return s / ((2*radius+1)*(2*radius+1));
 }
 float3 Ramp(Tones t, float h) { return h < 0.5 ? lerp(t.low.rgb, t.mid.rgb, 2 * h) : lerp(t.mid.rgb, t.high.rgb, 2 * h - 1); }
 float4 PatternAt(int slot, int i, float2 uv, float2 dx, float2 dy, int flags) {
@@ -168,13 +188,13 @@ float3 Cloth(float2 uv, float2 uv1, float2 dx, float2 dy) {
 }
 struct PO { float4 colour : SV_TARGET0; float4 normal : SV_TARGET1; };
 // GGX distribution and Smith visibility for a dielectric surface.
-float Specular(float3 n, float3 v, float3 l, float rough) {
+float3 Specular(float3 n, float3 v, float3 l, float rough, float3 f0) {
     float3 h = normalize(v + l + 1e-6); float nv = max(dot(n,v), 0.001), nl = saturate(dot(n,l));
     float nh = saturate(dot(n,h)), vh = saturate(dot(v,h));
     float a = max(rough * rough, 0.025), a2 = a*a;
     float d = a2 / max(3.14159265 * pow(nh*nh*(a2-1)+1,2), 1e-5);
     float vis = 0.5 / max(nl * sqrt(nv*nv*(1-a2)+a2) + nv * sqrt(nl*nl*(1-a2)+a2), 1e-4);
-    return d * vis * (0.04 + 0.96 * pow(1-vh,5)) * nl;
+    return d * vis * (f0 + (1-f0) * pow(1-vh,5)) * nl;
 }
 PO ps(VO i, bool front : SV_IsFrontFace) {
     float3 c = 0.55; float alpha = 1;
@@ -183,11 +203,12 @@ PO ps(VO i, bool front : SV_IsFrontFace) {
     else if (what.z > 0.5) { const float4 t = colourTex.Sample(wrap, i.uv); c = ToLinear(t.rgb); alpha = t.a;
         // coded for a table of tints (PS_DeferredPedTextured_*_Tint): green is the place in it, red and blue how much of the second and third tint
         if (back.z > 2.5) {
-            c = t.rgb; if (tint.x > 0) c = tintTex.SampleLevel(mirrored, float2(t.g, tint.x), 0).rgb;
+            c = ToLinear(t.rgb); if (tint.x > 0) c = tintTex.SampleLevel(mirrored, float2(t.g, tint.x), 0).rgb;
             if (tint.y > 0 && tint.y != tint.x) c = lerp(c, tintTex.SampleLevel(mirrored, float2(t.g, tint.y), 0).rgb, t.r);
             if (tint.z > 0) c = lerp(c, tintTex.SampleLevel(mirrored, float2(t.g, tint.z), 0).rgb, t.b);
         } else if (back.z > 1.5 || (back.z > 0.5 && min(abs(t.r - 0.5), abs(t.b - 0.5)) > 0.47)) c = ToLinear(t.ggg);
     }
+    if (mode.x > 0.5 && bake.x < 0.5) c = lerp(c, dot(c,float3(0.2126,0.7152,0.0722)).xxx, surface.z);
     // the body always has plain underwear on, whatever is worn over it
     const bool plain = back.y > 0.5 && abs(i.w.x) < 0.19 && ((i.w.z > (back.y > 1.5 ? -0.2 : -0.25) && i.w.z < 0.0) || (back.y > 1.5 && i.w.z > 0.12 && i.w.z < 0.285)); if (plain) c = 0.09;
     float coverage = 1;
@@ -229,31 +250,36 @@ PO ps(VO i, bool front : SV_IsFrontFace) {
     const float nl = saturate(dot(n,l)), sky = saturate(0.5 + 0.5*n.z);
     float diffuse = nl;
     if (effects.x > 0.5 && skin > 0.5) diffuse = lerp(nl, saturate((dot(n,l)+0.35)/1.35), 0.7);
-    float rough = eyeSurface ? 0.12 : skin ? 0.48 : preview.w;
+    float rough = eyeSurface ? 0.12 : skin ? 0.48 : surface.x > 0.5 ? 0.24 : preview.w;
     // Preserve the normal map while broadening highlights on subpixel detail.
     float normalVariance = dot(ddx(t),ddx(t)) + dot(ddy(t),ddy(t));
     rough = sqrt(saturate(rough*rough + min(normalVariance*0.12,0.12)));
     float3 env = lerp(float3(0.055,0.045,0.045), float3(0.32,0.38,0.48), sky) * preview.x;
     if (envInfo.x > 0.5) env = Environment(n,6) * preview.x;
-    float3 r = c * (env + lightColor.rgb * diffuse * key.w);
+    float metal = surface.x;
+    float3 f0 = lerp(float3(0.04,0.04,0.04), saturate(c), metal);
+    float visibility = Shadow(i.w,n,l);
+    float3 r = c * (1-metal) * (env + lightColor.rgb * diffuse * key.w * visibility);
     if (effects.x > 0.5 && skin > 0.5) {
         // Approximate wavelength-dependent scattering at the terminator.
         float facing = dot(n,l);
         float3 scatter = saturate((facing + float3(0.48,0.24,0.12)) / float3(1.48,1.24,1.12));
-        r += c * lightColor.rgb * key.w * (scatter - diffuse) * float3(0.45,0.25,0.15);
+        r += c * lightColor.rgb * key.w * (scatter - diffuse) * float3(0.45,0.25,0.15) * lerp(0.35,1,visibility);
         // Thin-surface transmission approximation at the light terminator.
         float backlit = pow(saturate(dot(-l,v)),4) * saturate(1-abs(facing));
         r += c * lightColor.rgb * key.w * backlit * float3(0.12,0.035,0.018);
     }
-    if (effects.y > 0.5) r += Specular(n,v,l,rough) * key.w * lightColor.rgb;
+    float specularSide = skin > 0.5 && !front ? 0.1 : 1;
+    if (effects.y > 0.5) r += Specular(n,v,l,rough,f0) * key.w * lightColor.rgb * visibility * specularSide;
     if (effects.y > 0.5) {
         float3 reflected = reflect(-v,n);
-        float fresnel = 0.04 + 0.96 * pow(1-saturate(dot(n,v)),5);
+        // Rough surfaces lose the sharp grazing reflection of a smooth conductor.
+        float3 fresnel = f0 + (max(1-rough, f0)-f0) * pow(1-saturate(dot(n,v)),5);
         float3 skyLight = lerp(float3(0.045,0.035,0.03),float3(0.38,0.46,0.58),saturate(reflected.z*0.5+0.5));
         float softLight = pow(saturate(dot(reflected,l)),lerp(64,4,rough));
         float3 reflection = skyLight + lightColor.rgb*softLight*key.w*0.3;
         if (envInfo.x > 0.5) reflection = Environment(reflected,rough*5);
-        r += reflection * fresnel * preview.x * (1-rough*0.55);
+        r += reflection * fresnel * preview.x * (1-rough*0.55) * specularSide;
     }
     if (effects.y > 0.5 && eyeSurface > 0.5) {
         // A soft rectangular light reflected in the eye surface.
@@ -266,10 +292,10 @@ PO ps(VO i, bool front : SV_IsFrontFace) {
         float2 edge = 1 - smoothstep(float2(0.14,0.23),float2(0.21,0.30),abs(projected));
         float box = edge.x * edge.y * step(0.1,facing);
         float skyReflection = lerp(0.025,0.11,saturate(0.5+0.5*refl.z)) * preview.x;
-        r += lightColor.rgb * box * fresnel * key.w * 1.5;
+        r += lightColor.rgb * box * fresnel * key.w * 1.5 * visibility;
         r += skyReflection * fresnel;
     }
-    if (effects.z > 0.5 && mode.x > 0.5) r += c * pow(1-saturate(dot(n,v)), 4) * 0.12 * sky;
+    if (effects.z > 0.5 && mode.x > 0.5) r += c * pow(1-saturate(dot(n,v)), 4) * surface.y * sky * visibility;
     r = lerp(r, float3(1, 0.6, 0.15), mode.w * 0.25);
     r *= exp2(preview.y);
     if (preview.z > 1.5) {
@@ -393,6 +419,13 @@ struct App {
     ID3D11ShaderResourceView *postSrv = nullptr, *depthSrv = nullptr;
     ID3D11Texture2D* ao = nullptr; ID3D11RenderTargetView* aoRtv = nullptr; ID3D11ShaderResourceView* aoSrv = nullptr;
     ID3D11ShaderResourceView* hdrSrv = nullptr;
+    ID3D11Texture2D* shadowMap = nullptr;
+    ID3D11DepthStencilView* shadowDsv = nullptr;
+    ID3D11ShaderResourceView* shadowSrv = nullptr;
+    ID3D11PixelShader* shadowPs = nullptr;
+    int fidelity = 1;
+    bool selfShadow = true, metalPreview = true;
+    float metalStrength = 0.85f;
     std::future<std::pair<std::vector<float>,std::string>> hdrJob;
     std::string hdrName, hdrStatus;
     float hdrRotation = 0;
@@ -421,6 +454,20 @@ void MakePipeline() {
         g_dev->CreatePixelShader(fp->GetBufferPointer(), fp->GetBufferSize(), nullptr, &A.floorPs);
     }
     Drop(fv); Drop(fp);
+    ID3DBlob* sp = nullptr;
+    if (Compile("shadowPS", "ps_5_0", &sp, A.shaderError))
+        g_dev->CreatePixelShader(sp->GetBufferPointer(), sp->GetBufferSize(), nullptr, &A.shadowPs);
+    Drop(sp);
+    D3D11_TEXTURE2D_DESC sd = {};
+    sd.Width = sd.Height = 1024; sd.MipLevels = sd.ArraySize = 1;
+    sd.Format = DXGI_FORMAT_R32_TYPELESS; sd.SampleDesc.Count = 1;
+    sd.BindFlags = D3D11_BIND_DEPTH_STENCIL | D3D11_BIND_SHADER_RESOURCE;
+    if (SUCCEEDED(g_dev->CreateTexture2D(&sd, nullptr, &A.shadowMap))) {
+        D3D11_DEPTH_STENCIL_VIEW_DESC dv = {}; dv.Format = DXGI_FORMAT_D32_FLOAT; dv.ViewDimension = D3D11_DSV_DIMENSION_TEXTURE2D;
+        D3D11_SHADER_RESOURCE_VIEW_DESC sv = {}; sv.Format = DXGI_FORMAT_R32_FLOAT; sv.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D; sv.Texture2D.MipLevels = 1;
+        g_dev->CreateDepthStencilView(A.shadowMap, &dv, &A.shadowDsv);
+        g_dev->CreateShaderResourceView(A.shadowMap, &sv, &A.shadowSrv);
+    }
     ID3DBlob *pv = nullptr, *pp = nullptr;
     if (CompilePost("postVS","vs_5_0",&pv,A.shaderError) && CompilePost("postPS","ps_5_0",&pp,A.shaderError)) {
         g_dev->CreateVertexShader(pv->GetBufferPointer(),pv->GetBufferSize(),nullptr,&A.postVs);
@@ -631,6 +678,11 @@ bool Bind(const Piece& p, const Part& x, bool lit, bool brief = false) {
         }
     }
     c.mode[0] = cloth; c.mode[1] = x.cut && t[0]; c.mode[2] = t[1] != nullptr; c.mode[3] = lit; c.what[0] = t[3] != nullptr; c.what[1] = t[2] != nullptr; c.what[2] = t[0] != nullptr; c.what[3] = p.place == Body || p.place == Face;
+    const bool jewelry = p.place == Fingers || p.place == Wrist || p.place == Ears || p.place == Neck;
+    c.surface[0] = A.metalPreview && jewelry ? A.metalStrength : 0;
+    const float sheen[] = {0.12f, 0.18f, 0.10f, 0.04f, 0.25f};
+    c.surface[1] = sheen[A.fabric];
+    c.surface[2] = A.fidelity == 0 ? 0 : A.fidelity == 1 ? 0.06f : 0.03f;
     // Preview classifications use known editor categories only.
     c.back[3] = p.category == 0xEA24B45E ? 2.0f :
         (p.place == Body || p.category == 0x378AD10C ? 1.0f : 0.0f);
@@ -646,7 +698,7 @@ void Common(const Frame& f) {
     g_ctx->GSSetShader(nullptr, nullptr, 0); g_ctx->HSSetShader(nullptr, nullptr, 0); g_ctx->DSSetShader(nullptr, nullptr, 0); const float b[4] = {}; g_ctx->OMSetBlendState(f.floorInfo[3] > 0 ? A.coverage : nullptr, b, ~0u);
 }
 void DrawPart(const Part& x) { const UINT stride = sizeof(Vertex), off = 0; g_ctx->IASetVertexBuffers(0, 1, &x.vb, &stride, &off); g_ctx->IASetIndexBuffer(x.ib, DXGI_FORMAT_R32_UINT, 0); g_ctx->DrawIndexed(x.count, 0, 0); }
-void Unbind() { ID3D11ShaderResourceView* none[46] = {}; g_ctx->PSSetShaderResources(0, 46, none); }
+void Unbind() { ID3D11ShaderResourceView* none[47] = {}; g_ctx->PSSetShaderResources(0, 47, none); }
 
 struct View { float yaw, pitch, dist, target[3]; };
 void Matrices(const View& A, int w, int h, Frame& f, float halfFov = 0.3f) {
@@ -707,7 +759,69 @@ struct PreviewBench {
 } previewBench;
 float Green() { static const float g = getenv("TTPF_GREEN") ? (float)atof(getenv("TTPF_GREEN")) : 1.0f; return g; }       // testing aid: the way a normal map's green points
 
+void Fidelity(int preset) {
+    A.fidelity = preset;
+    A.legacy = preset == 0;
+    A.selfShadow = A.metalPreview = A.skinWrap = A.pbr = A.sheen = preset != 0;
+    A.coverageEnabled = A.hairFilter = preset != 0;
+    A.occlusion = false;
+    A.tone = preset == 0 ? 0 : 2;
+}
+
+void PreviewConfiguration() {
+    static bool once = false;
+    if (once) return;
+    once = true;
+    if (const char* p = getenv("TTPF_CLOTHES_FIDELITY")) Fidelity(std::clamp(atoi(p),0,2));
+    if (const char* feature = getenv("TTPF_CLOTHES_DISABLE")) {
+        const std::string s = feature;
+        if (s == "shadow") A.selfShadow = false;
+        if (s == "metal") A.metalPreview = false;
+        if (s == "skin") A.skinWrap = false;
+        if (s == "sheen") A.sheen = false;
+        if (s == "hair") A.hairFilter = false;
+    }
+}
+
+// Fit a directional shadow map to the visible static preview meshes.
+bool ShadowMatrix(Frame& f, bool covered) {
+    float lo[3] = {FLT_MAX,FLT_MAX,FLT_MAX}, hi[3] = {-FLT_MAX,-FLT_MAX,-FLT_MAX};
+    bool any = false;
+    for (auto& p : A.worn) if (p.ready && p.visible && (p.place != Body || covered))
+        for (auto& x : p.parts) {
+            if (!x.boundsReady) {
+                for (int k=0;k<3;k++) x.lo[k]=FLT_MAX, x.hi[k]=-FLT_MAX;
+                for (size_t i=0;i+2<x.mesh.pos.size();i+=3) for (int k=0;k<3;k++)
+                    x.lo[k]=std::min(x.lo[k],x.mesh.pos[i+k]), x.hi[k]=std::max(x.hi[k],x.mesh.pos[i+k]);
+                x.boundsReady = true;
+            }
+            if (x.lo[0] > x.hi[0]) continue;
+            any = true;
+            for (int k=0;k<3;k++) lo[k]=std::min(lo[k],x.lo[k]), hi[k]=std::max(hi[k],x.hi[k]);
+        }
+    if (!any) return false;
+    return preview_shadow::Fit(lo,hi,f.key,f.shadowM);
+}
+
+void RenderShadows(Frame& f, bool covered, const D3D11_VIEWPORT& viewport) {
+    if (!A.selfShadow || A.legacy || !A.shadowDsv || !A.shadowSrv || !A.shadowPs || !ShadowMatrix(f,covered)) return;
+    Unbind();
+    g_ctx->OMSetRenderTargets(0,nullptr,A.shadowDsv);
+    g_ctx->ClearDepthStencilView(A.shadowDsv,D3D11_CLEAR_DEPTH,1,0);
+    D3D11_VIEWPORT sv={0,0,1024,1024,0,1}; g_ctx->RSSetViewports(1,&sv);
+    Frame light=f; memcpy(light.m,f.shadowM,sizeof light.m);
+    Common(light); g_ctx->OMSetBlendState(nullptr,nullptr,~0u);
+    g_ctx->OMSetDepthStencilState(A.depth,0); g_ctx->RSSetState(A.solid);
+    g_ctx->PSSetShader(A.shadowPs,nullptr,0);
+    for (auto& p : A.worn) if (p.ready && p.visible && (p.place != Body || covered))
+        for (auto& x : p.parts) { Bind(p,x,false); DrawPart(x); }
+    g_ctx->OMSetRenderTargets(1,&A.rtv,A.dsv); g_ctx->RSSetViewports(1,&viewport);
+    f.envInfo[2]=1;
+    Common(f); g_ctx->PSSetShaderResources(46,1,&A.shadowSrv);
+}
+
 void Render(int w, int h) {
+    PreviewConfiguration();
     if (A.own && !A.worn.empty() && !A.waiting && !A.hdrJob.valid()) previewBench.Begin();
     if (w != A.w || h != A.h) {
         ReleaseTargets(); D3D11_TEXTURE2D_DESC d = {}; d.Width = w; d.Height = h; d.MipLevels = d.ArraySize = 1; d.Format = DXGI_FORMAT_R8G8B8A8_UNORM; d.SampleDesc.Count = 4; d.BindFlags = D3D11_BIND_RENDER_TARGET;
@@ -741,6 +855,7 @@ void Render(int w, int h) {
     f.preview[3] = rough[A.fabric]; f.effects[0] = A.skinWrap; f.effects[1] = A.pbr; f.effects[2] = A.sheen; f.effects[3] = A.contact;
     f.envInfo[0] = A.hdrEnabled && A.hdrSrv ? 1.0f : 0.0f;
     f.envInfo[1] = A.hdrRotation * 0.01745329252f;
+    f.envInfo[3] = A.fidelity == 2 ? 1.0f : 0.0f;
     f.key[3] = A.keyIntensity;
     f.lightColor[3] = A.legacy ? 1.0f : 0.0f;
     f.floorInfo[3] = A.coverageEnabled && !A.legacy ? 1.0f : 0.0f;
@@ -770,6 +885,7 @@ void Render(int w, int h) {
     }
     bool covered = true; for (auto& p : A.worn) if (p.place == Full || p.place == Top || p.place == Bottom || p.place == UnderTop || p.place == UnderBottom) covered &= p.ready && !p.parts.empty();     // the body waits for its clothes
     bool top = A.man, bottom = false; for (auto& p : A.worn) { top |= Covers(p, true) && p.visible; bottom |= Covers(p, false) && p.visible; } covered &= top && bottom;
+    RenderShadows(f,covered,vp);
     std::vector<hair::Strands::Shell> hats; uint64_t hatted = 0; for (auto& p : A.worn) if (p.ready && p.visible && p.place == Hat) { hatted = hatted * 100003 + p.id; for (auto& x : p.parts) hats.push_back({&x.mesh.pos, &x.mesh.idx}); }
     for (auto& p : A.worn) if (p.ready && p.visible && (p.place != Body || covered)) {
         g_ctx->RSSetState(A.solid);
@@ -1149,6 +1265,7 @@ void ChooseHdr() {
     StartHdr(path);
 }
 void PreviewOptions() {
+    PreviewConfiguration();
     static bool requested=false;
     if(!requested) {
         requested=true;
@@ -1157,6 +1274,7 @@ void PreviewOptions() {
     }
     UpdateHdr();
     if (!ImGui::CollapsingHeader("Preview lighting")) return;
+    if (ImGui::Combo("Fidelity preset", &A.fidelity, "Legacy\0Natural\0High Fidelity\0")) Fidelity(A.fidelity);
     if (ImGui::Combo("Lighting", &A.lighting, "Original\0Studio\0Daylight\0Nighttime\0Custom\0")) {
         if (A.lighting != 4) {
             A.environment = A.lighting == 3 ? 0.45f : 1.0f;
@@ -1192,6 +1310,11 @@ void PreviewOptions() {
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("Manual roughness preview for clothing and accessories.");
     ImGui::Checkbox("Skin wrap", &A.skinWrap);
     ImGui::Checkbox("PBR highlights", &A.pbr);
+    ImGui::Checkbox("Character self-shadowing", &A.selfShadow);
+    ImGui::Checkbox("Jewelry metal approximation", &A.metalPreview);
+    ImGui::BeginDisabled(!A.metalPreview);
+    ImGui::SliderFloat("Metal strength", &A.metalStrength, 0, 1, "%.2f");
+    ImGui::EndDisabled();
     ImGui::Checkbox("Fabric sheen", &A.sheen);
     ImGui::Checkbox("Alpha edge smoothing", &A.coverageEnabled);
     ImGui::Checkbox("Filtered hair coverage", &A.hairFilter);

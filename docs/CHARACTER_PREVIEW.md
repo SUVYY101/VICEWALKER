@@ -1,5 +1,7 @@
 # Character preview
 
+The current implementation is described in Phase 66 below. Earlier sections record historical experiments. The Clothes preview uses the existing D3D11 rendering interface within the application, while the world renderer uses DirectX 12.
+
 Development by suvyy.
 
 The Clothes viewer uses a separate material shader from the world viewer. Previously it used a fixed wrapped diffuse term and a fixed power highlight. The preview now supports GGX highlights, a wrapped diffuse approximation for identified skin, a low-roughness highlight for the eye category, and optional fabric sheen. The fabric selector is a manual preview override. It does not identify native fabric types.
@@ -68,3 +70,37 @@ Matched camera: -1.35,0.06,1.25,0,0,0.65, Lucia outfit 1. Single runs of 120 sam
 Hair comparison used five matching yaw samples from -1.366 to -1.334 radians in 0.008 increments. Mean grayscale absolute difference in the hair region after best integer translation was 5.659 for legacy coverage and 4.086 for filtered coverage, on an 8-bit scale. Raw differences were 6.435 and 6.092. This includes real motion and shading changes and is not a pure shimmer measurement. The animated comparison contains sampled views, not continuous video.
 
 Local captures, CSVs, synthetic HDR and comparison sheets are in F:\\GAMESS\\ViceWalker-character-comparison. Original game assets were not changed.
+
+## Phase 66 — Character rendering fidelity
+
+![Eight-way character comparison](character-previews/phase66-all-comparison.png)
+
+![Eight-way face comparison](character-previews/phase66-face-comparison.png)
+
+Development by suvyy.
+
+The Clothes preview now renders a fitted 1024² directional depth map for visible mesh parts, with 3×3 PCF in Natural and 5×5 in High Fidelity. Alpha-tested mesh parts participate. Procedural hair strands retain their existing strand lighting and coverage filtering and do not cast into this map. Legacy uses the previous lighting path. Presets are in Preview lighting. Individual controls remain available.
+
+Jewelry categories receive a metallic Fresnel approximation with roughness-aware reflections. This is a preview classification, and some accessories may need the toggle disabled. HDR environments can be loaded in Preview lighting. Without one, the renderer uses its procedural environment. Clothing saturation is reduced slightly in the preview only. Fabric roughness and sheen remain manual choices. Skin scattering is a wrapped-light approximation. Eye and eyelid appearance depends on mesh shadow coverage.
+
+Matched Lucia outfit 1 captures and the comparison sheet are stored locally in F:\GAMESS\ViceWalker-character-comparison\phase66-comparison.png. The synthetic studio HDR was supplied for all runs. Legacy uses its original lighting path and does not sample the HDR. Original game assets were not modified or included in the repository.
+
+### RX 6750 XT measurements
+
+Each row contains 120 samples after warmup. The shadow, metal, skin, sheen and hair rows use High Fidelity with only the named feature disabled. These are single runs and frame pacing and background activity can affect results. VRAM is DXGI process local-segment usage, including other resources.
+
+| Configuration | Samples | Frame ms | CPU ms | GPU ms | VRAM MiB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| legacy | 120 | 6.819 | 0.248 | 4.861 | 286.8 |
+| natural | 120 | 6.061 | 0.293 | 4.065 | 286.8 |
+| high | 120 | 6.097 | 0.303 | 4.159 | 286.8 |
+| shadow | 120 | 6.089 | 0.239 | 4.109 | 286.8 |
+| metal | 120 | 6.212 | 0.303 | 4.250 | 286.8 |
+| skin | 120 | 6.495 | 0.309 | 4.426 | 286.8 |
+| sheen | 120 | 6.539 | 0.304 | 4.593 | 286.8 |
+| hair | 120 | 6.415 | 0.309 | 4.419 | 286.8 |
+
+The complete eight-way sheet is at F:\GAMESS\ViceWalker-character-comparison\phase66-all-comparison.png. Raw CSVs and matching captures are in the local comparison folder. The benchmark measures the complete preview pass. Native shader parity, physically based volumetric skin scattering, transparent hair shadow casting and temporal stability under continuous camera movement remain unverified. Experimental screen-space occlusion remains off by default.
+
+
+Close-up comparison: F:\GAMESS\ViceWalker-character-comparison\phase66-face-comparison.png

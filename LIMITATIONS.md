@@ -14,3 +14,6 @@ Development by suvyy.
 See [ROADMAP.md](ROADMAP.md) for planned work and [CHANGELOG.md](CHANGELOG.md) for history.
 
 9. **Native research** — Synthetic texture metadata and VWSF serialization tests do not prove native compatibility. The texture name-block interpretation differs from SixNG's documented layout. No independent native fixture or runtime test has resolved it. See [the compatibility matrix](docs/RESOURCE_COMPATIBILITY_MATRIX.md).
+
+10. **Character fidelity** — Mesh shadow maps exclude procedural hair strands. Skin scattering and eye reflections remain approximations. Jewelry metalness is a category-based preview override, and accurate HDR reflections require a supplied environment. Layered-mesh occlusion remains experimental and off by default. Native shader parity is unverified.
+11. **Character backend** — The existing Clothes preview uses D3D11 interfaces alongside the DirectX 12 world renderer. A dedicated DX12 character pass remains unimplemented.

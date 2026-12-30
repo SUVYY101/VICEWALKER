@@ -15,6 +15,7 @@ Development by suvyy.
 9. ✅ Project Explorer — Resource navigation, property inspection and validation.
 10. ✅ Project materials — Texture references, previews and viewport shading.
 11. ✅ Advanced resource tools — Project dependency graphs, map collections, portal normals and containment checks.
+12. ✅ Character preview fidelity — Filtered mesh shadows, jewelry reflection approximation and three preview presets.
 
 ## Remaining
 
@@ -22,6 +23,7 @@ Development by suvyy.
 2. ⬜ Improve full-world performance and profile more camera positions and authored interiors.
 3. ⬜ Validate native resource serialization, relocation and alignment independently before enabling export.
 4. ⬜ Expand DCC and interior regression coverage with complex original assets.
+5. ⬜ Validate character material classification and shadow quality across more outfits and lighting environments.
 
 See [LIMITATIONS.md](LIMITATIONS.md) for current constraints and [CHANGELOG.md](CHANGELOG.md) for completed work.
 
