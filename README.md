@@ -53,12 +53,6 @@ See [CHANGELOG.md](CHANGELOG.md), [ROADMAP.md](ROADMAP.md) and [LIMITATIONS.md](
 
 The last five panels disable the named feature from High Fidelity. All captures use the same character, outfit, camera and supplied synthetic studio HDR.
 
-### Earlier comparisons
-
-![Matched Lucia preview comparing the stable baseline, new shading, HDR lighting and experimental occlusion](docs/character-previews/phase62-comparison.png)
-
-[All rendering comparisons](docs/character-previews/all-rendering-comparisons.png) · [Animated hair comparison](docs/character-previews/hair-motion-comparison.gif) · [Rendering notes and benchmarks](docs/CHARACTER_PREVIEW.md)
-
 The HDR comparison uses an original synthetic studio environment. Experimental occlusion remains disabled by default because layered meshes show artifacts.
 ## Interface themes
 
