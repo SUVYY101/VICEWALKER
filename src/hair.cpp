@@ -231,8 +231,17 @@ PO ps(VO i) {
         const uint n = min(4, (uint)(i.cover * 4 + chance)); if (!n) discard;
         const uint turn = h >> 20 & 3; bits = (1u << n) - 1; bits = (bits << turn | bits >> (4 - turn)) & 15;
     }
-    const uint kind = i.what >> 24 & 3; const float x = i.along * 15; const uint k = min(14, (uint)x) + kind * 16; const float3 c = lerp(colour[k].rgb, colour[k + 1].rgb, saturate(x - (k & 15))); const float2 s = lerp(shine[k].xy, shine[k + 1].xy, saturate(x - (k & 15)));
-    const float3 t = normalize(i.t), v = normalize(eye.xyz - i.w), l = key.xyz, front = normalize(v - t * dot(t, v) + 1e-6), across = normalize(cross(t, v) + 1e-6), nn = normalize(across * i.side + front * sqrt(saturate(1 - i.side * i.side)));
+    const uint kind = i.what >> 24 & 3; const float x = i.along * 15; const uint k = min(14, (uint)x) + kind * 16; const float3 c = lerp(colour[k].rgb, colour[k + 1].rgb, saturate(x - (k & 15))); float2 s = lerp(shine[k].xy, shine[k + 1].xy, saturate(x - (k & 15)));
+    const float3 t = normalize(i.t), v = normalize(eye.xyz - i.w), l = key.xyz;
+    float3 radial = v - t * dot(t,v);
+    if (preview.w > 0.5) {
+        // At end-on angles the view-projected normal becomes unstable.
+        float3 fallback = i.up-t*dot(t,i.up);
+        radial = lerp(fallback,radial,smoothstep(0.01,0.08,dot(radial,radial)));
+        float variance = dot(ddx(t),ddx(t)) + dot(ddy(t),ddy(t));
+        s.x = sqrt(saturate(s.x*s.x + min(variance*0.15,0.10)));
+    }
+    const float3 front = normalize(radial + 1e-6), across = normalize(cross(t,front) + 1e-6), nn = normalize(across * i.side + front * sqrt(saturate(1 - i.side * i.side)));
     const float3 open = i.light.yzw * 2 - 1; const float sky = i.light.x, sun = saturate(sky + dot(open, l) * 0.9), shadow = sun * sun * (3 - 2 * sun);
     float3 r = Strand(c, s, nn, t, normalize(i.up), v, l) * tint.rgb * (tint.w * 3.14159265) * shadow;
     // light from all around, as the game takes it, with this studio's sky

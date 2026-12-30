@@ -606,3 +606,14 @@ Update by suvyy.
 5. Captured matched Lucia previews and measured individual feature toggles on the RX 6750 XT. See [character preview research](docs/CHARACTER_PREVIEW.md).
 6. Added synthetic shadow projection tests. Experimental occlusion stays off by default.
 7. Added [eight-way full-body and close-up comparisons](docs/CHARACTER_PREVIEW.md#phase-66--character-rendering-fidelity).
+
+## 67. Unreleased — Character rendering refinement
+
+Update by suvyy.
+
+1. Corrected light-space shadow depth and receiver sampling. Rejected an initial bias experiment that caused striping.
+2. Refined skin scattering in shadow, removed global clothing desaturation and stabilized filtered hair highlights.
+3. Released shadow resources on preview shutdown.
+4. Captured matched Phase 66 and 67 previews for Lucia, Jason, cs_tal_kb and cs_tal_sr. Updated the README Clothes gallery.
+5. Measured fixed-camera, orbit and zoom performance on the RX 6750 XT. Windows Release and all seven regression suites passed.
+6. Kept Natural as the default and experimental occlusion and native export disabled. See [rendering notes](docs/CHARACTER_PREVIEW.md) for measurements and limitations.

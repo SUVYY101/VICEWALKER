@@ -103,7 +103,9 @@ struct VI { float3 p : POSITION; float3 n : NORMAL; float2 uv : TEXCOORD0; float
 struct VO { float4 p : SV_POSITION; float3 w : WORLD; float3 n : NORMAL; float2 uv : TEXCOORD0; float2 uv1 : TEXCOORD1; };
 VO vs(VI i) {
     VO o; o.p = mul(float4(i.p, 1), viewProj); o.w = i.p;
-    if (back.x > 0) { const float4 q = mul(float4(i.p + normalize(i.p - eye.xyz) * back.x, 1), viewProj); o.p.z = q.z / q.w * o.p.w; } o.n = i.n; o.uv = i.uv; o.uv1 = i.uv1;
+    // The preview's layer ordering is camera dependent. Shadow depth must
+    // represent the actual geometry in light space.
+    if (back.x > 0 && envInfo.z >= 0) { const float4 q = mul(float4(i.p + normalize(i.p - eye.xyz) * back.x, 1), viewProj); o.p.z = q.z / q.w * o.p.w; } o.n = i.n; o.uv = i.uv; o.uv1 = i.uv1;
     if (bake.x > 0.5) { const float2 at = i.uv - bake.yz; o.p = float4(at.x * 2 - 1, 1 - at.y * 2, 0.5, 1); }
     return o;
 }
@@ -125,17 +127,26 @@ void shadowPS(VO i) {
 }
 float Shadow(float3 p, float3 n, float3 l) {
     if (envInfo.z < 0.5) return 1;
-    float4 q = mul(float4(p,1), shadowM);
+    // Offset along the geometric normal, independent of normal-map detail.
+    float4 q = mul(float4(p + n * 0.0004,1), shadowM);
     float2 uv = q.xy * float2(0.5,-0.5) + 0.5;
+    float3 dx=ddx(float3(uv,q.z)), dy=ddy(float3(uv,q.z));
+    float det=dx.x*dy.y-dx.y*dy.x;
+    float2 slope=abs(det)>1e-10 ? float2(dx.z*dy.y-dy.z*dx.y,dy.z*dx.x-dx.z*dy.x)/det : 0;
+    slope=clamp(slope,-2,2);
     if (any(uv < 0) || any(uv > 1) || q.z < 0 || q.z > 1) return 1;
     float bias = 0.00065 + 0.0015 * (1-saturate(dot(n,l)));
-    float s = 0;
+    float s = 0, weight = 0;
     int radius = envInfo.w > 0.5 ? 2 : 1;
     for (int y=-radius;y<=radius;y++) for (int x=-radius;x<=radius;x++) {
-        float d = shadowTex.SampleLevel(points, uv + float2(x,y)/1024, 0).r;
-        s += step(q.z-bias,d);
+        // Compare at the actual nearest depth texel centre.
+        float2 offset=(floor(uv*1024)+0.5+float2(x,y))/1024-uv;
+        float d = shadowTex.SampleLevel(points, uv + offset, 0).r;
+        float w=(radius+1-abs(x))*(radius+1-abs(y));
+        s += step(q.z+dot(slope,offset)-bias,d)*w;
+        weight += w;
     }
-    return s / ((2*radius+1)*(2*radius+1));
+    return s / weight;
 }
 float3 Ramp(Tones t, float h) { return h < 0.5 ? lerp(t.low.rgb, t.mid.rgb, 2 * h) : lerp(t.mid.rgb, t.high.rgb, 2 * h - 1); }
 float4 PatternAt(int slot, int i, float2 uv, float2 dx, float2 dy, int flags) {
@@ -208,7 +219,6 @@ PO ps(VO i, bool front : SV_IsFrontFace) {
             if (tint.z > 0) c = lerp(c, tintTex.SampleLevel(mirrored, float2(t.g, tint.z), 0).rgb, t.b);
         } else if (back.z > 1.5 || (back.z > 0.5 && min(abs(t.r - 0.5), abs(t.b - 0.5)) > 0.47)) c = ToLinear(t.ggg);
     }
-    if (mode.x > 0.5 && bake.x < 0.5) c = lerp(c, dot(c,float3(0.2126,0.7152,0.0722)).xxx, surface.z);
     // the body always has plain underwear on, whatever is worn over it
     const bool plain = back.y > 0.5 && abs(i.w.x) < 0.19 && ((i.w.z > (back.y > 1.5 ? -0.2 : -0.25) && i.w.z < 0.0) || (back.y > 1.5 && i.w.z > 0.12 && i.w.z < 0.285)); if (plain) c = 0.09;
     float coverage = 1;
@@ -224,6 +234,7 @@ PO ps(VO i, bool front : SV_IsFrontFace) {
     PO o; o.normal = float4(t * 0.5 + 0.5, 1);
     if (bake.x > 0.5) { o.colour = float4(ToSrgb(c), mode.y > 0.5 ? alpha : 1); return o; }
     float3 n = normalize(i.n); const float3 v = normalize(eye.xyz - i.w); if (dot(n, v) < 0) n = -n;
+    const float3 geometricNormal = n;
     const float3 px = ddx(i.w), py = ddy(i.w); const float2 ux = ddx(i.uv), uy = ddy(i.uv);
     if (lightColor.w > 0.5) {
         const float3 a = cross(py,n), b = cross(n,px);
@@ -258,16 +269,16 @@ PO ps(VO i, bool front : SV_IsFrontFace) {
     if (envInfo.x > 0.5) env = Environment(n,6) * preview.x;
     float metal = surface.x;
     float3 f0 = lerp(float3(0.04,0.04,0.04), saturate(c), metal);
-    float visibility = Shadow(i.w,n,l);
+    float visibility = Shadow(i.w,geometricNormal,l);
     float3 r = c * (1-metal) * (env + lightColor.rgb * diffuse * key.w * visibility);
     if (effects.x > 0.5 && skin > 0.5) {
         // Approximate wavelength-dependent scattering at the terminator.
         float facing = dot(n,l);
-        float3 scatter = saturate((facing + float3(0.48,0.24,0.12)) / float3(1.48,1.24,1.12));
-        r += c * lightColor.rgb * key.w * (scatter - diffuse) * float3(0.45,0.25,0.15) * lerp(0.35,1,visibility);
+        float3 scatter = saturate((facing + float3(0.40,0.19,0.09)) / float3(1.40,1.19,1.09));
+        r += c * lightColor.rgb * key.w * (scatter - diffuse) * float3(0.38,0.22,0.12) * visibility;
         // Thin-surface transmission approximation at the light terminator.
         float backlit = pow(saturate(dot(-l,v)),4) * saturate(1-abs(facing));
-        r += c * lightColor.rgb * key.w * backlit * float3(0.12,0.035,0.018);
+        r += c * lightColor.rgb * key.w * backlit * float3(0.09,0.027,0.014) * visibility;
     }
     float specularSide = skin > 0.5 && !front ? 0.1 : 1;
     if (effects.y > 0.5) r += Specular(n,v,l,rough,f0) * key.w * lightColor.rgb * visibility * specularSide;
@@ -682,7 +693,6 @@ bool Bind(const Piece& p, const Part& x, bool lit, bool brief = false) {
     c.surface[0] = A.metalPreview && jewelry ? A.metalStrength : 0;
     const float sheen[] = {0.12f, 0.18f, 0.10f, 0.04f, 0.25f};
     c.surface[1] = sheen[A.fabric];
-    c.surface[2] = A.fidelity == 0 ? 0 : A.fidelity == 1 ? 0.06f : 0.03f;
     // Preview classifications use known editor categories only.
     c.back[3] = p.category == 0xEA24B45E ? 2.0f :
         (p.place == Body || p.category == 0x378AD10C ? 1.0f : 0.0f);
@@ -718,8 +728,12 @@ struct PreviewBench {
     struct Slot { ID3D11Query *disjoint=nullptr, *begin=nullptr, *end=nullptr; double cpu=0, frame=0; bool pending=false; } slots[8];
     FILE* file=nullptr; IDXGIAdapter3* adapter=nullptr; unsigned at=0, samples=0, warm=0; bool initialized=false, active=false;
     std::chrono::steady_clock::time_point started;
+    unsigned Limit() const {
+        const char* n=getenv("TTPF_CLOTHES_SAMPLES");
+        return n ? (unsigned)std::clamp(atoi(n),120,3600) : 120u;
+    }
     void Begin() {
-        const char* path=getenv("TTPF_CLOTHES_BENCH"); if (!path || samples>=120) return;
+        const char* path=getenv("TTPF_CLOTHES_BENCH"); if (!path || samples>=Limit()) return;
         if (!initialized) {
             initialized=true; fopen_s(&file,path,"w"); if (!file) return;
             for (auto& s:slots) {
@@ -745,7 +759,7 @@ struct PreviewBench {
                 fprintf(file,"%.4f,%.4f,%.4f,%llu\n",s.frame,s.cpu,(b-a)*1000.0/d.Frequency,(unsigned long long)mem.CurrentUsage);
                 fflush(file); ++samples;
             }
-            s.pending=false; if (samples>=120) return;
+            s.pending=false; if (samples>=Limit()) return;
         }
         started=std::chrono::steady_clock::now(); s.frame=ImGui::GetIO().DeltaTime*1000.0;
         g_ctx->Begin(s.disjoint); g_ctx->End(s.begin); active=true;
@@ -809,7 +823,7 @@ void RenderShadows(Frame& f, bool covered, const D3D11_VIEWPORT& viewport) {
     g_ctx->OMSetRenderTargets(0,nullptr,A.shadowDsv);
     g_ctx->ClearDepthStencilView(A.shadowDsv,D3D11_CLEAR_DEPTH,1,0);
     D3D11_VIEWPORT sv={0,0,1024,1024,0,1}; g_ctx->RSSetViewports(1,&sv);
-    Frame light=f; memcpy(light.m,f.shadowM,sizeof light.m);
+    Frame light=f; memcpy(light.m,f.shadowM,sizeof light.m); light.envInfo[2]=-1;
     Common(light); g_ctx->OMSetBlendState(nullptr,nullptr,~0u);
     g_ctx->OMSetDepthStencilState(A.depth,0); g_ctx->RSSetState(A.solid);
     g_ctx->PSSetShader(A.shadowPs,nullptr,0);
@@ -822,6 +836,21 @@ void RenderShadows(Frame& f, bool covered, const D3D11_VIEWPORT& viewport) {
 
 void Render(int w, int h) {
     PreviewConfiguration();
+    // Deterministic inspection path for repeatable motion benchmarks.
+    if (const char* motion=getenv("TTPF_CLOTHES_MOTION")) {
+        static int tick=0;
+        static View origin={};
+        if (A.own && !A.waiting && !A.worn.empty()) {
+            if (!tick) origin={A.yaw,A.pitch,A.dist,{A.target[0],A.target[1],A.target[2]}};
+            float phase=(tick++ % 360) * 0.01745329252f;
+            if (!strcmp(motion,"orbit")) A.yaw=origin.yaw+0.65f*sinf(phase);
+            if (!strcmp(motion,"zoom")) {
+                float t=0.5f-0.5f*cosf(phase);
+                A.dist=origin.dist*(1-t)+0.95f*t;
+                A.target[2]=origin.target[2]*(1-t)+0.65f*t;
+            }
+        }
+    }
     if (A.own && !A.worn.empty() && !A.waiting && !A.hdrJob.valid()) previewBench.Begin();
     if (w != A.w || h != A.h) {
         ReleaseTargets(); D3D11_TEXTURE2D_DESC d = {}; d.Width = w; d.Height = h; d.MipLevels = d.ArraySize = 1; d.Format = DXGI_FORMAT_R8G8B8A8_UNORM; d.SampleDesc.Count = 4; d.BindFlags = D3D11_BIND_RENDER_TARGET;
@@ -1426,6 +1455,6 @@ bool Busy() { return A.meshes && A.error.empty() && (!A.lib || A.ownLoading.vali
 void Shutdown() {
     previewBench.Close();
     if (A.loading.valid()) A.loading.wait(); if (A.ownLoading.valid()) A.ownLoading.wait(); for (auto& j : A.jobs) j.wait(); A.jobs.clear(); A.queue.clear(); DropPictures();
-    for (auto& p : A.worn) p.Release(); A.worn.clear(); ReleaseTargets(); Drop(A.vs); Drop(A.ps); Drop(A.floorVs); Drop(A.floorPs); Drop(A.postVs); Drop(A.postPs); Drop(A.compositePs); Drop(A.hdrSrv); Drop(A.coverage); Drop(A.layout); Drop(A.frame); Drop(A.material); for (auto& s : A.samplers) Drop(s); Drop(A.solid); Drop(A.depth); Drop(A.noDepth); Drop(A.white); for (auto& [n, v] : A.tints) Drop(v); A.tints.clear(); A.cloths.reset(); A.hair.reset(); hair::Shutdown(); A.lib.reset(); A.own.reset(); A.meshes.reset();
+    for (auto& p : A.worn) p.Release(); A.worn.clear(); ReleaseTargets(); Drop(A.shadowPs); Drop(A.shadowSrv); Drop(A.shadowDsv); Drop(A.shadowMap); Drop(A.vs); Drop(A.ps); Drop(A.floorVs); Drop(A.floorPs); Drop(A.postVs); Drop(A.postPs); Drop(A.compositePs); Drop(A.hdrSrv); Drop(A.coverage); Drop(A.layout); Drop(A.frame); Drop(A.material); for (auto& s : A.samplers) Drop(s); Drop(A.solid); Drop(A.depth); Drop(A.noDepth); Drop(A.white); for (auto& [n, v] : A.tints) Drop(v); A.tints.clear(); A.cloths.reset(); A.hair.reset(); hair::Shutdown(); A.lib.reset(); A.own.reset(); A.meshes.reset();
 }
 }

@@ -22,7 +22,9 @@ Development by suvyy.
 2. ✅ **Character discovery** — Matching model hashes recover names such as `cs_tal_kb`. Unresolved hashes are hidden by default and can be shown explicitly.
 3. ✅ **Character mesh shadows** — Filtered directional self-shadowing is available in Natural and High Fidelity. Procedural strands remain excluded.
 4. ✅ **Jewelry reflections** — A roughness-aware metallic preview is available for jewelry categories. Native material classification remains unverified.
-5. ✅ **Clothing appearance** — Preview saturation and fabric sheen adjustments are available. Fabric selection remains manual.
+5. ✅ **Clothing appearance** — Global desaturation was removed in Phase 67. Fabric sheen remains a manual preview setting.
 6. ✅ **Character comparison** — Three presets, matched comparison images, GPU timings and VRAM measurements are available. Seven regression suites passed in Phase 66.
+7. ✅ **Shadow refinement** — Phase 67 corrected light-space depth and sampled-texel bias. Contact edges and layered meshes can still show artifacts.
+8. **Motion validation** — Orbit and zoom benchmarks exercise continuous movement. Pixel-level temporal shimmer remains unquantified. Single-run timings vary with frame pacing.
 
 See [ROADMAP.md](ROADMAP.md) for planned work and [CHANGELOG.md](CHANGELOG.md) for history.

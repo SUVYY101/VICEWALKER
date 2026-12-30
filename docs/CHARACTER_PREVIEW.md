@@ -1,6 +1,6 @@
 # Character preview
 
-The current implementation is described in Phase 66 below. Earlier sections record historical experiments. The Clothes preview uses the existing D3D11 rendering interface within the application, while the world renderer uses DirectX 12.
+The current implementation is described in Phase 67 below. Earlier sections record historical experiments. The Clothes preview uses the existing D3D11 rendering interface within the application, while the world renderer uses DirectX 12.
 
 Development by suvyy.
 
@@ -104,3 +104,38 @@ The complete eight-way sheet is at F:\GAMESS\ViceWalker-character-comparison\pha
 
 
 Close-up comparison: F:\GAMESS\ViceWalker-character-comparison\phase66-face-comparison.png
+
+## Phase 67 — Character rendering refinement
+
+The preview shadow pass now uses light-space geometry without the camera-dependent layer depth offset. Receiver-plane depth correction accounts for the sampled texel center, with geometric-normal bias and weighted filtering. An initial lower-bias experiment produced visible striping and was rejected. The final bias reduced the striping in the inspected Lucia close-up. Remaining contact edges and layered geometry still need inspection under other lighting.
+
+Skin scattering no longer adds direct light inside shadowed regions. The preview retains normal-map detail and uses a restrained scattering approximation. Hair shading stabilizes end-on strand normals and broadens subpixel highlights in filtered presets. Global clothing desaturation was removed. Metallic jewelry remains a category-based approximation and depends on the environment. Natural remains the default. Experimental occlusion stays off.
+
+The [matched body](character-previews/phase67-compare-body.png), [face](character-previews/phase67-compare-face.png) and [profile](character-previews/phase67-compare-side.png) sheets compare the Phase 66 executable and the current build. Captures use Lucia, Jason, cs_tal_kb and cs_tal_sr with the same outfit, camera and synthetic studio HDR. They are editor captures of locally available assets. The original archives were not changed.
+
+### RX 6750 XT measurements
+
+Windows, i7-11700F, RX 6750 XT, same viewport and studio HDR. Baseline and Natural use a fixed camera and 120 samples after warmup. Orbit and zoom use deterministic continuous camera paths and 360 samples. GPU time covers the preview pass, while frame time includes application pacing. VRAM is peak process local-segment usage in MiB. FPS is 1000 divided by mean frame milliseconds. The 1% low uses the mean of the slowest 1% of frames. These are single runs and small differences can reflect scheduling and frame pacing.
+
+| Run | Samples | Mean frame ms | P99 ms | FPS | 1% low FPS | Mean GPU ms | Peak MiB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| cs_tal_kb-baseline | 120 | 6.415 | 12.84 | 155.9 | 76.7 | 4.736 | 284.5 |
+| cs_tal_kb-natural | 120 | 6.819 | 12.996 | 146.7 | 76.6 | 5.099 | 284.5 |
+| cs_tal_kb-orbit | 360 | 6.229 | 12.817 | 160.5 | 75.2 | 4.507 | 284.5 |
+| cs_tal_kb-zoom | 360 | 6.06 | 6.638 | 165 | 148.7 | 4.166 | 284.5 |
+| cs_tal_sr-baseline | 120 | 6.096 | 10.741 | 164 | 92.6 | 4.134 | 295 |
+| cs_tal_sr-natural | 120 | 6.647 | 12.341 | 150.4 | 80.4 | 4.563 | 295 |
+| cs_tal_sr-orbit | 360 | 6.542 | 13.087 | 152.9 | 76.3 | 4.669 | 295 |
+| cs_tal_sr-zoom | 360 | 6.297 | 13.095 | 158.8 | 75.5 | 4.801 | 295 |
+| jason-baseline | 120 | 6.077 | 9.424 | 164.6 | 103 | 4.299 | 282.8 |
+| jason-natural | 120 | 6.057 | 8.633 | 165.1 | 110.7 | 4.321 | 282.8 |
+| jason-orbit | 360 | 6.077 | 11.267 | 164.5 | 86.8 | 4.411 | 282.8 |
+| jason-zoom | 360 | 6.062 | 8.994 | 165 | 101.4 | 4.473 | 282.8 |
+| lucia-baseline | 120 | 6.061 | 11.47 | 165 | 63.8 | 4.093 | 286.8 |
+| lucia-natural | 120 | 6.061 | 11.028 | 165 | 90.6 | 4.163 | 286.8 |
+| lucia-orbit | 360 | 6.078 | 11.457 | 164.5 | 86.5 | 4.207 | 286.8 |
+| lucia-zoom | 360 | 6.087 | 11.383 | 164.3 | 86.1 | 4.352 | 286.8 |
+
+Raw captures and CSVs are stored locally in the ViceWalker-character-comparison/phase67 folder. Motion runs exercise rendering during rotation and zoom. They do not quantify pixel-level shimmer. The static comparison is not proof of improvement for every character. The cs_tal_sr glasses remain opaque-looking and some jewelry appears partly occluded by clothing. No native material parity is established.
+
+Windows Release built and all seven CTest suites passed. Native export remains disabled.

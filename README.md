@@ -45,6 +45,16 @@ See [CHANGELOG.md](CHANGELOG.md), [ROADMAP.md](ROADMAP.md) and [LIMITATIONS.md](
 
 ## Character rendering comparisons
 
+### Phase 67 — Matched character previews
+
+![Phase 66 and 67 full-body previews](docs/character-previews/phase67-compare-body.png)
+
+![Phase 66 and 67 face previews](docs/character-previews/phase67-compare-face.png)
+
+![Phase 66 and 67 side profiles](docs/character-previews/phase67-compare-side.png)
+
+Rows show Phase 66 and Phase 67 using the same characters, outfits, camera settings and synthetic studio HDR. See [rendering notes and measurements](docs/CHARACTER_PREVIEW.md).
+
 ### Phase 66 — Full-body comparison
 
 ![Legacy, Natural, High Fidelity and individual rendering feature comparisons](docs/character-previews/phase66-all-comparison.png)
@@ -103,20 +113,15 @@ Screenshots use the same camera position for comparison.
 
 ### Clothes
 
-<img src="docs/img/clothes.jpg" alt="The Clothes mode: pictures of jackets at the left, a character wearing one in the middle, its colours at the right" width="100%">
+<img src="docs/character-previews/phase67-clothes.png" alt="ViceWalker Clothes viewer with Lucia, clothing thumbnails and worn items" width="100%">
 
-<table>
-<tr>
-<td width="50%"><img src="docs/img/outfits.jpg" alt="Three outfits side by side: hoodie and leggings, blazer, polo shirt with cap"><br><sub>Outfits the game puts together, or your own</sub></td>
-<td width="50%"><img src="docs/img/cut.jpg" alt="Side of a head with lines shaved into short hair"><br><sub>Hair grown strand by strand, with patterns shaved into it</sub></td>
-</tr>
-<tr>
-<td><img src="docs/img/hair.jpg" alt="Portrait with long dark hair and lighter highlights"><br><sub>Highlights, under the game's own light on hair</sub></td>
-<td><img src="docs/img/watch.jpg" alt="Digital watch on a wrist"><br><sub>Watches, jewellery, glasses, hats</sub></td>
-</tr>
-</table>
+![Phase 67 full-body character previews](docs/character-previews/phase67-body.png)
 
-<sub>Films and pictures of LeonidaWalker itself, not of the game. What they show is the property of its owners.</sub>
+![Phase 67 face and hair previews](docs/character-previews/phase67-face.png)
+
+![Phase 67 side profiles and accessories](docs/character-previews/phase67-side.png)
+
+<sub>Images are captures from the editor. Character assets belong to their respective owners.</sub>
 
 ## What it does
 
