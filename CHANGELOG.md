@@ -506,3 +506,15 @@ Update author and ViceWalker integration by suvyy. Original LeonidaWalker render
 1. Added blue-channel palette masking for supported distant structures and green-channel transmission maps for distant ground.
 2. Corrected second-layer distant-ground gloss binding.
 3. Terrain tessellation and alpha-tested ray shadows remain unfinished. Native material appearance still needs targeted visual validation.
+
+## 55. Unreleased — Settings menu
+
+Update by suvyy.
+
+1. Added Settings beside Help with direct access to World options and quick material and ray-shadow toggles.
+
+## 56. Unreleased — Object action input
+
+Update by suvyy.
+
+1. Moved the viewport object action menu to double-left-click. Right-click retains its selection and navigation bindings.

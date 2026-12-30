@@ -3083,6 +3083,26 @@ void Rpf9MenuItems() {
     if (ImGui::MenuItem("Save texture as PNG...", nullptr, false, !S.texRgba.empty())) SaveTexPng();
 }
 
+static bool worldSettingsRequested = false;
+void Rpf9SettingsMenu() {
+    if (ImGui::MenuItem("World options...")) worldSettingsRequested = true;
+    ImGui::Separator();
+    if (ImGui::MenuItem("Parallax", nullptr, S.world.parallax)) { S.world.parallax = !S.world.parallax; SaveSettings(); }
+    if (ImGui::MenuItem("Translucency", nullptr, S.world.translucency)) { S.world.translucency = !S.world.translucency; SaveSettings(); }
+    if (ImGui::MenuItem("RT shadows", nullptr, S.world.rtShadows, rt::Available())) S.world.rtShadows = !S.world.rtShadows;
+}
+void Rpf9SettingsWindow() {
+    if (std::exchange(worldSettingsRequested, false)) ImGui::OpenPopup("World settings");
+    ImGui::SetNextWindowSize(ImVec2(540, 560), ImGuiCond_FirstUseEver);
+    if (ImGui::BeginPopupModal("World settings", nullptr)) {
+        ImGui::BeginChild("world-settings-content", ImVec2(0, -ImGui::GetFrameHeightWithSpacing()));
+        DrawWorldOptions();
+        ImGui::EndChild();
+        if (ImGui::Button("Close")) ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+    }
+}
+
 // Opt-in rendering benchmark. The camera stays fixed while the same sun
 // rotation method used by viewport input receives continuous deltas.
 bool Rpf9SunBench() {

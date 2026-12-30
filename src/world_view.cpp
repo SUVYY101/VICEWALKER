@@ -2897,11 +2897,9 @@ void WorldView::Draw(float w, float h) {
         (viewport_navigation::Get().preset==0 &&
          ImGui::IsMouseReleased(ImGuiMouseButton_Left) && io.MouseDragMaxDistanceSqr[0]<16));
     collisionClick = collisionPicking && !orbit && !editorDragging && hovered && selectPress;
-    // a right click that did not turn the camera
-    const ImVec2 rightStart=io.MouseClickedPos[ImGuiMouseButton_Right];
-    bool contextPress=ImGui::IsMouseReleased(ImGuiMouseButton_Right) &&
-        io.MouseDragMaxDistanceSqr[ImGuiMouseButton_Right]<4.f &&
-        rightStart.x>=p0.x && rightStart.y>=p0.y && rightStart.x<p0.x+W && rightStart.y<p0.y+H;
+    // Reserve right-click for selection and navigation. Open object actions
+    // with a left double-click inside the viewport.
+    bool contextPress=ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
     bool pick = !orbit && !editorDragging && !collisionPicking && !interiorTool &&
         !io.WantTextInput && hovered && (selectPress || contextPress);
     float pickX = (io.MousePos.x - p0.x) / W, pickY = (io.MousePos.y - p0.y) / H;

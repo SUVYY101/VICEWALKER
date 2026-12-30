@@ -973,6 +973,10 @@ static void DrawFrame() {
             for (int i = 0; i < 4; i++) if (ImGui::MenuItem(n[i], nullptr, A.tab == i)) A.forceTab = i;
             ImGui::EndMenu();
         }
+        if (ImGui::BeginMenu("Settings")) {
+            Rpf9SettingsMenu();
+            ImGui::EndMenu();
+        }
         if (ImGui::BeginMenu("Help")) {
             ImGui::TextColored(C_ACC, "ViceWalker 0.2.0");
             ImGui::TextColored(C_DIM, "Map, model and texture explorer. Unofficial: not connected to Rockstar Games or Take-Two.");
@@ -1008,6 +1012,7 @@ static void DrawFrame() {
     float leftW = 340, rightW = 330, sp = ImGui::GetStyle().ItemSpacing.x;
     float h = ImGui::GetContentRegionAvail().y - statusH - 4;
 
+    Rpf9SettingsWindow();
     if (g_rpf9) {
         if (g_modelRequest) { g_modelRequest = false; g_model = true; g_world = g_clothes = false; }
         if (g_world) Rpf9WorldDraw(h); else if (g_model) Rpf9ModelDraw(h); else if (g_clothes) Rpf9ClothesDraw(h); else Rpf9Draw(h);

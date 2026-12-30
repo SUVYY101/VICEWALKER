@@ -168,6 +168,7 @@ inline void DrawSettings() {
     }
     if(ImGui::CollapsingHeader("Navigation help")) {
         ImGui::TextWrapped("LeonidaWalker: right-drag to look. Click either mouse button to select. Wheel adjusts speed.");
+        ImGui::TextWrapped("Double-left-click an object to open its action menu.");
         ImGui::TextWrapped("CodeWalker-style: left-drag to look, right-click to select. E enters editing, then W / E / R choose move, rotate and scale. Escape exits.");
         ImGui::TextWrapped("F focuses the selection. O toggles orbit around it. Middle-drag pans. P toggles level inspection. Bindings above can be changed.");
         ImGui::TextWrapped("CodeWalker-style: right-drag adjusts sun direction. In LeonidaWalker mode use Alt + right-drag. Z / X increase or decrease camera speed, like the mouse wheel. Time and weather are in the World toolbar. Reset lighting restores the timecycle direction.");

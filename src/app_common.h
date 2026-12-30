@@ -41,6 +41,8 @@ void Rpf9Draw(float height);            // sol + orta + sağ paneller
 void Rpf9StatusBar();
 void Rpf9MenuItems();                   // "RPF9" menüsünün içeriği
 void Rpf9Shutdown();
+void Rpf9SettingsMenu();
+void Rpf9SettingsWindow();
 std::wstring Rpf9Lapse();
 bool Rpf9SunBench();
 bool Rpf9Busy();                        // for the test pictures: is something still being read
