@@ -63,6 +63,13 @@ Choose a theme from the **Theme** menu. ViceWalker remembers your selection.
 [Original](docs/theme-previews/original.png) · [Vice Neon](docs/theme-previews/vice-neon.png) · [Modern Graphite](docs/theme-previews/modern-graphite.png) · [Ocean Teal](docs/theme-previews/ocean-teal.png)
 
 Screenshots use the same camera position for comparison.
+
+## World collision overlay
+
+![ViceWalker showing decoded collision bounds over a house and driveway in the world viewport](docs/img/world-collision-house.png)
+
+The Collision inspector overlays decoded bounds on the streamed world. Colors distinguish collision resources and do not represent native surface materials. Coverage is limited to supported collision geometry.
+
 ## Gallery
 
 <table>
