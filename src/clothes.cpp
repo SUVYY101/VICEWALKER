@@ -72,7 +72,7 @@ std::string Short(std::string n) { if (n.size() > 5 && !n.compare(n.size() - 5, 
 
 // ------------------------------------------------------------ on the card
 struct Part {
-    ID3D11Buffer *vb = nullptr, *ib = nullptr; uint32_t count = 0; bool cloth = false, cut = false; uint64_t colour = 0, normal = 0, mask = 0, ids = 0;
+    ID3D11Buffer *vb = nullptr, *ib = nullptr; uint32_t count = 0; bool cloth = false, cut = false, lens = false; uint64_t colour = 0, normal = 0, mask = 0, ids = 0, spec = 0;
     raw::Worn mesh;
     bool boundsReady = false; float lo[3] = {}, hi[3] = {};
 };
@@ -86,18 +86,19 @@ struct Item { uint32_t model, category; std::string name, type; std::vector<std:
 
 struct Vertex { float p[3], n[3], uv[2], uv1[2]; };
 struct Frame { float m[4][4]; float eye[4], key[4]; float bake[4], preview[4], effects[4], floorInfo[4], lightColor[4], envInfo[4], shadowM[4][4]; };
-struct Material { ClothSlot slot[8]; float all[4]; float mode[4]; float what[4]; float back[4]; float tint[4], surface[4]; };
+struct Material { ClothSlot slot[8]; float all[4]; float mode[4]; float what[4]; float back[4]; float tint[4], surface[4], extra[4]; };
 
-const char* kShader = R"(
+const char* kShaderPart1 = R"(
 struct Tones { float4 low, mid, high; };
 struct Pattern { float4 u, v; Tones face, back; };
 struct Slot { float4 weaveU, weaveV; Tones face, back; Pattern pattern[4]; float4 shade; };
 cbuffer Frame : register(b0) { row_major float4x4 viewProj; float4 eye, key, bake, preview, effects, floorInfo, lightColor, envInfo; row_major float4x4 shadowM; };
-cbuffer Material : register(b1) { Slot slots[8]; float4 all; float4 mode; float4 what; float4 back; float4 tint, surface; };
+cbuffer Material : register(b1) { Slot slots[8]; float4 all; float4 mode; float4 what; float4 back; float4 tint, surface, extra; };
 Texture2D colourTex : register(t0); Texture2D normalTex : register(t1); Texture2D maskTex : register(t2); Texture2D idTex : register(t3);
 Texture2D weaveTex[8] : register(t4); Texture2D patternTex[32] : register(t12); Texture2D tintTex : register(t44);
 Texture2D environmentTex : register(t45);
 Texture2D shadowTex : register(t46);
+Texture2D specTex : register(t47);
 SamplerState wrap : register(s0); SamplerState points : register(s1); SamplerState border : register(s2); SamplerState mirrored : register(s3);
 struct VI { float3 p : POSITION; float3 n : NORMAL; float2 uv : TEXCOORD0; float2 uv1 : TEXCOORD1; };
 struct VO { float4 p : SV_POSITION; float3 w : WORLD; float3 n : NORMAL; float2 uv : TEXCOORD0; float2 uv1 : TEXCOORD1; };
@@ -210,7 +211,9 @@ float3 Specular(float3 n, float3 v, float3 l, float rough, float3 f0) {
 PO ps(VO i, bool front : SV_IsFrontFace) {
     float3 c = 0.55; float alpha = 1;
     const float2 dx = ddx(i.uv1), dy = ddy(i.uv1);
-    if (mode.x > 0.5) c = Cloth(i.uv, i.uv1, dx, dy);
+    if (mode.x > 0.5) {
+        c = Cloth(i.uv, i.uv1, dx, dy);
+    }
     else if (what.z > 0.5) { const float4 t = colourTex.Sample(wrap, i.uv); c = ToLinear(t.rgb); alpha = t.a;
         // coded for a table of tints (PS_DeferredPedTextured_*_Tint): green is the place in it, red and blue how much of the second and third tint
         if (back.z > 2.5) {
@@ -219,6 +222,7 @@ PO ps(VO i, bool front : SV_IsFrontFace) {
             if (tint.z > 0) c = lerp(c, tintTex.SampleLevel(mirrored, float2(t.g, tint.z), 0).rgb, t.b);
         } else if (back.z > 1.5 || (back.z > 0.5 && min(abs(t.r - 0.5), abs(t.b - 0.5)) > 0.47)) c = ToLinear(t.ggg);
     }
+    if (extra.y > 0.5 && what.y > 0.5) alpha = maskTex.Sample(wrap, i.uv).a;
     // the body always has plain underwear on, whatever is worn over it
     const bool plain = back.y > 0.5 && abs(i.w.x) < 0.19 && ((i.w.z > (back.y > 1.5 ? -0.2 : -0.25) && i.w.z < 0.0) || (back.y > 1.5 && i.w.z > 0.12 && i.w.z < 0.285)); if (plain) c = 0.09;
     float coverage = 1;
@@ -236,7 +240,7 @@ PO ps(VO i, bool front : SV_IsFrontFace) {
     float3 n = normalize(i.n); const float3 v = normalize(eye.xyz - i.w); if (dot(n, v) < 0) n = -n;
     const float3 geometricNormal = n;
     const float3 px = ddx(i.w), py = ddy(i.w); const float2 ux = ddx(i.uv), uy = ddy(i.uv);
-    if (lightColor.w > 0.5) {
+    if (lightColor.w > 0.5 && extra.y < 0.5 && extra.z < 0.5) {
         const float3 a = cross(py,n), b = cross(n,px);
         float3 T = a*ux.x + b*uy.x, B = a*ux.y + b*uy.y;
         float inv = rsqrt(max(max(dot(T,T),dot(B,B)),1e-20));
@@ -261,13 +265,14 @@ PO ps(VO i, bool front : SV_IsFrontFace) {
     const float nl = saturate(dot(n,l)), sky = saturate(0.5 + 0.5*n.z);
     float diffuse = nl;
     if (effects.x > 0.5 && skin > 0.5) diffuse = lerp(nl, saturate((dot(n,l)+0.35)/1.35), 0.7);
-    float rough = eyeSurface ? 0.12 : skin ? 0.48 : surface.x > 0.5 ? 0.24 : preview.w;
+    float2 packed = extra.x > 0.5 ? specTex.Sample(wrap, i.uv).rg : float2(0,0);
+    float rough = extra.x > 0.5 ? max(0.04,packed.y) : eyeSurface ? 0.12 : skin ? 0.48 : surface.x > 0.5 ? 0.24 : preview.w;
     // Preserve the normal map while broadening highlights on subpixel detail.
     float normalVariance = dot(ddx(t),ddx(t)) + dot(ddy(t),ddy(t));
     rough = sqrt(saturate(rough*rough + min(normalVariance*0.12,0.12)));
     float3 env = lerp(float3(0.055,0.045,0.045), float3(0.32,0.38,0.48), sky) * preview.x;
     if (envInfo.x > 0.5) env = Environment(n,6) * preview.x;
-    float metal = surface.x;
+    float metal = extra.x > 0.5 ? packed.x : surface.x;
     float3 f0 = lerp(float3(0.04,0.04,0.04), saturate(c), metal);
     float visibility = Shadow(i.w,geometricNormal,l);
     float3 r = c * (1-metal) * (env + lightColor.rgb * diffuse * key.w * visibility);
@@ -307,6 +312,19 @@ PO ps(VO i, bool front : SV_IsFrontFace) {
         r += skyReflection * fresnel;
     }
     if (effects.z > 0.5 && mode.x > 0.5) r += c * pow(1-saturate(dot(n,v)), 4) * surface.y * sky * visibility;
+    if (extra.y > 0.5) {
+        // Preview approximation for the alpha variant. A lens reflects light
+        // instead of receiving the opaque cloth diffuse contribution.
+        float fresnel = 0.04 + 0.96 * pow(1-saturate(dot(n,v)),5);
+        coverage = saturate(alpha + (1-alpha)*fresnel);
+        float3 reflected = reflect(-v,n);
+        float3 reflection = lerp(float3(0.045,0.035,0.03),float3(0.38,0.46,0.58),saturate(reflected.z*0.5+0.5));
+        if (envInfo.x > 0.5) reflection = Environment(reflected,rough*5);
+        r = reflection * fresnel * preview.x;
+        if (effects.y > 0.5)
+            r += Specular(n,v,l,rough,float3(0.04,0.04,0.04)) * key.w * lightColor.rgb * visibility;
+        r /= max(coverage, 0.001);
+    }
     r = lerp(r, float3(1, 0.6, 0.15), mode.w * 0.25);
     r *= exp2(preview.y);
     if (preview.z > 1.5) {
@@ -315,8 +333,18 @@ PO ps(VO i, bool front : SV_IsFrontFace) {
     }
     else if (preview.z > 0.5) r = r / (1 + max(r.r, max(r.g, r.b)));
     else r = r * 1.15 / (1 + 0.3 * max(r.r, max(r.g, r.b)));
+    // The alpha shader's mask alpha is a provisional transmission source.
+    // Opaque materials retain their original coverage and depth writes.
+    int inspect = (int)extra.z;
+    if (inspect > 0) {
+        float3 value = inspect == 1 ? c : inspect == 2 ? t*0.5+0.5 :
+            inspect == 3 ? rough.xxx : inspect == 4 ? metal.xxx : alpha.xxx;
+        o.colour = float4(ToSrgb(value),1); return o;
+    }
     o.colour = float4(ToSrgb(r), coverage); return o;
 }
+)";
+const char* kShaderPart2 = R"(
 struct FloorVO { float4 p : SV_POSITION; float2 xy : TEXCOORD0; };
 FloorVO floorVS(uint id : SV_VertexID) {
     float2 q = float2((id == 1 || id == 2 || id == 4) ? 1 : -1, (id == 2 || id == 4 || id == 5) ? 1 : -1);
@@ -398,7 +426,8 @@ float4 compositePS(float4 pos : SV_POSITION) : SV_TARGET {
 )";
 
 bool Compile(const char* entry, const char* target, ID3DBlob** out, std::string& error) {
-    ID3DBlob* e = nullptr; const HRESULT hr = D3DCompile(kShader, strlen(kShader), nullptr, nullptr, nullptr, entry, target, D3DCOMPILE_OPTIMIZATION_LEVEL2, 0, out, &e);
+    static const std::string shader = std::string(kShaderPart1) + kShaderPart2;
+    ID3DBlob* e = nullptr; const HRESULT hr = D3DCompile(shader.data(), shader.size(), nullptr, nullptr, nullptr, entry, target, D3DCOMPILE_OPTIMIZATION_LEVEL2, 0, out, &e);
     if (FAILED(hr) && e) error.assign((const char*)e->GetBufferPointer(), e->GetBufferSize()); Drop(e); return SUCCEEDED(hr);
 }
 bool CompilePost(const char* entry, const char* target, ID3DBlob** out, std::string& error) {
@@ -434,14 +463,15 @@ struct App {
     ID3D11DepthStencilView* shadowDsv = nullptr;
     ID3D11ShaderResourceView* shadowSrv = nullptr;
     ID3D11PixelShader* shadowPs = nullptr;
-    int fidelity = 1;
-    bool selfShadow = true, metalPreview = true;
+    int fidelity = 1, materialView = 0;
+    bool selfShadow = true, metalPreview = true, lensPreview = false, packedPreview = false;
     float metalStrength = 0.85f;
     std::future<std::pair<std::vector<float>,std::string>> hdrJob;
     std::string hdrName, hdrStatus;
     float hdrRotation = 0;
     bool hdrEnabled = true;
-    ID3D11BlendState* coverage = nullptr;
+    ID3D11BlendState *coverage = nullptr, *transmission = nullptr;
+    ID3D11DepthStencilState* readDepth = nullptr;
     int lighting = 0, fabric = 0, tone = 2;
     float exposure = 0, environment = 1, fov = 34.38f, keyIntensity = 1.25f, lightYaw = -35, lightHeight = 0.55f;
     bool skinWrap = true, pbr = true, sheen = true, ground = false, contact = true, coverageEnabled = true;
@@ -500,6 +530,13 @@ void MakePipeline() {
     D3D11_BLEND_DESC blend = {}; blend.AlphaToCoverageEnable = TRUE;
     blend.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
     g_dev->CreateBlendState(&blend, &A.coverage);
+    blend.AlphaToCoverageEnable = FALSE;
+    auto& rt = blend.RenderTarget[0]; rt.BlendEnable = TRUE;
+    rt.SrcBlend = D3D11_BLEND_SRC_ALPHA; rt.DestBlend = D3D11_BLEND_INV_SRC_ALPHA; rt.BlendOp = D3D11_BLEND_OP_ADD;
+    rt.SrcBlendAlpha = D3D11_BLEND_ONE; rt.DestBlendAlpha = D3D11_BLEND_INV_SRC_ALPHA; rt.BlendOpAlpha = D3D11_BLEND_OP_ADD;
+    g_dev->CreateBlendState(&blend, &A.transmission);
+    d.DepthEnable = TRUE; d.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO;
+    g_dev->CreateDepthStencilState(&d, &A.readDepth);
 }
 
 // ------------------------------------------------------------ dressing
@@ -530,6 +567,15 @@ void Enqueue(Piece& p) { p.id = A.nextId++; p.ready = false; p.error.clear(); A.
 void Fill(Piece& p, Loaded& l) {
     p.ready = true; p.error = l.error; p.cloth = l.cloth; p.bones = std::move(l.bones); p.Release(); if (l.strands && !l.strands->points.empty()) p.strands = l.strands;
     for (auto& m : l.parts) {
+        if (const char* path = getenv("TTPF_CLOTHES_MATERIAL_LOG")) {
+            if (p.place == Glasses || p.place == Wrist) {
+                if (FILE* log = fopen(path, "a")) {
+                    fprintf(log, "%s shader=%08x vertices=%zu", p.name.c_str(), m.shader, m.pos.size()/3);
+                    for (auto& [slot, hash] : m.tex) fprintf(log, " %08x=%016llx", slot, (unsigned long long)hash);
+                    fprintf(log, "\n"); fclose(log);
+                }
+            }
+        }
         if (p.place == Place::Wrist && m.shader == 0x1F747353) continue;       // the glass over a watch's face
         if (m.idx.size() < 12) continue;                 // a stand-in for strands
         Part x; const size_t n = m.pos.size() / 3; std::vector<Vertex> v(n);
@@ -541,6 +587,11 @@ void Fill(Piece& p, Loaded& l) {
         const uint64_t own = p.colour != PLAIN && atlas::Has(p.colour) ? p.colour : 0;
         x.cloth = m.tex.count(0x8ADB8480) != 0; x.normal = atlas::Has(p.normal) ? p.normal : tex(0x1E77BF4C);
         if (x.cloth) { x.ids = tex(0x8ADB8480); x.mask = tex(0x739E3D0D); if (!x.mask) x.mask = own; } else { x.colour = own ? own : tex(0xC8E8C282); }
+        // ped_standard_muv_alpha is used by the inspected lens geometry.
+        // Its mask alpha interpretation remains a preview approximation.
+        x.lens = p.place == Glasses && x.cloth && m.shader == 0x1C43A65B && tex(0x739E3D0D);
+        if (x.lens || p.place == Fingers || p.place == Neck || p.place == Ears || p.place == Wrist)
+            x.spec = tex(0xC6F46E79);
         x.cut = m.shader == 0xA9DFB1E7 || m.shader == 0x81153BCC || m.shader == 0xC78A3E26; if (x.ids) atlas::KeepMips(x.ids); if (x.normal) atlas::AsNormal(x.normal);
         x.mesh = std::move(m); p.parts.push_back(std::move(x));
     }
@@ -690,6 +741,15 @@ bool Bind(const Piece& p, const Part& x, bool lit, bool brief = false) {
     }
     c.mode[0] = cloth; c.mode[1] = x.cut && t[0]; c.mode[2] = t[1] != nullptr; c.mode[3] = lit; c.what[0] = t[3] != nullptr; c.what[1] = t[2] != nullptr; c.what[2] = t[0] != nullptr; c.what[3] = p.place == Body || p.place == Face;
     const bool jewelry = p.place == Fingers || p.place == Wrist || p.place == Ears || p.place == Neck;
+    ID3D11ShaderResourceView* spec = nullptr;
+    if (x.spec && !A.legacy && A.packedPreview && A.metalPreview) {
+        bool failed = false, none = false;
+        spec = atlas::Metal(x.spec, &failed, &none);
+        if (!spec && !failed && !none) all = false;
+    }
+    c.extra[0] = spec != nullptr;
+    c.extra[1] = x.lens && !A.legacy && A.lensPreview && A.transmission && A.readDepth;
+    c.extra[2] = (float)A.materialView;
     c.surface[0] = A.metalPreview && jewelry ? A.metalStrength : 0;
     const float sheen[] = {0.12f, 0.18f, 0.10f, 0.04f, 0.25f};
     c.surface[1] = sheen[A.fabric];
@@ -698,7 +758,7 @@ bool Bind(const Piece& p, const Part& x, bool lit, bool brief = false) {
         (p.place == Body || p.category == 0x378AD10C ? 1.0f : 0.0f);
     c.back[0] = Behind(p); c.back[2] = p.place == Body || p.place == Face || p.palette == UNTINTED || (x.colour && atlas::Srgb(x.colour)) ? 0.0f : p.palette ? 2.0f : 1.0f;
     if (c.back[2] > 1) if (auto* v = TintTable(p.palette)) { t[44] = v; c.back[2] = 3; for (int i = 0; i < 3; i++) c.tint[i] = p.tint[i] == 255 ? -1.0f : (p.tint[i] + 0.5f) / 256; }
-    c.back[1] = p.place != Body ? 0.0f : p.name.find("_mr") != std::string::npos || A.man ? 1.0f : 2.0f; g_ctx->Unmap(A.material, 0); g_ctx->PSSetShaderResources(0, 45, t); return all;
+    c.back[1] = p.place != Body ? 0.0f : p.name.find("_mr") != std::string::npos || A.man ? 1.0f : 2.0f; g_ctx->Unmap(A.material, 0); g_ctx->PSSetShaderResources(0, 45, t); g_ctx->PSSetShaderResources(47,1,&spec); return all;
 }
 void Common(const Frame& f) {
     D3D11_MAPPED_SUBRESOURCE m; if (SUCCEEDED(g_ctx->Map(A.frame, 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) { memcpy(m.pData, &f, sizeof f); g_ctx->Unmap(A.frame, 0); }
@@ -708,7 +768,7 @@ void Common(const Frame& f) {
     g_ctx->GSSetShader(nullptr, nullptr, 0); g_ctx->HSSetShader(nullptr, nullptr, 0); g_ctx->DSSetShader(nullptr, nullptr, 0); const float b[4] = {}; g_ctx->OMSetBlendState(f.floorInfo[3] > 0 ? A.coverage : nullptr, b, ~0u);
 }
 void DrawPart(const Part& x) { const UINT stride = sizeof(Vertex), off = 0; g_ctx->IASetVertexBuffers(0, 1, &x.vb, &stride, &off); g_ctx->IASetIndexBuffer(x.ib, DXGI_FORMAT_R32_UINT, 0); g_ctx->DrawIndexed(x.count, 0, 0); }
-void Unbind() { ID3D11ShaderResourceView* none[47] = {}; g_ctx->PSSetShaderResources(0, 47, none); }
+void Unbind() { ID3D11ShaderResourceView* none[48] = {}; g_ctx->PSSetShaderResources(0, 48, none); }
 
 struct View { float yaw, pitch, dist, target[3]; };
 void Matrices(const View& A, int w, int h, Frame& f, float halfFov = 0.3f) {
@@ -786,7 +846,10 @@ void PreviewConfiguration() {
     static bool once = false;
     if (once) return;
     once = true;
+    if (const char* p = getenv("TTPF_CLOTHES_MATERIAL_VIEW")) A.materialView = std::clamp(atoi(p),0,5);
     if (const char* p = getenv("TTPF_CLOTHES_FIDELITY")) Fidelity(std::clamp(atoi(p),0,2));
+    if (getenv("TTPF_CLOTHES_PACKED_PREVIEW")) A.packedPreview = true;
+    if (getenv("TTPF_CLOTHES_LENS_PREVIEW")) A.lensPreview = true;
     if (const char* feature = getenv("TTPF_CLOTHES_DISABLE")) {
         const std::string s = feature;
         if (s == "shadow") A.selfShadow = false;
@@ -828,7 +891,7 @@ void RenderShadows(Frame& f, bool covered, const D3D11_VIEWPORT& viewport) {
     g_ctx->OMSetDepthStencilState(A.depth,0); g_ctx->RSSetState(A.solid);
     g_ctx->PSSetShader(A.shadowPs,nullptr,0);
     for (auto& p : A.worn) if (p.ready && p.visible && (p.place != Body || covered))
-        for (auto& x : p.parts) { Bind(p,x,false); DrawPart(x); }
+        for (auto& x : p.parts) { if (x.lens && !A.legacy && A.lensPreview && A.transmission && A.readDepth) continue; Bind(p,x,false); DrawPart(x); }
     g_ctx->OMSetRenderTargets(1,&A.rtv,A.dsv); g_ctx->RSSetViewports(1,&viewport);
     f.envInfo[2]=1;
     Common(f); g_ctx->PSSetShaderResources(46,1,&A.shadowSrv);
@@ -918,7 +981,10 @@ void Render(int w, int h) {
     std::vector<hair::Strands::Shell> hats; uint64_t hatted = 0; for (auto& p : A.worn) if (p.ready && p.visible && p.place == Hat) { hatted = hatted * 100003 + p.id; for (auto& x : p.parts) hats.push_back({&x.mesh.pos, &x.mesh.idx}); }
     for (auto& p : A.worn) if (p.ready && p.visible && (p.place != Body || covered)) {
         g_ctx->RSSetState(A.solid);
-        if (p.parts.size()) Common(f); for (auto& x : p.parts) { if (!Bind(p, x, A.hover == p.id)) A.waiting = true; DrawPart(x); }
+        if (p.parts.size()) Common(f); for (auto& x : p.parts) {
+            if (x.lens && !A.legacy && A.lensPreview && A.transmission && A.readDepth && A.materialView == 0) continue;
+            if (!Bind(p, x, A.hover == p.id)) A.waiting = true; DrawPart(x);
+        }
         if (p.strands) {
             if (p.category == HAIR) p.strands->Press(hats, hatted);
             hair::Lighting l; memcpy(l.m, f.m, 96);
@@ -930,6 +996,29 @@ void Render(int w, int h) {
             hair::Draw(*p.strands, *A.hair, DyeOf(p), l);
         }
     } else if (!p.ready) A.waiting = true;
+    // Transparent lens geometry follows opaque meshes, with depth testing
+    // retained and depth writes disabled. Sort separate lenses back to front.
+    if (!A.legacy && A.lensPreview && A.materialView == 0 && A.transmission && A.readDepth) {
+        struct Lens { const Piece* p; const Part* x; float distance; };
+        std::vector<Lens> lenses;
+        for (auto& p : A.worn) if (p.ready && p.visible)
+            for (auto& x : p.parts) if (x.lens && !x.mesh.pos.empty()) {
+                float center[3]={}; size_t count=x.mesh.pos.size()/3;
+                for (size_t i=0;i<count;i++) for(int k=0;k<3;k++) center[k]+=x.mesh.pos[i*3+k]/(float)count;
+                float dist=0; for(int k=0;k<3;k++) dist+=(center[k]-f.eye[k])*(center[k]-f.eye[k]);
+                lenses.push_back({&p,&x,dist});
+            }
+        std::sort(lenses.begin(),lenses.end(),[](const Lens& a,const Lens& b){return a.distance>b.distance;});
+        if (!lenses.empty()) {
+            Common(f); g_ctx->OMSetBlendState(A.transmission,nullptr,~0u);
+            g_ctx->OMSetDepthStencilState(A.readDepth,0); g_ctx->RSSetState(A.solid);
+            for (auto& lens : lenses) {
+                if (!Bind(*lens.p,*lens.x,A.hover==lens.p->id)) A.waiting=true;
+                DrawPart(*lens.x);
+            }
+            g_ctx->OMSetDepthStencilState(A.depth,0);
+        }
+    }
     Unbind(); g_ctx->OMSetRenderTargets(0,nullptr,nullptr);
     g_ctx->ResolveSubresource(A.flat, 0, A.msaa, 0, DXGI_FORMAT_R8G8B8A8_UNORM);
     bool post = A.occlusion && !A.legacy && A.postVs && A.postPs && A.compositePs && A.postRtv && A.postSrv && A.depthSrv && A.aoRtv && A.aoSrv;
@@ -1330,6 +1419,11 @@ void PreviewOptions() {
     ImGui::SliderFloat("Vertical FOV", &A.fov, 20, 70, "%.1f deg");
     ImGui::Checkbox("Legacy shading comparison", &A.legacy);
     ImGui::Combo("Tone mapping", &A.tone, "Original curve\0Reinhard\0Filmic\0");
+    ImGui::Combo("Material inspection", &A.materialView, "Rendered\0Albedo\0Normal\0Roughness\0Metallic\0Opacity\0");
+    ImGui::Checkbox("Experimental packed accessory maps", &A.packedPreview);
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Assumes red metalness and green roughness for accessory shaders; native semantics are unverified.");
+    ImGui::Checkbox("Experimental eyewear transmission", &A.lensPreview);
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Preview alpha-shader eyewear using inferred mask opacity. Native semantics are unverified.");
     ImGui::Checkbox("Experimental screen-space occlusion", &A.occlusion);
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("May introduce bands on layered character meshes.");
     ImGui::BeginDisabled(!A.occlusion);
@@ -1455,6 +1549,6 @@ bool Busy() { return A.meshes && A.error.empty() && (!A.lib || A.ownLoading.vali
 void Shutdown() {
     previewBench.Close();
     if (A.loading.valid()) A.loading.wait(); if (A.ownLoading.valid()) A.ownLoading.wait(); for (auto& j : A.jobs) j.wait(); A.jobs.clear(); A.queue.clear(); DropPictures();
-    for (auto& p : A.worn) p.Release(); A.worn.clear(); ReleaseTargets(); Drop(A.shadowPs); Drop(A.shadowSrv); Drop(A.shadowDsv); Drop(A.shadowMap); Drop(A.vs); Drop(A.ps); Drop(A.floorVs); Drop(A.floorPs); Drop(A.postVs); Drop(A.postPs); Drop(A.compositePs); Drop(A.hdrSrv); Drop(A.coverage); Drop(A.layout); Drop(A.frame); Drop(A.material); for (auto& s : A.samplers) Drop(s); Drop(A.solid); Drop(A.depth); Drop(A.noDepth); Drop(A.white); for (auto& [n, v] : A.tints) Drop(v); A.tints.clear(); A.cloths.reset(); A.hair.reset(); hair::Shutdown(); A.lib.reset(); A.own.reset(); A.meshes.reset();
+    for (auto& p : A.worn) p.Release(); A.worn.clear(); ReleaseTargets(); Drop(A.shadowPs); Drop(A.shadowSrv); Drop(A.shadowDsv); Drop(A.shadowMap); Drop(A.vs); Drop(A.ps); Drop(A.floorVs); Drop(A.floorPs); Drop(A.postVs); Drop(A.postPs); Drop(A.compositePs); Drop(A.hdrSrv); Drop(A.coverage); Drop(A.transmission); Drop(A.readDepth); Drop(A.layout); Drop(A.frame); Drop(A.material); for (auto& s : A.samplers) Drop(s); Drop(A.solid); Drop(A.depth); Drop(A.noDepth); Drop(A.white); for (auto& [n, v] : A.tints) Drop(v); A.tints.clear(); A.cloths.reset(); A.hair.reset(); hair::Shutdown(); A.lib.reset(); A.own.reset(); A.meshes.reset();
 }
 }

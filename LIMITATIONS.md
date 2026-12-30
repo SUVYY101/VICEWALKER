@@ -15,6 +15,7 @@ Development by suvyy.
 
 10. **Character fidelity** — Mesh shadow maps exclude procedural hair strands. Skin scattering and eye reflections remain approximations. Jewelry metalness is a category-based preview override, and accurate HDR reflections require a supplied environment. Layered-mesh occlusion remains experimental and off by default. Native shader parity is unverified.
 11. **Character backend** — The existing Clothes preview uses D3D11 interfaces alongside the DirectX 12 world renderer. A dedicated DX12 character pass remains unimplemented.
+12. **Accessory materials** — Experimental eyewear transmission and packed-map interpretation are off by default. Native channel meanings, watch display states and reflection probes remain unverified. Transparent parts use object sorting and sRGB-space blending. See [the material investigation](docs/ACCESSORY_MATERIAL_RESEARCH.md).
 
 ## Resolved or reduced limitations
 

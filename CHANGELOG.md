@@ -617,3 +617,12 @@ Update by suvyy.
 4. Captured matched Phase 66 and 67 previews for Lucia, Jason, cs_tal_kb and cs_tal_sr. Updated the README Clothes gallery.
 5. Measured fixed-camera, orbit and zoom performance on the RX 6750 XT. Windows Release and all seven regression suites passed.
 6. Kept Natural as the default and experimental occlusion and native export disabled. See [rendering notes](docs/CHARACTER_PREVIEW.md) for measurements and limitations.
+
+## 68. Unreleased — Accessory material investigation
+
+Update by suvyy.
+
+1. Audited eyewear and watch shader bindings against the original viewer and documented confirmed observations and unknowns.
+2. Added opt-in eyewear transmission and packed accessory map previews, plus material inspection modes.
+3. Captured matched body, face and watch comparisons. The transmission and packed-channel interpretations remain experimental.
+4. Built Windows Release and passed all seven regression suites. See [accessory research](docs/ACCESSORY_MATERIAL_RESEARCH.md).

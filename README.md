@@ -110,6 +110,18 @@ Screenshots use the same camera position for comparison.
 
 <sub>Images are captures from ViceWalker. Character assets belong to their respective owners.</sub>
 
+#### Phase 68 accessory comparisons
+
+Matched captures with experimental accessory settings enabled. The top row is before and the bottom row is after.
+
+![Phase 68 character face comparisons](docs/character-previews/phase68-face.png)
+
+![Phase 68 character body comparisons](docs/character-previews/phase68-body.png)
+
+![Phase 68 watch comparison, before and after](docs/character-previews/phase68-watch.png)
+
+The [material research notes](docs/ACCESSORY_MATERIAL_RESEARCH.md) explain the settings and remaining uncertainties.
+
 ## What it does
 
 - **World:** the whole map (about 2.5 million objects and 25 million instances), loaded nearest first, with levels of detail that fade into each other,
