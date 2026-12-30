@@ -11,9 +11,18 @@ Development by suvyy.
 7. **Resource descriptions** — Other descriptions can be imported for inspection and re-export. Archetype descriptions can create project archetypes. Descriptions do not contain model geometry.
 8. **Uploads** — Project uploads are paced and bounded. Some publishing and texture work remains on the viewport thread.
 
-See [ROADMAP.md](ROADMAP.md) for planned work and [CHANGELOG.md](CHANGELOG.md) for history.
-
 9. **Native research** — Synthetic texture metadata and VWSF serialization tests do not prove native compatibility. The texture name-block interpretation differs from SixNG's documented layout. No independent native fixture or runtime test has resolved it. See [the compatibility matrix](docs/RESOURCE_COMPATIBILITY_MATRIX.md).
 
 10. **Character fidelity** — Mesh shadow maps exclude procedural hair strands. Skin scattering and eye reflections remain approximations. Jewelry metalness is a category-based preview override, and accurate HDR reflections require a supplied environment. Layered-mesh occlusion remains experimental and off by default. Native shader parity is unverified.
 11. **Character backend** — The existing Clothes preview uses D3D11 interfaces alongside the DirectX 12 world renderer. A dedicated DX12 character pass remains unimplemented.
+
+## Resolved or reduced limitations
+
+1. ✅ **Character switching** — Asynchronous loads now clear stale outfits and retain the selected character.
+2. ✅ **Character discovery** — Matching model hashes recover names such as `cs_tal_kb`. Unresolved hashes are hidden by default and can be shown explicitly.
+3. ✅ **Character mesh shadows** — Filtered directional self-shadowing is available in Natural and High Fidelity. Procedural strands remain excluded.
+4. ✅ **Jewelry reflections** — A roughness-aware metallic preview is available for jewelry categories. Native material classification remains unverified.
+5. ✅ **Clothing appearance** — Preview saturation and fabric sheen adjustments are available. Fabric selection remains manual.
+6. ✅ **Character comparison** — Three presets, matched comparison images, GPU timings and VRAM measurements are available. Seven regression suites passed in Phase 66.
+
+See [ROADMAP.md](ROADMAP.md) for planned work and [CHANGELOG.md](CHANGELOG.md) for history.
