@@ -2,6 +2,10 @@
 
 Development by suvyy.
 
+## 4K turntable capture
+
+- Rendered the Toros turntable at 3840 × 2160 with four-sample accumulation and an adaptive GIF palette.
+
 ## Turntable capture
 
 - Added deterministic showroom turntable frame capture and GIF encoding. See [Toros animation](docs/TURNTABLE_CAPTURE.md).

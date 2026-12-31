@@ -3554,7 +3554,7 @@ static void VehicleCaptureRun() {
         if(V.source!=path || V.bonesLoading || S.mv.empty() || atlas::state()==atlas::Scanning) return;
         auto& sh=S.mv.showroom;
         if(!frame && !settle && !armed) {
-            sh.floor=true; sh.shadows=true; sh.floorReflection=true; sh.depthOfField=false; sh.photoSamples=1;
+            sh.floor=true; sh.shadows=true; sh.floorReflection=true; sh.depthOfField=false; sh.photoSamples=4;
             auto& colors=S.mv.previewColors; colors.assign(S.mvParts.size(),{.035f,.15f,.65f,0});
             for(size_t i=0;i<S.mvParts.size();++i) {
                 uint32_t shader=(uint32_t)strtoul(S.mvParts[i].shader.c_str(),nullptr,16);
@@ -3567,9 +3567,9 @@ static void VehicleCaptureRun() {
         if(!armed) {
             S.mv.FramePhoto(S.mvMin,S.mvMax,135+frame*7.5f,-18,35); S.mv.orbitDist=distance;
             if(++settle<4) return;
-            sh.photoSample=0; sh.captureFailed=false; sh.captureWidth=960; sh.captureHeight=540; armed=true; return;
+            sh.photoSample=0; sh.captureFailed=false; sh.captureWidth=3840; sh.captureHeight=2160; armed=true; return;
         }
-        if(!sh.captureFailed && sh.photoSample<1) return;
+        if(!sh.captureFailed && sh.photoSample<4) return;
         char suffix[32]; snprintf(suffix,sizeof(suffix),"_turn_%03d.png",frame);
         bool ok=!sh.captureFailed && S.mv.CapturePng((output/(names[index]+suffix)).wstring());
         sh.captureWidth=sh.captureHeight=0; sh.photoSample=0; sh.captureFailed=false;

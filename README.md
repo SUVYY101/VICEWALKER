@@ -19,7 +19,7 @@
 
 ![Toros rotating in the ViceWalker showroom](docs/images/turntable/toros-turntable.gif)
 
-<sub>Toros · 48 frames from the ViceWalker renderer · blue preview paint and experimental wheel fitting. The looping turntable is a presentation preview. [Capture details](docs/TURNTABLE_CAPTURE.md)</sub>
+<sub>Toros · 4K (3840 × 2160), 48 rendered frames · blue preview paint and experimental wheel fitting. The looping turntable is a presentation preview. [Capture details](docs/TURNTABLE_CAPTURE.md)</sub>
 
 <img src="docs/film/day.gif" alt="A whole day over downtown in eight seconds: dawn, moving light and shadows, sunset, street lamps at night" width="100%">
 
