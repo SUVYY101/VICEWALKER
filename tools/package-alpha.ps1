@@ -5,7 +5,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $exe = (Resolve-Path -LiteralPath $Executable).Path
-$name = 'ViceWalker-v0.1.0-alpha-win64'
+$name = 'ViceWalker-v0.1.1-alpha-win64'
 New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null
 $out = (Resolve-Path -LiteralPath $OutputDirectory).Path
 $stage = Join-Path $out $name

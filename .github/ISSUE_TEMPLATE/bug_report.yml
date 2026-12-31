@@ -1,42 +1,67 @@
-name: Something is wrong
-description: A crash, or something that is missing or does not look like it does in the game
+name: Bug report
+description: Report a crash, rendering issue or missing feature
 body:
   - type: markdown
     attributes:
-      value: Please attach no game files and no keys. Pictures of LeonidaWalker's own window are fine.
-  - type: textarea
-    id: what
+      value: Please do not attach game files, keys, private paths or raw archives. Use Help > Export sanitized diagnostics if available.
+  - type: input
+    id: version
     attributes:
-      label: What happens, and what should happen?
-      description: Drag pictures into this box. After a crash, also LeonidaWalker_crash.txt from the program's folder.
+      label: ViceWalker version
+      placeholder: v0.1.1-alpha
+    validations:
+      required: true
+  - type: dropdown
+    id: workspace
+    attributes:
+      label: Workspace
+      options:
+        - Vehicles
+        - Clothes
+        - World or interiors
+        - Model or collision
+        - Textures
+        - Archives or setup
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: hardware
+    attributes:
+      label: Hardware and operating system
+      description: Include CPU, GPU, VRAM, RAM and Windows version.
+      placeholder: Intel i7-11700F, RX 6750 XT 12 GB, 32 GB RAM, Windows 11
     validations:
       required: true
   - type: input
-    id: camera
+    id: driver
     attributes:
-      label: Camera
-      description: If it is a place on the map, the text at the top left of the world view.
-      placeholder: --world-cam -744,-1165,11,355,-46
-  - type: input
-    id: object
-    attributes:
-      label: Object
-      description: Right-click it in the world; its name is in the panel on the right.
+      label: Graphics driver version
+      placeholder: Enter the driver version or unknown
+    validations:
+      required: true
   - type: textarea
     id: steps
     attributes:
-      label: Steps to see it again
-  - type: input
-    id: pc
-    attributes:
-      label: Graphics card and Windows version
-      placeholder: RTX 4070 Laptop, Windows 11
+      label: Steps to reproduce
+      description: Include the asset name or hash and relevant settings if known.
     validations:
       required: true
-  - type: checkboxes
-    id: rules
+  - type: textarea
+    id: behavior
     attributes:
-      label: Before sending
+      label: Expected and actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Screenshots and sanitized diagnostics
+      description: Drag screenshots of the app or attach the sanitized diagnostic report here. Remove private information first.
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Attachment check
       options:
-        - label: I attached no game files, nothing taken out of them, and no keys
+        - label: My attachments contain no game archives, keys or private information.
           required: true

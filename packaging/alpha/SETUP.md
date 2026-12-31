@@ -1,4 +1,4 @@
-# ViceWalker v0.1.0 Public Alpha
+# ViceWalker v0.1.1 Public Alpha
 
 Unofficial Windows x64 research and visualization tool. Use only game files and other resources you are authorized to access. No game assets, keys, caches or private settings are included. Native resource writing is disabled.
 

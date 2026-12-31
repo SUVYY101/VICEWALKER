@@ -2922,11 +2922,10 @@ void DrawSettings() {
     if (field("game", S.sGame, L"Choose the game's folder")) CopyField(S.sGame, Nearby(pick, L"common.rpf", {L"game", L"Content"}));
     text(s.game ? C_OK : C_BAD, s.game ? "OK: " + std::to_string(s.archives) + " archives. The first start takes about a minute and some 6 GB on the disk of your user folder." : S.sGame[0] ? "common.rpf is not in this folder." : "Choose the folder that holds common.rpf and the other .rpf archives of your own copy of the game.");
 
-    static bool askNames = false; if (ImGui::IsWindowAppearing()) askNames = !s.names;       // they come with the program
-    if (askNames) {
-    ImGui::Spacing(); ImGui::SeparatorText("The lists of names, from OpenVI");
+    if (ImGui::CollapsingHeader("Optional name list")) {
+    text(C_DIM, "A name list resolves resource hashes to readable names and is required for world indexing. Other available previews can use hashes.");
     if (field("names", S.sLists, L"Choose OpenVI's folder")) CopyField(S.sLists, Nearby(pick, L"rpf9_names.tsv", {L"data", L"OpenVI\\data"}));
-    text(s.names ? C_OK : C_BAD, s.names ? "OK" : "rpf9_names.tsv is not here. Download OpenVI (Code > Download ZIP), unpack it and choose its folder.");
+    text(s.names ? C_OK : C_DIM, s.names ? "Name list found." : "No name list selected.");
     if (!s.names && ImGui::Button("Open OpenVI's page")) ShellExecuteW(g_hwnd, L"open", L"https://github.com/PhialsBasement/OpenVI", nullptr, nullptr, SW_SHOWNORMAL);
     }
 
@@ -2947,7 +2946,7 @@ void DrawSettings() {
         ImGui::TextColored(C_DIM, "Crypt config (RPF9_CRYPT_CFG)"); field("cfg", S.sCrypt, nullptr);
     }
     ImGui::Spacing(); ImGui::Separator(); ImGui::Spacing();
-    ImGui::BeginDisabled(!tables || !s.names);
+    ImGui::BeginDisabled(!tables);
     if (ImGui::Button("Save and start")) {
         auto& b = S.cfg.b;
         if (b.game != Wide(S.sGame) && b.exe == Wide(S.sExe)) CopyField(S.sExe, (fs::path(Wide(S.sGame)) / L"game_scarlett_master.exe").wstring());
@@ -3036,7 +3035,7 @@ void Rpf9WorldCommandLine(const std::wstring& tile, const std::wstring& cam) {
 }
 
 static void Rpf9Frame() {
-    if (!S.started) { StartFiles(); std::error_code ec; if (!S.files || !fs::exists(IndexPaths().names, ec) || getenv("TTPF_SETUP")) S.settingsOpen = true; }      // the first start: what is missing
+    if (!S.started) { StartFiles(); if (!S.files || getenv("TTPF_SETUP")) S.settingsOpen = true; }
     if (!S.meshInit) { S.mesh.Init(g_dev, g_ctx); S.meshInit = true; }
     if (!S.worldInit) { S.world.Init(g_dev, g_ctx); S.worldInit = true; if (const char* fl = getenv("TTPF_FINEST")) S.world.finestLevel = atoi(fl); }   // testing aid
     if (S.files) S.files->Poll();

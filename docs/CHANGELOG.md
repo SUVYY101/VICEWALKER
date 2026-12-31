@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.1.1 hotfix
+
+- Make the name list optional when starting supported previews.
+- Add feature status, validation scope and an expanded bug report form.
+
+
 Development by suvyy.
 
 ## 4K turntable capture

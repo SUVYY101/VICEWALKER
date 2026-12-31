@@ -1,7 +1,8 @@
-# v0.1.0 Public Alpha
+# v0.1.1 Public Alpha hotfix
 
-- Initial public alpha package for Windows x64.
-- Includes archive, world, model, vehicle, clothing and texture inspection workspaces.
-- Adds an About dialog and sanitized diagnostic report export under Help.
-- Vehicle showroom, paint overrides and experimental wheel fit remain preview features.
-- Native resource writing is disabled. See SETUP.md for current limitations.
+- Game-folder setup can start available previews without requiring an OpenVI name list. The optional name list remains necessary for world indexing.
+- Avoid reopening setup solely because the name list is missing.
+- Add feature status, tested hardware and validation details to the README.
+- Expand the GitHub bug report form with hardware, driver, reproduction and screenshot fields.
+
+Native resource writing remains disabled. Archive access still depends on supported table data. Material mappings and wheel fitting remain experimental.

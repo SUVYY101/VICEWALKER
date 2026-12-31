@@ -33,6 +33,24 @@ ViceWalker is a research and visualization toolkit while native resource interpr
 
 [Changelog](docs/CHANGELOG.md) · [Roadmap](docs/ROADMAP.md) · [Limitations](docs/LIMITATIONS.md)
 
+## Feature status
+
+| Feature | Status |
+| --- | --- |
+| World and interiors | Preview; indexing needs a name list |
+| Vehicles and Showroom | Preview; native material mapping and wheel fit remain experimental |
+| Clothes and characters | Preview; some positioned graphics remain unresolved |
+| Models, collision and textures | Inspection available for supported resources |
+| Native resource writing | Disabled |
+
+[Report a bug](https://github.com/SUVYY101/VICEWALKER/issues/new?template=bug_report.yml) · [View issues](https://github.com/SUVYY101/VICEWALKER/issues)
+
+## Validation
+
+Showroom RC3 passed 16/16 regression suites on an Intel i7-11700F, Radeon RX 6750 XT and 32 GB RAM. The alpha and this hotfix pass 17/17 suites, including sanitized diagnostics. See [validation details](docs/VALIDATION.md) for scope and limitations.
+
+Validated Showroom previews include studio and HDR lighting, shadow maps, ambient occlusion, floor reflections, camera presets, depth of field and 16-sample 4K/8K capture. Material assignments and wheel fitting remain experimental.
+
 ## Gallery
 
 <table>
@@ -147,9 +165,9 @@ Ready-made for Windows on the [releases page](https://github.com/SUVYY101/VICEWA
 
 ## Requirements
 
-- Windows 10 or 11 (64-bit) and a Direct3D 12 graphics card (without one it draws with Direct3D 11, but no ray traced shadows). 8 GB of video memory is what it was made on (RTX 4070 Laptop, 32 GB of RAM); the program itself uses 3 to 4 GB of RAM. Ray traced
-  shadows need DXR 1.1 and can be switched off.
-- Your own copy of the game (build 1.0.2.1). The program asks once for its folder; nothing else has to be set up. Texture packs open without it.
+- Windows 10 or 11 (64-bit). Direct3D 12 is recommended, with DXR 1.1 for ray-traced shadows. Direct3D 11 fallback is available without ray-traced shadows.
+- Tested on Intel i7-11700F, AMD Radeon RX 6750 XT (12 GB VRAM) and 32 GB RAM. The original development system used an RTX 4070 Laptop with 8 GB VRAM and 32 GB RAM. These are tested configurations, not minimum specifications.
+- Your own copy of the game (build 1.0.2.1). Select its folder in Set up. A name list is optional for available previews and required for world indexing. Archive access depends on supported table data. Texture packs open without a game folder.
 
 What comes along in `data`: lists of names from [OpenVI](https://github.com/PhialsBasement/OpenVI), `plants.bin`, which says which pictures plants far away show, `hair.bin`, the colours and shaved patterns of the characters' hair, `weathermaps.bin`, which says where over the map the air is dirty or lit at night, and `places.bin`, which says where in the archives each
 file lies (a hash of its name, place, size and type). The archives' own tables of contents are encrypted; this repository has nothing that decrypts, no keys
