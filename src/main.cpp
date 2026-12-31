@@ -19,6 +19,7 @@
 #include <map>
 #include <fstream>
 
+#include "alpha_diagnostics.h"
 #include "perf.h"
 #include "toolbar_performance.h"
 #include "workspace_commands.h"
@@ -1218,6 +1219,23 @@ static void ProjectMenuAction(WorldAction action,const std::wstring& path);
 static std::wstring OpenProjectDialog();
 static void SaveMenuProject(bool as);
 static void OpenLocalDoc(const wchar_t* relative);
+static const ULONGLONG alphaStart = GetTickCount64();
+static void ExportAlphaDiagnostics() {
+    auto w = !g_rpf9 ? alpha::Workspace::Textures : g_world ? alpha::Workspace::World :
+        g_model ? alpha::Workspace::Model : g_vehicles ? alpha::Workspace::Vehicles :
+        g_clothes ? alpha::Workspace::Clothes : alpha::Workspace::Archives;
+    auto b = g_apiName == "Direct3D 12" ? alpha::Backend::D3D12 :
+        g_apiName == "Direct3D 11" ? alpha::Backend::D3D11 : alpha::Backend::Unknown;
+    auto path = SaveFileDialog(L"ViceWalker-diagnostics.txt", L"Text files (*.txt)\0*.txt\0\0", L"txt");
+    if (path.empty()) return;
+    std::ofstream out(std::filesystem::path(path), std::ios::binary);
+    out << alpha::Report(w, b, (GetTickCount64()-alphaStart)/1000);
+    out.close();
+    if (!out) MessageBoxW(g_hwnd,L"Could not save the diagnostic report.",L"ViceWalker",MB_OK|MB_ICONWARNING);
+}
+static void AboutAlpha() {
+    MessageBoxW(g_hwnd,L"ViceWalker 0.1.0-alpha\nPublic alpha preview\nUnofficial research tool. Native resource writing is disabled.",L"About ViceWalker",MB_OK|MB_ICONINFORMATION);
+}
 static void RunCommand(commands::Id id) {
     using commands::Id;
     switch (id) {
@@ -1488,7 +1506,9 @@ static void DrawFrame() {
             if(ImGui::MenuItem("Known limitations")) OpenLocalDoc(L"docs/LIMITATIONS.md");
             if(ImGui::MenuItem("Keyboard shortcuts")) OpenLocalDoc(L"docs/WORLD_WORKSPACE.md");
             ImGui::Separator();
-            ImGui::TextColored(C_ACC, "ViceWalker 0.2.0");
+            if (ImGui::MenuItem("About ViceWalker")) AboutAlpha();
+            if (ImGui::MenuItem("Export sanitized diagnostics...")) ExportAlphaDiagnostics();
+            ImGui::TextColored(C_ACC, "ViceWalker 0.1.0-alpha");
             ImGui::TextColored(C_DIM, "Map, model and texture explorer. Unofficial: not connected to Rockstar Games or Take-Two.");
             ImGui::TextColored(C_DIM, "Contains no game files; needs your own copy of the game.");
             ImGui::Separator();
@@ -1895,7 +1915,8 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
     A.patternsFile = (fs::path(exe).parent_path() / L"ttpf_patterns.txt").wstring();
     LearnLoad(A.patternsFile);
     Rpf9Init(fs::path(exe).parent_path().wstring());
-    if (argc == 1 && !std::filesystem::exists(std::filesystem::path(exe).parent_path() / L"rpf9_settings.ini")) g_rpf9 = g_world = true;      // the first start: into the map, whose window asks for the folders
+    // Start in the lightweight texture workspace on a clean installation.
+    // Opening the world requires an explicitly selected game folder.
     if (!rpf9Open.empty() || !rpf9Tab.empty()) Rpf9CommandLine(rpf9Open, rpf9Tab, rpf9Lod);
     if (world) { g_model = false; Rpf9WorldCommandLine(worldTile, worldCam); }
     if (g_clothes) clothes::CommandLine(clothesOf, clothesOutfit, clothesWear, clothesCam, clothesSave);
@@ -1929,9 +1950,13 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
     ui_theme::Get().Init();
     ImGui_ImplWin32_Init(g_hwnd);
     ImGui_ImplDX11_Init(g_dev, g_ctx);
-    if (GetFileAttributesW(L"C:\\Windows\\Fonts\\segoeui.ttf") != INVALID_FILE_ATTRIBUTES) io.Fonts->AddFontFromFileTTF("C:\\Windows\\Fonts\\segoeui.ttf");
+    wchar_t windowsDir[MAX_PATH] = {};
+    GetWindowsDirectoryW(windowsDir, MAX_PATH);
+    auto fontDir = fs::path(windowsDir) / L"Fonts";
+    auto uiFont = fontDir / L"segoeui.ttf", monoFont = fontDir / L"consola.ttf";
+    if (fs::exists(uiFont)) io.Fonts->AddFontFromFileTTF(uiFont.u8string().c_str());
     else io.Fonts->AddFontDefault();
-    if (GetFileAttributesW(L"C:\\Windows\\Fonts\\consola.ttf") != INVALID_FILE_ATTRIBUTES) A.mono = io.Fonts->AddFontFromFileTTF("C:\\Windows\\Fonts\\consola.ttf");
+    if (fs::exists(monoFont)) A.mono = io.Fonts->AddFontFromFileTTF(monoFont.u8string().c_str());
 
     A.worker = std::thread(WorkerLoop);
     A.previewWorker = std::thread(PreviewLoop);
