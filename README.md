@@ -39,6 +39,8 @@ it is not connected to CodeWalker and uses none of its code.
 
 ## Development status
 
+ViceWalker is currently a research and visualization toolkit while native resource interpretation, MLO editing and native authoring are still being verified.
+
 ViceWalker is an experimental world and asset editor built on the [LeonidaWalker](https://github.com/Atlantic1929/LeonidaWalker) renderer and read-only resource readers. Recent work includes the vehicle showroom, texture inspection, clothing diagnostics and project editing.
 
 - Project entities, collision editing, undo/redo and project persistence are implemented.
