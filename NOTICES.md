@@ -55,3 +55,27 @@ See each upstream repository for its complete contributor list and notices.
 
 - [CodeWalker](https://github.com/dexyfex/CodeWalker) by dexyfex and contributors — functional reference for world and resource editing.
 - [Blender](https://www.blender.org/) and [Autodesk 3ds Max](https://www.autodesk.com/products/3ds-max/overview) — external DCC workflows supported by the editor's interchange tools.
+
+## Additional research acknowledgements
+
+The following projects informed investigation of resource formats, texture
+decoding and clothing rendering. These are research credits and do not imply
+endorsement or code inclusion. License findings and pinned revisions are
+recorded in [the native resource audit](docs/NATIVE_RESOURCE_RESEARCH.md) and
+[Jaxe clothing research](docs/JAXE_CLOTHING_RESEARCH.md).
+
+- [PercyStar](https://github.com/rpatty-dev/PercyStar) by rpatty-dev and contributors
+- [gta6-explorer](https://github.com/HolyRoses/gta6-explorer) by HolyRoses and contributors
+- [6to5m](https://github.com/DesignWithTommy/6to5m) by DesignWithTommy and contributors
+- [rpf9](https://github.com/zeozeozeo/rpf9) by zeozeozeo and contributors
+- [forge9](https://github.com/nineforge0/forge9) by nineforge0 and contributors
+- [flordia-dc](https://github.com/shatter9652/flordia-dc) by shatter9652 and contributors
+- [XSXEmu](https://github.com/daeken/XSXEmu) by daeken and contributors
+- [Jaxe](https://github.com/JaxeMaster/Jaxe) by JaxeMaster and contributors
+- [Research index](https://github.com/Ahmet-Dedeler/awesome-gta6-reverse-engineering) by Ahmet-Dedeler and contributors
+- [ttpf-viewer](https://github.com/paryzius/ttpf-viewer) by paryzius and contributors
+- [fast-bcpack](https://github.com/SergeAx/fast-bcpack) by SergeAx and contributors
+- [bcpack-gpu-hlsl](https://github.com/POMXARK/bcpack-gpu-hlsl) and [bcpack-gpu-sdk](https://github.com/POMXARK/bcpack-gpu-sdk) by POMXARK and contributors
+
+Consult each upstream license before reusing code. Research references do not
+grant permission to redistribute third-party implementations or game assets.

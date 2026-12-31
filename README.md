@@ -15,6 +15,12 @@
 
 [What it does](#what-it-does) · [Requirements](#requirements) · [Build](#build) · [Run](#run) · [Technical notes](docs/TECHNICAL.md)
 
+## Vehicle showroom
+
+![Toros rotating in the ViceWalker showroom](docs/images/turntable/toros-turntable.gif)
+
+<sub>Toros · 48 frames from the ViceWalker renderer · blue preview paint and experimental wheel fitting. The looping turntable is a presentation preview. [Capture details](docs/TURNTABLE_CAPTURE.md)</sub>
+
 <img src="docs/film/day.gif" alt="A whole day over downtown in eight seconds: dawn, moving light and shadows, sunset, street lamps at night" width="100%">
 
 <sub>A day downtown in eight seconds</sub>
@@ -33,13 +39,13 @@ it is not connected to CodeWalker and uses none of its code.
 
 ## Development status
 
-ViceWalker is work in progress through Phase 22. It builds on [LeonidaWalker](https://github.com/Atlantic1929/LeonidaWalker) native renderer and read-only resource readers.
+ViceWalker is an experimental world and asset editor built on the [LeonidaWalker](https://github.com/Atlantic1929/LeonidaWalker) renderer and read-only resource readers. Recent work includes the vehicle showroom, texture inspection, clothing diagnostics and project editing.
 
 - Project entities, collision editing, undo/redo and project persistence are implemented.
 - Project model import/export, archetypes, rooms, portals and DCC interchange are available for supported static assets.
 - Resource graphs and validation cover project data. Native dependency discovery remains incomplete.
 - Native game resource export is disabled. LWResource and LWRS are editor-owned formats.
-- Windows Release and regression tests passed. Synthetic full-world stress samples reached approximately 28–30 FPS. Complex authored interiors and stable 60 FPS need further testing.
+- Windows Release and 16 regression suites passed for the showroom turntable build. Native material mapping and wheel placement remain under investigation. See [limitations](LIMITATIONS.md).
 
 See [CHANGELOG.md](CHANGELOG.md), [ROADMAP.md](ROADMAP.md) and [LIMITATIONS.md](LIMITATIONS.md).
 
@@ -137,6 +143,7 @@ The [material research notes](docs/ACCESSORY_MATERIAL_RESEARCH.md) explain the s
 - **States of places:** the map starts as a new game does. The tab **Places** puts some 500 places into any state the game's scripts have for them: a tower standing or fallen, a shop open
   or with its shutters down, a building site at another stage.
 - **Materials:** drawn by the rules of the game's materials: terrain and road blends, layered paint, decals, metal and gloss, vehicle paint and wear, foliage.
+- **Vehicles:** browse and inspect vehicles, choose preview surface colors, use optional showroom lighting and turntable cameras, and save clean captures. Native paint assignments and wheel fitting remain experimental.
 - **Model:** one model on its own, by name or by right-clicking it in the world. OBJ export.
 - **Clothes:** the game's characters and everything there is to wear, in pictures beside them. Put it on, choose the colour from pictures, shave or dye the hair, and save a
   piece or the whole outfit as a GLB model with its textures and the game's skeleton.
@@ -150,9 +157,9 @@ Project edits are saved separately. Original game files remain read-only. It sho
 
 ## Download
 
-Ready-made for Windows on the [releases page](https://github.com/Atlantic1929/LeonidaWalker/releases): unpack the zip into a folder you can write to and start
+Ready-made for Windows on the [releases page](https://github.com/SUVYY101/VICEWALKER/releases): unpack the zip into a folder you can write to and start
 `ViceWalker.exe`. GitHub builds it from the source here
-([log](https://github.com/Atlantic1929/LeonidaWalker/actions)). It is not signed, so Windows may warn before the first start. What it needs besides is listed next.
+([log](https://github.com/SUVYY101/VICEWALKER/actions)). It is not signed, so Windows may warn before the first start. What it needs besides is listed next.
 
 ## Requirements
 
@@ -213,29 +220,16 @@ Found a bug, or something that does not look right? **Pull requests are welcome.
 [open an issue](https://github.com/SUVYY101/VICEWALKER/issues/new/choose). [CONTRIBUTING.md](CONTRIBUTING.md) says what helps, and what must stay out
 (game files, keys).
 
-## Thanks
-
-Much of what reads the archives here (tables of contents, models, textures, PSO files and other formats) is a C++ port of
-**[OpenVI](https://github.com/PhialsBasement/OpenVI)** by Phial, published with the author's kind permission. The world view and its materials
-were built on top of it.
-
 ## Credits and licence
 
-- [Atlantic1929](https://github.com/Atlantic1929) created the original [LeonidaWalker](https://github.com/Atlantic1929/LeonidaWalker). Its copyright notice is preserved in [LICENSE](LICENSE).
-- **suvyy** develops the world and interior editing tools in ViceWalker.
-- [Phial's OpenVI](https://github.com/PhialsBasement/OpenVI) informed the original resource readers. See [NOTICES.md](NOTICES.md) for third-party terms.
+- [suvyy](https://github.com/SUVYY101) develops ViceWalker’s world and interior editor and subsequent workspace improvements.
+- [Atlantic1929](https://github.com/Atlantic1929) created [LeonidaWalker](https://github.com/Atlantic1929/LeonidaWalker), the foundation of this project. Its copyright notice is retained in [LICENSE](LICENSE).
+- [Phial’s OpenVI](https://github.com/PhialsBasement/OpenVI) informed the original resource readers and supplied name lists. See [NOTICES.md](NOTICES.md) for the permission and attribution details.
+- [CodeWalker](https://github.com/dexyfex/CodeWalker) by dexyfex inspired the name and workflow. ViceWalker is a separate project.
+- Included components retain their own terms, including [Dear ImGui](https://github.com/ocornut/imgui), [bcpack-rs](https://github.com/Ahmet-Dedeler/bcpack-rs), [cgltf](https://github.com/jkuhlmann/cgltf) and AMD addrlib. See [NOTICES.md](NOTICES.md) and the bundled license files.
 
-[MIT](LICENSE). Included third-party code keeps its own licence: Dear ImGui (MIT, `third_party/imgui/LICENSE.txt`) and bcpack-rs (MIT or
-Apache-2.0, with further notices in `third_party/bcpack-rs`). Parts derived from OpenVI and from AMD's addrlib: [NOTICES.md](NOTICES.md).
+Research references include [OpenSix](https://github.com/mybugga/OpenSix), [TheoBIET’s OpenVI](https://github.com/TheoBIET/OpenVI), [SixNG](https://github.com/holdmysocks/SixNG), [openRAGE](https://github.com/Two-Play/openRAGE), [ViceViewerVI](https://github.com/rpfexplorer/ViceViewerVI), [PercyStar](https://github.com/rpatty-dev/PercyStar), [gta6-explorer](https://github.com/HolyRoses/gta6-explorer), [6to5m](https://github.com/DesignWithTommy/6to5m), [rpf9](https://github.com/zeozeozeo/rpf9), [forge9](https://github.com/nineforge0/forge9), [flordia-dc](https://github.com/shatter9652/flordia-dc), [XSXEmu](https://github.com/daeken/XSXEmu), [Jaxe](https://github.com/JaxeMaster/Jaxe) and the [reverse-engineering index](https://github.com/Ahmet-Dedeler/awesome-gta6-reverse-engineering). These references acknowledge research, and do not imply endorsement or code integration. See the [native research audit](docs/NATIVE_RESOURCE_RESEARCH.md) for revisions and license findings.
 
+Texture research also references [ttpf-viewer](https://github.com/paryzius/ttpf-viewer), [fast-bcpack](https://github.com/SergeAx/fast-bcpack), [bcpack-gpu-hlsl](https://github.com/POMXARK/bcpack-gpu-hlsl) and [bcpack-gpu-sdk](https://github.com/POMXARK/bcpack-gpu-sdk). [Blender](https://www.blender.org/) and [Autodesk 3ds Max](https://www.autodesk.com/products/3ds-max/overview) are supported interchange workflows.
 
-
-
-
-
-Vehicle research references include [OpenSix](https://github.com/mybugga/OpenSix),
-[OpenVI by TheoBIET](https://github.com/TheoBIET/OpenVI),
-[SixNG](https://github.com/holdmysocks/SixNG),
-[openRAGE](https://github.com/Two-Play/openRAGE) and
-[ViceViewerVI](https://github.com/rpfexplorer/ViceViewerVI).
-See [NOTICES.md](NOTICES.md) for attribution and license details.
+Project code is distributed under the [MIT license](LICENSE), subject to the notices for included third-party components. Game assets belong to their respective owners.

@@ -2,6 +2,15 @@
 
 Development by suvyy.
 
+## Current showroom and turntable limits
+
+- The [Toros GIF](docs/TURNTABLE_CAPTURE.md) uses explicit blue preview paint and experimental wheel fitting. GIF quantization reduces color precision.
+- Native paint, trim, lens and glass mappings remain unverified. Preview assignments can affect unrelated surfaces.
+- Showroom reflections, shadows and ambient occlusion are approximations. Large captures have memory and texture-residency limits.
+- The turntable GIF is generated from a captured frame sequence using a separate script. The application’s turntable rotates the camera live.
+- Original archives remain read-only and native export is disabled. See also [capture details](docs/TURNTABLE_CAPTURE.md).
+
+
 ## Texture Inspector
 
 GPU BCPack reconstruction remains unvalidated for production. Cube arrays and unverified layouts are unsupported. Native channel meanings remain dependent on metadata. See [validation and limits](docs/TEXTURE_INSPECTOR.md).
@@ -89,4 +98,5 @@ and footprint shadows are presentation approximations. Wheel fitting remains
 experimental and off by default. Thumbnail materials use available diffuse
 textures and a representative paint colour where a supported kit exists.
 Native export remains disabled. See [validation](docs/VEHICLE_SHOWROOM.md).
+
 

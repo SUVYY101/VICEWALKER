@@ -2,6 +2,15 @@
 
 Development by suvyy.
 
+## Showroom and workspace follow-up
+
+- Completed a deterministic 48-frame turntable capture and [Toros GIF](docs/TURNTABLE_CAPTURE.md). The Windows Release passed 16 regression suites.
+- Validate native paint-kit assignments, glass and lens bindings independently across vehicles.
+- Verify active wheel recipes, attachment transforms and front/rear scales before promoting experimental fitting.
+- Resolve missing positioned clothing graphics using verified outfit metadata and matched captures.
+- Continue texture residency, capture memory and device-loss validation.
+
+
 ## Phase 80 — Vehicle dependency validation
 
 - Obtain authorized full TOCs matching the local archive version and validate their provenance.
