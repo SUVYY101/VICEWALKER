@@ -33,6 +33,8 @@ ViceWalker is a research and visualization toolkit while native resource interpr
 
 [Changelog](docs/CHANGELOG.md) · [Roadmap](docs/ROADMAP.md) · [Limitations](docs/LIMITATIONS.md)
 
+Join the [ViceWalker Fluxer community](https://fluxer.com/channels/1587898844031483908/1587898844031483940) for updates, support and discussion.
+
 ## Feature status
 
 | Feature | Status |
@@ -209,6 +211,8 @@ If it stutters, switch off **RT shadows** and close other programs that use vide
 
 [World editor](docs/WORLD_EDITOR.md) · [Workspace guide](docs/WORLD_WORKSPACE.md) · [Technical notes](docs/TECHNICAL.md) · [Changelog](docs/CHANGELOG.md) · [Roadmap](docs/ROADMAP.md) · [Limitations](docs/LIMITATIONS.md)
 
+Join the [ViceWalker Fluxer community](https://fluxer.com/channels/1587898844031483908/1587898844031483940) for updates, support and discussion.
+
 ## Contributing
 
 Report issues or submit a pull request. See [CONTRIBUTING.md](docs/CONTRIBUTING.md) for guidelines.
@@ -223,7 +227,6 @@ Project code uses the [MIT license](LICENSE), subject to third-party terms. Game
 
 ## Community
 
-Join the [ViceWalker Fluxer community](https://fluxer.com/channels/1587898844031483908/1587898844031483940) for updates, support and discussion.
 
 ## Project scope and attribution
 
