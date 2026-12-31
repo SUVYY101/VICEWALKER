@@ -98,5 +98,3 @@ and footprint shadows are presentation approximations. Wheel fitting remains
 experimental and off by default. Thumbnail materials use available diffuse
 textures and a representative paint colour where a supported kit exists.
 Native export remains disabled. See [validation](docs/VEHICLE_SHOWROOM.md).
-
-
