@@ -83,7 +83,7 @@ The Clothes preview now renders a fitted 1024² directional depth map for visibl
 
 Jewelry categories receive a metallic Fresnel approximation with roughness-aware reflections. This is a preview classification, and some accessories may need the toggle disabled. HDR environments can be loaded in Preview lighting. Without one, the renderer uses its procedural environment. Clothing saturation is reduced slightly in the preview only. Fabric roughness and sheen remain manual choices. Skin scattering is a wrapped-light approximation. Eye and eyelid appearance depends on mesh shadow coverage.
 
-Matched Lucia outfit 1 captures and the comparison sheet are stored locally in F:\GAMESS\ViceWalker-character-comparison\phase66-comparison.png. The synthetic studio HDR was supplied for all runs. Legacy uses its original lighting path and does not sample the HDR. Original game assets were not modified or included in the repository.
+Matched Lucia outfit 1 captures and the comparison sheet are stored locally in the local comparison folder The synthetic studio HDR was supplied for all runs. Legacy uses its original lighting path and does not sample the HDR. Original game assets were not modified or included in the repository.
 
 ### RX 6750 XT measurements
 
@@ -100,10 +100,10 @@ Each row contains 120 samples after warmup. The shadow, metal, skin, sheen and h
 | sheen | 120 | 6.539 | 0.304 | 4.593 | 286.8 |
 | hair | 120 | 6.415 | 0.309 | 4.419 | 286.8 |
 
-The complete eight-way sheet is at F:\GAMESS\ViceWalker-character-comparison\phase66-all-comparison.png. Raw CSVs and matching captures are in the local comparison folder. The benchmark measures the complete preview pass. Native shader parity, physically based volumetric skin scattering, transparent hair shadow casting and temporal stability under continuous camera movement remain unverified. Experimental screen-space occlusion remains off by default.
+The complete eight-way sheet is at the local comparison folder Raw CSVs and matching captures are in the local comparison folder. The benchmark measures the complete preview pass. Native shader parity, physically based volumetric skin scattering, transparent hair shadow casting and temporal stability under continuous camera movement remain unverified. Experimental screen-space occlusion remains off by default.
 
 
-Close-up comparison: F:\GAMESS\ViceWalker-character-comparison\phase66-face-comparison.png
+Close-up comparison: the local comparison folder
 
 ## Phase 67 — Character rendering refinement
 

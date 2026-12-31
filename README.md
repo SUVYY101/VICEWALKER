@@ -202,3 +202,11 @@ Built by [suvyy](https://github.com/SUVYY101) on [Atlantic1929’s LeonidaWalker
 Included components include [Dear ImGui](https://github.com/ocornut/imgui), [bcpack-rs](https://github.com/Ahmet-Dedeler/bcpack-rs), [cgltf](https://github.com/jkuhlmann/cgltf) and AMD addrlib. [Full contributor credits](docs/CONTRIBUTORS.md) list upstream contributors and research authors. [NOTICES.md](docs/NOTICES.md) records attribution and license terms.
 
 Project code uses the [MIT license](LICENSE), subject to third-party terms. Game assets belong to their respective owners.
+
+## Project scope and attribution
+
+ViceWalker does not include GTA 6 game source code, decompiled game code, game executables, or game scripts.
+
+The source repository contains the explorer code, build files, documentation, lookup metadata, and screenshots. The Windows alpha package includes third-party notices. Game archives and raw model, texture, audio, and movie files are not bundled in the alpha. Screenshots show the application displaying locally loaded files.
+
+This project is not affiliated with, endorsed by, or sponsored by Rockstar Games or Take-Two Interactive. GTA 6 and related names belong to their respective owners.
