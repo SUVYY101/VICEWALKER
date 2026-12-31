@@ -1827,7 +1827,7 @@ void DrawWorldToolbar() {
     ImGui::SetNextItemWidth(75); ImGui::DragFloat("##snapstep",&world_editor_ui::GridStep(),.1f,.01f,1000.f,"%.2f");
     ImGui::SameLine(); if(ImGui::Button("Ground")) w.RequestGround();
     ImGui::SameLine();
-    if(ImGui::Button("Navigation / Help")) ImGui::OpenPopup("Viewport navigation");
+    if(ImGui::Button("Navigation / Controls")) ImGui::OpenPopup("Viewport navigation");
     if(ImGui::BeginPopupModal("Viewport navigation",nullptr,ImGuiWindowFlags_AlwaysAutoResize)) {
         ImGui::BeginChild("navigation-settings",ImVec2(420,420),ImGuiChildFlags_Borders);
         viewport_navigation::DrawSettings(); ImGui::EndChild();

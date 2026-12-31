@@ -26,6 +26,7 @@
 #include "recent_folders.h"
 #include "panel_layout_ui.h"
 #include "world_workspace.h"
+#include "viewport_navigation.h"
 #include "imgui.h"
 #include "ui_theme.h"
 #include "imgui_impl_win32.h"
@@ -1338,14 +1339,70 @@ static void CommandPalette(bool& requested) {
 }
 static bool g_commandPalette = false;
 static std::string projectMenuError;
+static std::wstring g_helpFile;
+static std::string g_helpText;
+static bool g_helpOpen = false;
 static void OpenLocalDoc(const wchar_t* relative) {
-    std::error_code ec;
-    wchar_t exe[MAX_PATH]; GetModuleFileNameW(nullptr,exe,MAX_PATH);
-    auto path=std::filesystem::path(exe).parent_path()/relative;
-    if(!std::filesystem::exists(path,ec)) path=std::filesystem::current_path(ec)/relative;
-    if(!std::filesystem::exists(path,ec) ||
-       (INT_PTR)ShellExecuteW(g_hwnd,L"open",path.c_str(),nullptr,nullptr,SW_SHOWNORMAL)<=32)
-        MessageBoxW(g_hwnd,L"The documentation file could not be opened.",L"ViceWalker",MB_OK|MB_ICONWARNING);
+    g_helpFile = relative;
+    g_helpText.clear();
+    if(g_helpFile != L"navigation") {
+        std::error_code ec;
+        wchar_t exe[MAX_PATH]; GetModuleFileNameW(nullptr,exe,MAX_PATH);
+        auto path=fs::path(exe).parent_path()/relative;
+        if(!fs::exists(path,ec)) path=fs::current_path(ec)/relative;
+        std::ifstream in(path,std::ios::binary);
+        if(in) {
+            constexpr size_t limit=8*1024*1024;
+            char buf[8192];
+            while(in && g_helpText.size()<limit) {
+                in.read(buf,sizeof buf);
+                g_helpText.append(buf,(size_t)in.gcount());
+            }
+            if(g_helpText.compare(0,3,"\xEF\xBB\xBF")==0) g_helpText.erase(0,3);
+        } else g_helpText="This documentation file was not included with this installation.";
+    }
+    g_helpOpen=true;
+}
+static void DrawHelpWindow() {
+    if(g_helpOpen) { ImGui::OpenPopup("ViceWalker Help"); g_helpOpen=false; }
+    ImGui::SetNextWindowSize(ImVec2(680,540),ImGuiCond_Appearing);
+    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(),ImGuiCond_Appearing,ImVec2(.5f,.5f));
+    if(!ImGui::BeginPopupModal("ViceWalker Help",nullptr,ImGuiWindowFlags_NoCollapse)) return;
+    if(ImGui::BeginTabBar("help-tabs")) {
+        auto tab=[&](const char* title,const wchar_t* file) {
+            if(ImGui::TabItemButton(title)) OpenLocalDoc(file);
+        };
+        tab("Documentation",L"README.md");
+        tab("Changelog",L"docs/CHANGELOG.md");
+        tab("Limitations",L"docs/LIMITATIONS.md");
+        tab("Shortcuts",L"navigation");
+        ImGui::EndTabBar();
+    }
+    ImGui::Separator();
+    float footer=ImGui::GetFrameHeightWithSpacing();
+    if(ImGui::BeginChild("help-content",ImVec2(0,-footer),ImGuiChildFlags_Borders)) {
+        if(g_helpFile==L"navigation") viewport_navigation::DrawSettings();
+        else {
+            size_t pos=0;
+            while(pos<g_helpText.size()) {
+                size_t next=g_helpText.find('\n',pos);
+                if(next==std::string::npos) next=g_helpText.size();
+                std::string line=g_helpText.substr(pos,next-pos);
+                if(!line.empty() && line.back()=='\r') line.pop_back();
+                size_t heading=0; while(heading<line.size() && line[heading]=='#') ++heading;
+                if(heading && heading<line.size() && line[heading]==' ') {
+                    ImGui::Spacing();
+                    ImGui::TextWrapped("%s",line.c_str()+heading+1);
+                    ImGui::Separator();
+                } else if(line.empty()) ImGui::Spacing();
+                else ImGui::TextWrapped("%s",line.c_str());
+                pos=next+1;
+            }
+        }
+    }
+    ImGui::EndChild();
+    if(ImGui::Button("Close") || ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
 }
 static void ProjectMenuAction(WorldAction action,const std::wstring& path=L"") {
     g_rpf9=g_world=true; g_model=g_clothes=g_vehicles=false;
@@ -1504,7 +1561,7 @@ static void DrawFrame() {
             if(ImGui::MenuItem("Documentation")) OpenLocalDoc(L"README.md");
             if(ImGui::MenuItem("Changelog")) OpenLocalDoc(L"docs/CHANGELOG.md");
             if(ImGui::MenuItem("Known limitations")) OpenLocalDoc(L"docs/LIMITATIONS.md");
-            if(ImGui::MenuItem("Keyboard shortcuts")) OpenLocalDoc(L"docs/WORLD_WORKSPACE.md");
+            if(ImGui::MenuItem("Keyboard shortcuts")) OpenLocalDoc(L"navigation");
             ImGui::Separator();
             if (ImGui::MenuItem("About ViceWalker")) AboutAlpha();
             if (ImGui::MenuItem("Export sanitized diagnostics...")) ExportAlphaDiagnostics();
@@ -1989,6 +2046,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
         ImGui::NewFrame();
         InspectorGpuSmoke();
         DrawFrame();
+        DrawHelpWindow();
         QueryPerformanceCounter(&tk[2]);
         PERF("after");
         ImGui::Render();
