@@ -34,3 +34,24 @@ See `third_party/imgui/LICENSE.txt` and the licence files in `third_party/bcpack
 ## cgltf
 
 The glTF reader uses [cgltf](https://github.com/jkuhlmann/cgltf) 1.15 under the MIT license. The license is included in third_party/cgltf/cgltf.h.
+
+## Vehicle research references
+
+Phase 71 reviewed these projects for vehicle discovery, component recipes,
+wheel placement and material interpretation. Research credit does not imply
+endorsement. No implementation code from the following GPL projects was
+incorporated for this phase.
+
+- [OpenSix](https://github.com/mybugga/OpenSix) — mybugga and contributors, GPL-3.0.
+- [OpenVI](https://github.com/TheoBIET/OpenVI) — TheoBIET and contributors, GPL-3.0. This is a separate project from Phial's OpenVI credited above.
+- [SixNG](https://github.com/holdmysocks/SixNG) — holdmysocks and contributors, GPL-3.0.
+- [openRAGE](https://github.com/Two-Play/openRAGE) — Two-Play and contributors, GPL-3.0.
+- [ViceViewerVI](https://github.com/rpfexplorer/ViceViewerVI) — rpfexplorer and contributors, MIT. Its vehicle recipe and wheel research informed the investigation. Retain its copyright and license if incorporating its code in future.
+
+Original LeonidaWalker credit and existing third-party notices remain above.
+See each upstream repository for its complete contributor list and notices.
+
+## Additional workflow references
+
+- [CodeWalker](https://github.com/dexyfex/CodeWalker) by dexyfex and contributors — functional reference for world and resource editing.
+- [Blender](https://www.blender.org/) and [Autodesk 3ds Max](https://www.autodesk.com/products/3ds-max/overview) — external DCC workflows supported by the editor's interchange tools.

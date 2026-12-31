@@ -14,6 +14,7 @@
 
 #include "crypt.h"
 #include "texdict.h"
+#include "vehicle_preview.h"
 
 namespace fs = std::filesystem;
 using J = json::Value; using tree::HexOf; using tree::Commas;
@@ -30,19 +31,19 @@ static bool IsModel(int v) { return v == 2 || v == 3 || v == 4; }
 template <class T> static void Put(std::vector<uint8_t>& b, const std::vector<T>& v) { const size_t at = b.size(); b.resize(at + v.size() * sizeof(T)); if (!v.empty()) memcpy(&b[at], v.data(), v.size() * sizeof(T)); }
 
 Service::Service(std::shared_ptr<NativeMeshes> meshes, const world_index::Paths& paths) : meshes_(std::move(meshes)), paths_(paths), data_(fs::path(paths.names).parent_path().wstring()) {
-    for (Queue* q : {&quick_, &slow_}) threads_.emplace_back([this, q] { Loop(*q); });
+    for (Queue* q : {&quick_, &slow_, &thumbs_}) threads_.emplace_back([this, q] { Loop(*q); });
 }
 Service::~Service() { { std::lock_guard<std::mutex> l(m_); quit_ = true; } cv_.notify_all(); for (auto& t : threads_) t.join(); }
 
 // What takes a while does not hold up the tree and its previews
-static bool Slow(const std::string& c) { for (const char* s : {"shared", "world_water", "world_tiles", "search", "model_find", "model_mesh"}) if (c == s) return true; return false; }
+static bool Slow(const std::string& c) { for (const char* s : {"shared", "world_water", "world_tiles", "search", "model_find", "model_mesh", "vehicles", "vehicle_thumb", "vehicle_info"}) if (c == s) return true; return false; }
 
 void Service::Ask(const std::string& cmd, const std::string& args, Callback cb, const std::string& tag) {
-    { std::lock_guard<std::mutex> l(m_); auto& q = (Slow(cmd) ? slow_ : quick_).jobs; if (!tag.empty()) q.erase(std::remove_if(q.begin(), q.end(), [&](const Job& j) { return j.tag == tag; }), q.end()); q.push_back({cmd, args, tag, std::move(cb)}); }
+    { std::lock_guard<std::mutex> l(m_); auto& q = (cmd == "vehicle_thumb" ? thumbs_ : Slow(cmd) ? slow_ : quick_).jobs; if (!tag.empty()) q.erase(std::remove_if(q.begin(), q.end(), [&](const Job& j) { return j.tag == tag; }), q.end()); q.push_back({cmd, args, tag, std::move(cb)}); }
     cv_.notify_all();
 }
 void Service::Loop(Queue& q) {
-    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);      // the drawing thread comes first
+    SetThreadPriority(GetCurrentThread(), &q == &thumbs_ ? THREAD_PRIORITY_LOWEST : THREAD_PRIORITY_BELOW_NORMAL);
     for (;;) {
         Job j; { std::unique_lock<std::mutex> l(m_); q.now.clear(); cv_.wait(l, [&] { return quit_ || !q.jobs.empty(); }); if (quit_) return; j = std::move(q.jobs.front()); q.jobs.pop_front(); q.now = j.cmd; }
         Reply r; try { r = Answer(j.cmd, json::Parse("{" + j.args + "}")); r.ok = true; } catch (std::exception& e) { r = {}; r.error = e.what(); }
@@ -50,8 +51,8 @@ void Service::Loop(Queue& q) {
     }
 }
 void Service::Poll() { std::vector<std::pair<Callback, Reply>> d; { std::lock_guard<std::mutex> l(m_); d.swap(done_); } for (auto& [cb, r] : d) if (cb) cb(r); }
-bool Service::busy() const { std::lock_guard<std::mutex> l(m_); return !quick_.jobs.empty() || !slow_.jobs.empty() || !quick_.now.empty() || !slow_.now.empty() || !done_.empty(); }
-std::string Service::busyWhat() const { std::lock_guard<std::mutex> l(m_); return !quick_.now.empty() ? quick_.now : slow_.now; }
+bool Service::busy() const { std::lock_guard<std::mutex> l(m_); return !quick_.jobs.empty() || !slow_.jobs.empty() || !thumbs_.jobs.empty() || !quick_.now.empty() || !slow_.now.empty() || !thumbs_.now.empty() || !done_.empty(); }
+std::string Service::busyWhat() const { std::lock_guard<std::mutex> l(m_); return !quick_.now.empty() ? quick_.now : !slow_.now.empty() ? slow_.now : thumbs_.now; }
 
 const rpf9::Names& Service::names() { std::call_once(namesOnce_, [&] { names_ = std::make_unique<rpf9::Names>(paths_.names); }); return *names_; }
 const decode::Names& Service::words() { std::call_once(wordsOnce_, [&] { words_ = decode::LoadNames((fs::path(data_) / L"pso_names.json").wstring()); }); return words_; }
@@ -62,6 +63,7 @@ Reply Service::Answer(const std::string& cmd, const J& a) {
     Reply r;
     if (cmd == "roots") r = Roots(); else if (cmd == "ls") r = Children(a); else if (cmd == "preview") r = Preview(a); else if (cmd == "texture") r = Texture(a); else if (cmd == "mesh") r = Mesh(a);
     else if (cmd == "search") r = Search(a); else if (cmd == "model_find") r = Find(a); else if (cmd == "model_mesh") r = Model(a); else if (cmd == "shared") r = Shared(); else if (cmd == "world_water") r = Water(); else if (cmd == "world_tiles") r = Tiles();
+    else if (cmd == "vehicles") r = Vehicles(); else if (cmd == "vehicle_thumb") r = VehicleThumb(a); else if (cmd == "vehicle_info") r = VehicleInfo(a);
     else if (cmd == "open_path") { const std::string p = a["path"].str(); std::string q = p; while (!q.empty() && q.back() == '/') q.pop_back(); r.head = Obj({{"row", Row(Last(q), meshes_->files().Find(p, names()))}}); }
     else if (cmd == "types") { J t = Obj(); for (auto& id : a["nodes"].arr) { std::string s; try { s = Type(Node(id)); } catch (std::exception&) { s = "unreadable"; } t.obj.push_back({std::to_string(id.i64()), Str(s)}); } r.head = Obj({{"types", t}}); }
     else if (cmd == "extract") { const Place p = Node(a["node"]); const Bytes d = Data(a["node"], p); std::ofstream f(fs::u8path(a["out"].str()), std::ios::binary); f.write((const char*)d->data(), (std::streamsize)d->size()); f.close(); if (!f) throw std::runtime_error("could not write the file"); r.head = Obj({{"written", Num((double)d->size())}}); }
@@ -147,6 +149,168 @@ Reply Service::Mesh(const J& a) {
 }
 
 // ============================================================ the model viewer
+// Include drawables in explicit vehicle asset directories even when no paint
+// kit is available. Directory membership identifies candidates, not car metadata.
+Reply Service::Vehicles() {
+    const auto kits = special::Vehicles(meshes_->files(), paths_);
+    const auto& all = everything();
+    J rows = Arr();
+    std::set<std::string> seen;
+    for (const auto& i : all.items) {
+        if (!IsModel(i.version) || i.archive) continue;
+        const std::string label = names().Label(i.hash, i.named, i.hash);
+        const std::string path = all.tables[i.table].head + label;
+        const bool paintKit = special::Find(*kits, path) != nullptr;
+        const std::string lower = Lower(path);
+        const bool fullVehicle = lower.find("/vehicles/vehicles_") != std::string::npos;
+        // Vehicle directories also contain thousands of tuning parts and LODs.
+        // Base names are the available naming convention for assembled drawables.
+        const std::string base = Lower(Last(label));
+        const bool baseVehicle = fullVehicle && !base.empty() && base[0] != '#' &&
+                                 base.find('_') == std::string::npos;
+        const bool car = baseVehicle && lower.find("/vehicles/vehicles_cars_") != std::string::npos;
+        const bool vehiclePath = fullVehicle || lower.find("_vehicle_discoverables/") != std::string::npos ||
+            lower.find("/am_cars/") != std::string::npos ||
+            lower.find("/cars/") != std::string::npos ||
+            lower.find("/am_boats/") != std::string::npos ||
+            lower.find("/boats/") != std::string::npos ||
+            lower.find("/motorcycles/") != std::string::npos ||
+            lower.find("/aircraft/") != std::string::npos;
+        // Paint kits also occur on non-vehicle props. Require a vehicle folder.
+        if (!vehiclePath || (fullVehicle && base.find("_batchlod") != std::string::npos) ||
+            !seen.insert(path).second) continue;
+        char hash[24]; snprintf(hash, sizeof hash, "%016llx", (unsigned long long)(i.named ? _byteswap_uint64(i.hash) : rpf9::NameHash(Last(label))));
+        rows.arr.push_back(Obj({{"name", Str(Last(label))}, {"path", Str(path)}, {"hash", Str(hash)}, {"category", Num(car ? 0 : baseVehicle ? 1 : 2)}, {"paintKit", Yes(paintKit)}}));
+    }
+    std::sort(rows.arr.begin(), rows.arr.end(), [](const J& x, const J& y) { return x["name"].str() < y["name"].str(); });
+    Reply r; r.head = Obj({{"rows", rows}}); return r;
+}
+
+Reply Service::VehicleThumb(const J& a) {
+    const std::string path = a["path"].str();
+    if (path.empty()) throw std::runtime_error("No vehicle path");
+    // Cache only derived geometry thumbnails, keyed by the local archive stamp.
+    const std::string key = "vehicle-thumb-v1|" + world_index::Stamp(paths_) + "|" + path;
+    uint64_t hash = 14695981039346656037ull;
+    for (unsigned char c : key) hash = (hash ^ c) * 1099511628211ull;
+    char name[40]; snprintf(name, sizeof name, "%016llx.rgba", (unsigned long long)hash);
+    const fs::path file = fs::path(paths_.cache) / L"vehicle-thumbs" / name;
+    constexpr size_t bytes = vehicle_preview::Width * vehicle_preview::Height * 4;
+    Reply r;
+    { std::ifstream in(file, std::ios::binary); if (in) {
+        r.bin.resize(bytes); in.read((char*)r.bin.data(), bytes);
+        if (in && in.peek() == EOF) return r;
+        r.bin.clear();
+    } }
+    rpf9::Entry e;
+    auto data = meshes_->files().Read(path, &e);
+    if (!IsModel(e.version)) throw std::runtime_error("Not a supported drawable");
+    rpf9::Resource resource(std::move(data), e.system);
+    auto models = raw::Models(resource, e.version, 0, false);
+    std::vector<vehicle_preview::Part> parts;
+    for (auto& model : models) {
+        for (auto& p : model.parts) if (p.lod == 0) parts.push_back({&p.pos, &p.idx});
+        if (!parts.empty()) break;
+    }
+    r.bin = vehicle_preview::Thumbnail(parts);
+    if (r.bin.size() != bytes) throw std::runtime_error("No supported geometry for thumbnail");
+    std::error_code ec; fs::create_directories(file.parent_path(), ec);
+    if (!ec) { std::ofstream out(file, std::ios::binary); out.write((const char*)r.bin.data(), r.bin.size()); }
+    return r;
+}
+
+Reply Service::VehicleInfo(const J& a) {
+    rpf9::Entry e;
+    auto data=meshes_->files().Read(a["path"].str(), &e);
+    if(!IsModel(e.version)) throw std::runtime_error("Not a supported drawable");
+    rpf9::Resource r(std::move(data), e.system);
+    size_t d=rpf9::Resource::None;
+    if(e.version==2) d=0;
+    else if(e.version==3) d=r.deref(0x18);
+    else { auto ds=r.array(0x30); for(auto x:ds) if(x!=rpf9::Resource::None) { d=x; break; } }
+    J bones=Arr();
+    std::vector<raw::Bone> readBones;
+    if(d!=rpf9::Resource::None) try { readBones=raw::Bones(r,d); } catch(std::exception&) {}
+    for(auto& b:readBones) {
+        char hash[16]; snprintf(hash,sizeof hash,"%08x",b.hash);
+        bones.arr.push_back(Obj({{"name",Str(b.name)},{"hash",Str(hash)},{"parent",Num(b.parent)}}));
+    }
+    J levels=Arr();
+    const auto inspected=raw::InspectVehicle(r,e.version);
+    size_t bestCount=0; std::string preferred;
+    for (auto& l : inspected) if(l.drawable==0 && !l.unreadable) bestCount=std::max(bestCount,l.triangles);
+    for (auto& l : inspected) {
+        J shaders=Arr(), textures=Arr();
+        for (auto& [id,n] : l.shaders) {
+            char h[16]; snprintf(h,sizeof h,"%08x",id);
+            shaders.arr.push_back(Obj({{"id",Str(h)},{"parts",Num((double)n)}}));
+        }
+        for (auto& [slot,id] : l.textures) {
+            char s[16],h[24]; snprintf(s,sizeof s,"%08x",slot); snprintf(h,sizeof h,"%016llx",(unsigned long long)id);
+            textures.arr.push_back(Obj({{"slot",Str(s)},{"id",Str(h)}}));
+        }
+        levels.arr.push_back(Obj({{"drawable",Num(l.drawable)},{"lod",Num(l.lod)},
+            {"vertices",Num((double)l.vertices)},{"triangles",Num((double)l.triangles)},
+            {"unreadable",Num((double)l.unreadable)},{"shaders",shaders},{"textures",textures}}));
+    }
+    // Name matches are discovery hints only. They do not establish a component relationship.
+    J candidates=Arr(); const std::string path=a["path"].str();
+    const auto slash=path.find_last_of('/');
+    if(slash!=std::string::npos && path.substr(slash+1).find('_')==std::string::npos) {
+        const std::string base=path.substr(slash+1);
+        for(const char* suffix : {"_hi","_mid","_batchlod"}) try {
+            const std::string p=path+suffix;
+            auto found=meshes_->files().Find(p,names());
+            if(found.member && IsModel(found.e.version)) {
+                size_t triangles=0;
+                if(std::string(suffix)!="_batchlod") try {
+                    rpf9::Entry ce; auto bytes=meshes_->files().Read(p,&ce);
+                    rpf9::Resource cr(std::move(bytes),ce.system);
+                    for(auto& l:raw::InspectVehicle(cr,ce.version))
+                        if(l.drawable==0 && !l.unreadable) triangles=std::max(triangles,l.triangles);
+                } catch(std::exception&) {}
+                candidates.arr.push_back(Obj({{"path",Str(p)},{"name",Str(base+suffix)},{"version",Num(found.e.version)},{"triangles",Num((double)triangles)}}));
+                if(triangles>bestCount) { bestCount=triangles; preferred=p; }
+            }
+        } catch(std::exception&) {}
+    }
+    J bounds=Arr(), rimAt=Arr(), tyreAt=Arr();
+    for (auto& b:raw::WheelBounds(r,e.version)) {
+        char hash[16]; snprintf(hash,sizeof hash,"%08x",b.bone);
+        bounds.arr.push_back(Obj({{"bone",Str(hash)},{"radius",Num(b.radius)},{"halfWidth",Num(b.halfWidth)}}));
+    }
+    auto recipe=meshes_->special().Recipe(a["path"].str());
+    auto attachments=[](const std::vector<special::WheelAttachment>& src) {
+        J a=Arr();
+        for (auto& w:src) {
+            char hash[16]; snprintf(hash,sizeof hash,"%08x",w.bone);
+            J turn=Arr(); for (float v:w.turn) turn.arr.push_back(Num(v));
+            a.arr.push_back(Obj({{"bone",Str(hash)},{"turn",turn},{"left",Yes(w.left)},{"turned",Yes(w.turned)}}));
+        }
+        return a;
+    };
+    auto hex=[](uint64_t v) { char b[24]; snprintf(b,sizeof b,"%016llx",(unsigned long long)v); return Str(b); };
+    auto wheelResource=[&](uint64_t id) -> J {
+        if (!id) return Str("");
+        const std::string prefix="levels/levels/americas/vehicles/vehicles_wheels/";
+        std::vector<std::string> candidates;
+        if (const char* name=names().Find(id)) candidates.push_back(prefix+name+"_hi");
+        char hash[24]; snprintf(hash,sizeof hash,"#%016llx",(unsigned long long)_byteswap_uint64(id));
+        candidates.push_back(prefix+hash);
+        for (auto& path:candidates) try {
+            auto e=meshes_->files().Resolve(path);
+            if (IsModel(e.version)) return Str(path);
+        } catch (const std::exception&) {}
+        return Str("");
+    };
+    J wheel=Obj({{"found",Yes(recipe.found)},{"rim",hex(recipe.rim)},{"tyre",hex(recipe.tyre)},
+        {"rimPath",wheelResource(recipe.rim)},{"tyrePath",wheelResource(recipe.tyre)},
+        {"rimAt",attachments(recipe.rimAt)},{"tyreAt",attachments(recipe.tyreAt)},
+        {"front",Num(recipe.front)},{"rear",Num(recipe.rear)},{"middle",Num(recipe.middle)},
+        {"unresolved",Num((double)recipe.unresolved)},{"bounds",bounds}});
+    Reply out; out.head=Obj({{"bones",bones},{"levels",levels},{"candidates",candidates},{"preferred",Str(preferred)},{"version",Num(e.version)},{"wheel",wheel}}); return out;
+}
+
 Reply Service::Find(const J& a) {
     std::string text = a["text"].str(); while (!text.empty() && isspace((uint8_t)text.back())) text.pop_back(); while (!text.empty() && isspace((uint8_t)text[0])) text.erase(0, 1); J rows = Arr(); bool more = false;
     auto put = [&](const Placed& p) { rows.arr.push_back(Obj({{"name", Str(p.name)}, {"path", Str(p.path)}, {"drawable", Num(p.drawable)}})); };
@@ -165,7 +329,28 @@ Reply Service::Find(const J& a) {
     Reply r; r.head = Obj({{"rows", rows}, {"more", Yes(more)}}); return r;
 }
 Reply Service::Model(const J& a) {
-    const std::string path = a["path"].str(), given = a["sign"].str(); auto& sp = meshes_->special(); std::vector<J> samples = sp.Texts(path); int sample = a["sample"].i32(); std::string sign; const special::Kit* kit = samples.empty() ? sp.Vehicle(path) : nullptr;
+    const std::string path = a["path"].str(), given = a["sign"].str();
+    // Unnamed vehicle discoverables can contain large, unusually complex
+    // material graphs. Use the bounded geometry reader for their preview.
+    if (a["vehiclePreview"].boolean() && !Last(path).empty() && Last(path)[0] == '#') {
+        rpf9::Entry e;
+        auto data = meshes_->files().Read(path, &e);
+        if (!IsModel(e.version)) throw std::runtime_error("Not a supported drawable");
+        rpf9::Resource resource(std::move(data), e.system);
+        Reply r; J parts = Arr();
+        for (auto& model : raw::Models(resource, e.version, a["lod"].i32(), true)) {
+            for (auto& p : model.parts) {
+                if (p.pos.empty() || p.idx.empty()) continue;
+                auto normals = p.nrm.size() == p.pos.size() ? p.nrm : raw::Normals(p.pos, p.idx);
+                bool uv = p.uv.size() == p.pos.size() / 3 * 2;
+                parts.arr.push_back(Obj({{"vertices", Num(p.pos.size()/3)}, {"triangles", Num(p.idx.size()/3)}, {"uv", Yes(uv)}}));
+                Put(r.bin, p.pos); Put(r.bin, normals); if (uv) Put(r.bin, p.uv); Put(r.bin, p.idx);
+            }
+        }
+        r.head = Obj({{"parts", parts}, {"lod", Num(a["lod"].i32())}, {"geometryPreview", Yes(true)}});
+        return r;
+    }
+    auto& sp = meshes_->special(); std::vector<J> samples = sp.Texts(path); int sample = a["sample"].i32(); std::string sign; const special::Kit* kit = samples.empty() ? sp.Vehicle(path) : nullptr;
     if (kit) { sample = std::clamp(given.empty() ? sample : atoi(given.c_str()), 0, (int)kit->sets.size() - 1); sign = std::to_string(sample); }                       // a vehicle prop: which of its colour sets
     else if (!given.empty()) { const J want = json::Parse(given); size_t i = 0; while (i < samples.size() && !special::Same(samples[i], want)) i++; if (i == samples.size()) { samples.insert(samples.begin(), want); i = 0; } sample = (int)i; }        // the texts of an object chosen in the world view
     if (!samples.empty()) {

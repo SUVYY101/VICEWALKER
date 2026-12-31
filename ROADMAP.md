@@ -34,3 +34,19 @@ See [LIMITATIONS.md](LIMITATIONS.md) for current constraints and [CHANGELOG.md](
 3. ⬜ Resolve the texture name-block discrepancy with authorized reference fixtures.
 4. ⬜ Independently validate one native resource type before enabling export.
 5. ⬜ Evaluate native MLO compatibility only after the minimal resource gate passes.
+
+## Vehicle viewer
+- ✅ Add metadata-backed browser and shared basic model preview.
+- ⬜ Verify native component, material and collision associations before enabling advanced customization.
+- ✅ Inspect per-LOD geometry and material bindings and preview named resource candidates.
+- ⬜ Validate complete Toros and Dominator assemblies against authorized local archives.
+- ⬜ Validate textured thumbnails and capture matched viewport comparisons.
+
+## Phase 71 vehicle fidelity
+
+In progress. Recipe and fragment-bound inspection is available. Verified wheel
+placement, component motion, glass/light semantics and matched visual
+validation remain open. See [vehicle viewer notes](docs/VEHICLE_VIEWER.md).
+
+- Done: live Akane recipe and fragment-bound inspection; Release build and eight regression suites passed.
+- Next: validate wheel resource resolution and placement across vehicle classes before enabling assembly.

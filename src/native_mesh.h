@@ -38,6 +38,17 @@ struct Part { int lod, model, geometry; std::vector<float> pos, nrm, uv; std::ve
 struct Model { bool named = false; uint32_t hash = 0; std::vector<Part> parts; };
 std::vector<Model> Models(const rpf9::Resource& r, int version, int lod, bool looks);      // lod -1: all; looks: with normals, uv and the colour texture's id. Resource types 2, 3, 4
 int Lods(const rpf9::Resource& r, int version);
+struct VehicleLevel {
+    int drawable = 0, lod = 0;
+    size_t vertices = 0, triangles = 0, unreadable = 0;
+    std::map<uint32_t, size_t> shaders;
+    std::map<uint32_t, uint64_t> textures;
+};
+// Counts decoded geometry per drawable and level without assuming level zero is finest.
+std::vector<VehicleLevel> InspectVehicle(const rpf9::Resource& r, int version);
+struct WheelBound { uint32_t bone; float radius, halfWidth; };
+// Fragment physics bounds, when the supported fragment layout is present.
+std::vector<WheelBound> WheelBounds(const rpf9::Resource& r, int version);
 std::vector<std::pair<std::vector<float>, std::vector<int>>> VertexSets(const rpf9::Resource& r);      // type 18: positions, which slots they have
 std::vector<float> Normals(const std::vector<float>& pos, const std::vector<uint32_t>& idx);
 // a character's part (type 4): the finest level of the first drawable, with both UV sets and every texture of its materials

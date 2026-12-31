@@ -2,6 +2,27 @@
 
 Development by suvyy.
 
+## 71. Unreleased — Vehicle dependency research
+
+Update by suvyy.
+
+- Added read-only vehicle recipe and fragment wheel-bound inspection.
+- Indexed recipes by stored model hash and exposed rim, tyre, attachment and candidate resource paths in the Vehicles inspector.
+- Expanded [third-party notices](NOTICES.md) and README credits for the original project and vehicle research references.
+- Windows Release built and all eight regression suites passed. Live Akane inspection exposed recipe references and wheel bounds.
+- Wheel placement, native glass and light parity, and full multi-vehicle validation remain open. See [vehicle viewer notes](docs/VEHICLE_VIEWER.md).
+## 70. Unreleased — Vehicle resource inspection
+
+Update by suvyy.
+
+- Refined vehicle body shader recognition and stored paint configuration selection. Kept reflectors and wheels separate from body paint, and hid the windshield wiper mask in normal previews.
+- Matched the Vehicles viewport to Model's full render resolution and multisampling. Removed its reduced-resolution and throttled preview path.
+- Live checks showed colored Akane and Toros previews. Toros high and mid decode to 172,705 and 93,579 triangles respectively. Complete wheel assembly and native material parity remain unverified.
+
+1. Added per-drawable and per-LOD geometry counts, unreadable-part reporting, and shader and texture binding inspection.
+2. Select the most detailed fully decoded level of the first drawable by triangle count. Added separate previews for same-directory name candidates.
+3. Added synthetic LOD selection tests. Full component assembly and live Toros/Dominator validation remain unverified. See [vehicle viewer notes](docs/VEHICLE_VIEWER.md).
+
 ## 01. Unreleased — Phase 1 world editor
 
 1. Added a separate world project layer with transform overrides, duplicates, catalog placement, hiding and removal.
@@ -626,3 +647,15 @@ Update by suvyy.
 2. Added opt-in eyewear transmission and packed accessory map previews, plus material inspection modes.
 3. Captured matched body, face and watch comparisons. The transmission and packed-channel interpretations remain experimental.
 4. Built Windows Release and passed all seven regression suites. See [accessory research](docs/ACCESSORY_MATERIAL_RESEARCH.md).
+
+## 69. Unreleased — Vehicle browser and basic preview
+
+Update by suvyy.
+
+1. Added a Vehicles workspace with searchable paint-kit-backed model discovery and asynchronous cached geometry thumbnails.
+2. Reused the model preview for orbit, pan, zoom, LOD, wireframe, paint-kit previews and authorized OBJ/GLB export. Added axis views and bone inspection.
+3. Built Windows Release and passed all eight regression suites, including synthetic thumbnail tests.
+4. Native vehicle coverage and live appearance remain unverified. Advanced customization and native export remain disabled. See [vehicle viewer notes](docs/VEHICLE_VIEWER.md).
+5. Expanded discovery to selected vehicle directories, excluding general furniture directories. Added optional unresolved hashes and other vehicle assets filters.
+6. Added a geometry-only fallback for hashed vehicle previews. Live-tested the first hash with camera controls and All/None part visibility. Native materials remain unavailable in that fallback.
+7. Corrected vehicle discovery to include base drawables in vehicle directories, including Buffalo and Buffalo6. Separated Cars, Other vehicles and Vehicle parts using directory and naming conventions. Live-tested the Buffalo drawable.

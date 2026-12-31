@@ -2,6 +2,12 @@
 
 Development by suvyy.
 
+## Phase 70 — Vehicle assembly
+
+Body paint now appears on tested Akane and Toros previews. Wheel assembly, glass, liveries, native paint finish parameters and complete texture bindings remain incomplete or unverified. The texture atlas index covers supported local TTPF stores. See [vehicle viewer notes](docs/VEHICLE_VIEWER.md).
+
+Vehicle inspection reports decoded geometry and bindings. Complete assembly requires verified component references and transforms. Wheels, interiors, lights and collision associations remain unverified. The local archive probe returned no indexed rows, so matched screenshots and Toros/Dominator measurements are pending an archive-capable build. Thumbnails remain geometry-only.
+
 1. **Native export** — Original archives remain read-only. LWResource and LWRS are editor-owned formats. Native game serialization and compatibility are unverified and export is disabled.
 2. **Resource graph** — Indexes project resources and references. It does not yet scan all native archives or resolve every native dependency and unknown field.
 3. **Map collections** — Streaming margins are visualization settings. They do not change native streaming behavior.
@@ -29,3 +35,16 @@ Development by suvyy.
 8. **Motion validation** — Orbit and zoom benchmarks exercise continuous movement. Pixel-level temporal shimmer remains unquantified. Single-run timings vary with frame pacing.
 
 See [ROADMAP.md](ROADMAP.md) for planned work and [CHANGELOG.md](CHANGELOG.md) for history.
+
+## Phase 69 — Vehicles
+The browser currently covers models matched to existing paint kits. Native component semantics, vehicle-specific shaders, contact shadows and advanced customization remain unverified. See [vehicle viewer](docs/VEHICLE_VIEWER.md).
+
+## Vehicle assembly research
+
+Phase 71 exposes read-only recipe references and supported fragment bounds.
+Complete wheel fitting, verified movable components, native glass/light
+interpretation and matched screenshots across the requested vehicle classes
+remain unverified. Hardware frame-time and VRAM comparisons are outstanding.
+See [vehicle viewer notes](docs/VEHICLE_VIEWER.md).
+
+The Phase 71 live Akane check verified recipe references and four fragment bounds. Candidate resource paths require further validation. No wheel fitting or verified moving components are enabled. The eight passing regression suites do not establish native material parity.

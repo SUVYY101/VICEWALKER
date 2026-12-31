@@ -53,6 +53,7 @@ extern std::string g_gpuName, g_apiName;
 #include "resource_description.h"
 #include "project_resource.h"
 #include "perf.h"
+#include "vehicle_preview.h"
 #include "ttpf.h"
 
 using ttpf::Utf8;
@@ -155,12 +156,32 @@ struct State {
     std::vector<ModelRow> mvRows; ModelRow mvModel{"", "", -1};
     std::vector<MeshPart> mvExportParts;
     std::vector<ModelPart> mvParts; std::vector<int> mvLods; std::vector<std::string> mvDrawables, mvTexts;
-    int mvLod = 0, mvLodShown = 0, mvSample = 0, mvBoards = 0, mvHidden = 0, mvGen = 0, mvLoading = 0; bool mvStandins = false, mvAuto = false;
+    int mvLod = 0, mvLodShown = 0, mvSample = 0, mvBoards = 0, mvHidden = 0, mvGen = 0, mvLoading = 0; bool mvStandins = false, mvAuto = false, mvVehicle = false, mvGeometryPreview = false;
     std::string mvErr; float mvMin[3] = {}, mvMax[3] = {}; size_t mvVerts = 0, mvTris = 0;
     std::string mvSign;      // texts of the entity picked in the world view (JSON), until the service has found them
     bool mvCamSet = false; float mvCam[6] = {110, -12, 0};      // command line: yaw, pitch, distance (0: fit), point looked at
 };
 State S;
+
+struct VehicleBrowser {
+    struct Row { std::string name, path, hash; int category=2; };
+    struct Thumb { GpuTex tex; bool failed=false; int last=0; };
+    std::vector<Row> rows;
+    std::map<int, Thumb> thumbs;
+    char search[160]="";
+    std::string error, selected, source;
+    struct Bone { std::string name, hash; int parent; };
+    std::vector<Bone> bones;
+    json::Value inspection;
+    std::string boneError; bool bonesLoading=false;
+    bool requested=false, loading=false, thumbBusy=false, showHashes=false;
+    int category=0;
+    void Clear() {
+        for(auto& t:thumbs) t.second.tex.Release();
+        thumbs.clear(); rows.clear(); bones.clear(); inspection={}; boneError.clear(); bonesLoading=false; error.clear(); selected.clear(); source.clear(); search[0]=0;
+        requested=loading=thumbBusy=false;
+    }
+} V;
 
 // Threads that read the world's models (native_mesh.h). They stay behind the drawing thread
 struct NativePool {
@@ -310,6 +331,7 @@ void PrepareTables(const std::map<std::string, std::wstring>& archives) {
     std::string error; for (auto& w : work) try { w.get(); } catch (std::exception& e) { error = e.what(); } if (!error.empty()) throw std::runtime_error("The list of the game's files could not be written to " + Utf8(own) + ": " + error);
 }
 void StartFiles() {
+    V.Clear();
     ResetTree(); S.started = true; S.native.reset(); S.files.reset(); S.meshes.reset(); S.filesError.clear();
     std::error_code ec; auto& game = S.cfg.b.game;
     if (!game.empty()) game = Nearby(game, L"common.rpf", {L"game", L"Content"});      // the textures are looked for right in it
@@ -1949,10 +1971,11 @@ static void ModelLoad(bool reframe) {
     int g = ++S.mvGen;
     S.mvLoading++; S.mvErr.clear();
     std::string args = "\"path\":" + json::Quote(S.mvModel.path) + ",\"drawable\":" + std::to_string(S.mvModel.drawable) + ",\"lod\":" + std::to_string(S.mvLod) +
-                       (S.mvSign.empty() ? "" : ",\"sign\":" + json::Quote(S.mvSign)) + ",\"sample\":" + std::to_string(S.mvSample) + ",\"text\":" + json::Quote(S.mvText) + (S.mvStandins ? ",\"standins\":true" : "");
+                       (S.mvSign.empty() ? "" : ",\"sign\":" + json::Quote(S.mvSign)) + ",\"sample\":" + std::to_string(S.mvSample) + ",\"text\":" + json::Quote(S.mvText) + (S.mvStandins ? ",\"standins\":true" : "") + (S.mvVehicle ? ",\"vehiclePreview\":true" : "");
     Ask("model_mesh", args, [g, reframe](Reply& r) {
         S.mvLoading--;
         if (g != S.mvGen) return;
+        S.mvGeometryPreview = r.head["geometryPreview"].boolean();
         S.mvExportParts.clear(); S.mvParts.clear(); S.mvLods.clear(); S.mvDrawables.clear(); S.mvTexts.clear(); S.mvVerts = S.mvTris = 0;
         std::vector<WorldPart> parts;
         try { if (r.ok) parts = ParseParts(r); else S.mvErr = r.error; } catch (std::exception& e) { S.mvErr = e.what(); }
@@ -2023,8 +2046,9 @@ static void EnsureModelViewer() {
         S.mv.fog=S.mv.water=S.mv.grass=false;
     }
 }
-static void ModelOpen(const State::ModelRow& row, const std::string& sign = "") {
+static void ModelOpen(const State::ModelRow& row, const std::string& sign = "", bool vehicle = false) {
     showingCollisionModel=false;
+    S.mvVehicle=vehicle;
     S.mvModel = row; S.mvSign = sign; S.mvLod = 0; S.mvSample = 0; S.mvText[0] = 0;
     S.mvCamSet = false; S.mvCam[2] = 0;                    // the command line's camera was for its own model
     ModelLoad(true);
@@ -2184,7 +2208,7 @@ static void DrawModelList() {
     if (open >= 0) { State::ModelRow row = S.mvRows[open]; ModelOpen(row); }
     ImGui::EndChild();
 }
-static void DrawModelView() {
+static void DrawModelView(bool vehicle = false) {
     WorldView& w = S.mv;
     if(!showingCollisionModel) {
     ImGui::AlignTextToFramePadding(); ImGui::TextColored(C_DIM, "LOD"); ImGui::SameLine(); ImGui::SetNextItemWidth(60);
@@ -2259,6 +2283,7 @@ static void DrawModelView() {
         CenterMessage(dl, p0, sz, S.mvLoading ? "Reading model..." : !S.mvErr.empty() ? S.mvErr : "Type a model's name on the left and press Enter.", S.mvErr.empty() ? IM_COL32(200, 205, 215, 255) : IM_COL32(230, 100, 107, 255));
         return;
     }
+    // Use the same resolution, antialiasing and texture readiness path as Model.
     w.Draw(sz.x, sz.y);
     char st[256];
     snprintf(st, sizeof st, "%s   LOD %d   %zu vertices   %zu triangles   %.2f x %.2f x %.2f m", S.mvModel.name.c_str(), S.mvLodShown, S.mvVerts, S.mvTris,
@@ -2267,6 +2292,7 @@ static void DrawModelView() {
     float yd = fmodf(w.yaw * 57.29578f, 360.0f); if (yd < 0) yd += 360;
     snprintf(st, sizeof st, "--model-cam %.0f,%.0f,%.2f,%.2f,%.2f,%.2f", yd, w.pitch * 57.29578f, w.orbitDist, w.target[0], w.target[1], w.target[2]);
     dl->AddText(ImVec2(p0.x + 10, p0.y + 26), IM_COL32(160, 166, 176, 220), st);
+    if (S.mvGeometryPreview) dl->AddText(ImVec2(p0.x + 10, p0.y + 44), IM_COL32(235, 190, 110, 255), "Geometry preview only - materials unavailable");
     dl->AddText(ImVec2(p0.x + 10, p0.y + sz.y - 24), IM_COL32(160, 166, 176, 200), "Left drag: turn   Right drag (or Shift+left): move   Wheel: zoom   F: fit");
     if (S.mvLoading) CenterMessage(dl, p0, sz, "Reading model...", IM_COL32(230, 235, 245, 255));
 }
@@ -2893,6 +2919,182 @@ void Rpf9ClothesDraw(float h) {
     DrawSettings();
 }
 
+static void OpenVehiclePreview(const State::ModelRow& row, bool preserveSource=false) {
+    if(!preserveSource) V.source=row.path;
+    V.selected=row.path;
+    V.bones.clear(); V.inspection={}; V.boneError.clear(); V.bonesLoading=true;
+    ModelOpen(row,"",true);
+    const std::string path=row.path;
+    Ask("vehicle_info","\"path\":"+json::Quote(path),[path](Reply& r) {
+        if(V.selected!=path) return;
+        V.bonesLoading=false;
+        if(!r.ok) { V.boneError=r.error; return; }
+        V.inspection=r.head;
+        const std::string preferred=r.head["preferred"].str();
+        if(!preferred.empty() && preferred!=path && S.mvVehicle && S.mvModel.path==path) {
+            OpenVehiclePreview({preferred.substr(preferred.find_last_of('/')+1),preferred,-1},true);
+            return;
+        }
+        for(auto& b:r.head["bones"].arr) V.bones.push_back({b["name"].str(),b["hash"].str(),b["parent"].i32(-1)});
+        std::vector<vehicle_preview::LevelCount> levels;
+        for(auto& l:r.head["levels"].arr)
+            levels.push_back({l["drawable"].i32(),l["lod"].i32(),l["triangles"].i64(),(size_t)l["unreadable"].i32()});
+        int best=vehicle_preview::FinestLevel(levels,0);
+        if(best>=0 && best!=S.mvLod && S.mvVehicle && S.mvModel.path==path && S.mvLod==0) {
+            S.mvLod=best; ModelLoad(true);
+        }
+    },"vehicle-info");
+}
+static void DrawVehicleBrowser() {
+    SectionTitle("VEHICLES");
+    ImGui::InputTextWithHint("##vehicle-search","Name or hash",V.search,sizeof V.search);
+    ImGui::Checkbox("Show unresolved hashes",&V.showHashes);
+    ImGui::SetNextItemWidth(-1);
+    const char* categories[]={"Cars","Other vehicles","Vehicle parts"};
+    ImGui::Combo("##vehicle-category",&V.category,categories,3);
+    if(!S.files) { ImGui::TextWrapped("Open an authorized game folder in Settings."); return; }
+    if(!V.requested) {
+        V.requested=V.loading=true;
+        Ask("vehicles","",[](Reply& r) {
+            V.loading=false;
+            if(!r.ok) { V.error=r.error; return; }
+            for(auto& q:r.head["rows"].arr) V.rows.push_back({q["name"].str(),q["path"].str(),q["hash"].str(),q["category"].i32()});
+        },"vehicle-list");
+    }
+    if(V.loading) { ImGui::TextColored(C_DIM,"Indexing vehicle metadata..."); return; }
+    if(!V.error.empty()) { ImGui::TextWrapped("Vehicle index unavailable: %s",V.error.c_str()); return; }
+    std::vector<int> filtered;
+    const std::string q=Lower(V.search);
+    for(int i=0;i<(int)V.rows.size();++i) {
+        if(V.rows[i].category==V.category &&
+           (V.showHashes || V.rows[i].name.empty() || V.rows[i].name[0]!='#') &&
+           (q.empty() || Lower(V.rows[i].name).find(q)!=std::string::npos || V.rows[i].hash.find(q)!=std::string::npos))
+            filtered.push_back(i);
+    }
+    ImGui::TextColored(C_DIM,"%zu assets",filtered.size());
+    if(V.rows.empty()) ImGui::TextWrapped("No matching paint-kit metadata and drawables found.");
+    ImGui::BeginChild("vehicle-list");
+    ImGuiListClipper clip;
+    const float rowH=vehicle_preview::Height+8.0f;
+    clip.Begin((int)filtered.size(),rowH+ImGui::GetStyle().ItemSpacing.y);
+    while(clip.Step()) for(int j=clip.DisplayStart;j<clip.DisplayEnd;++j) {
+        int i=filtered[j]; auto& row=V.rows[i]; auto& thumb=V.thumbs[i];
+        thumb.last=ImGui::GetFrameCount();
+        if(!thumb.tex.srv && !thumb.failed && !V.thumbBusy) {
+            V.thumbBusy=true;
+            Ask("vehicle_thumb","\"path\":"+json::Quote(row.path),[i](Reply& r) {
+                V.thumbBusy=false;
+                auto it=V.thumbs.find(i); if(it==V.thumbs.end()) return;
+                if(r.ok && r.bin.size()==vehicle_preview::Width*vehicle_preview::Height*4 && g_dev)
+                    it->second.tex.Upload(r.bin.data(),vehicle_preview::Width,vehicle_preview::Height);
+                it->second.failed=!it->second.tex.srv;
+            },"vehicle-thumb");
+        }
+        ImGui::PushID(i);
+        ImVec2 p=ImGui::GetCursorScreenPos();
+        bool selected=V.source==row.path;
+        if(ImGui::Selectable("##vehicle",selected,0,ImVec2(0,rowH))) {
+            OpenVehiclePreview({row.name,row.path,-1});
+        }
+        ImDrawList* dl=ImGui::GetWindowDrawList();
+        ImVec2 a(p.x+3,p.y+4), b(a.x+vehicle_preview::Width,a.y+vehicle_preview::Height);
+        if(thumb.tex.srv) dl->AddImage(thumb.tex.Ref(),a,b);
+        else { dl->AddRectFilled(a,b,IM_COL32(44,49,57,255)); dl->AddText(ImVec2(a.x+8,a.y+40),IM_COL32(160,165,175,255),thumb.failed?"Unavailable":"Loading..."); }
+        float x=b.x+8;
+        dl->PushClipRect(ImVec2(x,p.y),ImVec2(ImGui::GetWindowPos().x+ImGui::GetWindowWidth()-8,p.y+rowH),true);
+        dl->AddText(ImVec2(x,p.y+12),IM_COL32(225,229,236,255),row.name.c_str());
+        dl->AddText(ImVec2(x,p.y+34),IM_COL32(150,158,170,255),row.hash.c_str());
+        dl->PopClipRect();
+        if(ImGui::IsItemHovered()) ImGui::SetTooltip("%s",row.path.c_str());
+        ImGui::PopID();
+    }
+    ImGui::EndChild();
+    // Keep GPU thumbnails bounded. Disk thumbnails remain available for reloading.
+    if(V.thumbs.size()>128) for(auto it=V.thumbs.begin();it!=V.thumbs.end() && V.thumbs.size()>96;) {
+        if(ImGui::GetFrameCount()-it->second.last>3 && it->second.tex.srv) {
+            it->second.tex.Release(); it=V.thumbs.erase(it);
+        } else ++it;
+    }
+}
+
+void Rpf9VehiclesDraw(float h) {
+    S.inWorld=S.inClothes=false; S.inModel=true;
+    EnsureModelViewer(); Rpf9Frame();
+    if(!V.selected.empty() && S.mvModel.path!=V.selected)
+        for(auto& row:V.rows) if(row.path==V.selected) { ModelOpen({row.name,row.path,-1},"",true); break; }
+    float left=340, right=300, sp=ImGui::GetStyle().ItemSpacing.x;
+    ImGui::BeginChild("vehicle-browser",ImVec2(left,h),ImGuiChildFlags_Borders);
+    DrawVehicleBrowser(); ImGui::EndChild(); ImGui::SameLine();
+    float center=std::max(20.0f,ImGui::GetContentRegionAvail().x-right-sp);
+    ImGui::BeginChild("vehicle-view",ImVec2(center,h),ImGuiChildFlags_Borders,ImGuiWindowFlags_NoScrollbar|ImGuiWindowFlags_NoScrollWithMouse);
+    if(!S.mv.empty()) {
+        // These are viewer axes. Native vehicle forward direction is not inferred.
+        if(ImGui::SmallButton("+X")) S.mv.Frame(S.mvMin,S.mvMax,0,0);
+        ImGui::SameLine(); if(ImGui::SmallButton("-X")) S.mv.Frame(S.mvMin,S.mvMax,180,0);
+        ImGui::SameLine(); if(ImGui::SmallButton("+Y")) S.mv.Frame(S.mvMin,S.mvMax,90,0);
+        ImGui::SameLine(); if(ImGui::SmallButton("-Y")) S.mv.Frame(S.mvMin,S.mvMax,-90,0);
+        ImGui::SameLine(); if(ImGui::SmallButton("Top")) S.mv.Frame(S.mvMin,S.mvMax,90,89);
+    }
+    if(V.selected.empty()) ImGui::TextColored(C_DIM,"Select a vehicle from the browser.");
+    else DrawModelView(true);
+    ImGui::EndChild(); ImGui::SameLine();
+    ImGui::BeginChild("vehicle-parts",ImVec2(right,h),ImGuiChildFlags_Borders);
+    if(ImGui::CollapsingHeader("Wheel dependencies")) {
+        const auto& w=V.inspection["wheel"];
+        if(V.bonesLoading) ImGui::TextColored(C_DIM,"Reading vehicle metadata...");
+        else if(!w["found"].boolean()) ImGui::TextWrapped("No matching vehicle recipe was resolved.");
+        else {
+            ImGui::TextWrapped("Rim: %s",w["rim"].str().c_str());
+            ImGui::TextWrapped("%s",w["rimPath"].str().empty()?"Resource not resolved":w["rimPath"].str().c_str());
+            ImGui::TextWrapped("Tyre: %s",w["tyre"].str().c_str());
+            ImGui::TextWrapped("%s",w["tyrePath"].str().empty()?"Resource not resolved":w["tyrePath"].str().c_str());
+            ImGui::Text("Rim attachments: %zu",w["rimAt"].arr.size());
+            ImGui::Text("Tyre attachments: %zu",w["tyreAt"].arr.size());
+            if(w["unresolved"].i32()) ImGui::TextColored(C_DIM,"%d unresolved references",w["unresolved"].i32());
+        }
+        for(const auto& b:w["bounds"].arr)
+            ImGui::Text("Bone %s  R %.3f  half W %.3f",b["bone"].str().c_str(),(double)b["radius"].n,(double)b["halfWidth"].n);
+        ImGui::TextWrapped("Recipe inspection only. Wheel placement is not yet enabled.");
+    }
+    if(ImGui::CollapsingHeader("Resource inspection")) {
+        if(V.bonesLoading) ImGui::TextColored(C_DIM,"Inspecting resource...");
+        for(auto& l:V.inspection["levels"].arr) {
+            ImGui::Text("Drawable %d / LOD %d",l["drawable"].i32(),l["lod"].i32());
+            ImGui::TextColored(C_DIM,"%lld triangles / %lld vertices",(long long)l["triangles"].i64(),(long long)l["vertices"].i64());
+            if(l["unreadable"].i32()) ImGui::TextColored(C_DIM,"%d unreadable parts",l["unreadable"].i32());
+            for(auto& s:l["shaders"].arr) ImGui::Text("Shader %s (%d)",s["id"].str().c_str(),s["parts"].i32());
+            if(ImGui::TreeNode("Texture bindings")) {
+                for(auto& t:l["textures"].arr) ImGui::Text("%s  %s",t["slot"].str().c_str(),t["id"].str().c_str());
+                ImGui::TreePop();
+            }
+        }
+        std::string candidateName, candidatePath;
+        for(auto& c:V.inspection["candidates"].arr) {
+            ImGui::PushID(c["path"].str().c_str());
+            ImGui::TextWrapped("Name candidate: %s",c["path"].str().c_str());
+            if(ImGui::SmallButton("Preview candidate")) {
+                auto name=c["name"].str(), path=c["path"].str();
+                candidateName=name; candidatePath=path;
+            }
+            ImGui::PopID();
+        }
+        if(!candidatePath.empty()) OpenVehiclePreview({candidateName,candidatePath,-1},true);
+        ImGui::TextColored(C_DIM,"Component links require verified metadata.");
+    }
+    if(ImGui::CollapsingHeader("Skeleton")) {
+        if(V.bonesLoading) ImGui::TextColored(C_DIM,"Reading bones...");
+        else if(!V.boneError.empty()) ImGui::TextWrapped("%s",V.boneError.c_str());
+        else if(V.bones.empty()) ImGui::TextColored(C_DIM,"No supported skeleton found.");
+        for(size_t i=0;i<V.bones.size();++i) {
+            auto& b=V.bones[i];
+            ImGui::Text("%zu  %s",i,b.name.c_str());
+            ImGui::TextColored(C_DIM,"    %s  parent %d",b.hash.c_str(),b.parent);
+        }
+    }
+    DrawModelParts();
+    ImGui::EndChild(); DrawSettings();
+}
+
 void Rpf9WorldDraw(float h) {
     S.inModel = S.inClothes = false;
     S.inWorld = true;
@@ -3205,6 +3407,7 @@ bool Rpf9Busy() {
 
 void Rpf9Shutdown() {
     clothes::Shutdown();
+    V.Clear();
     S.worldSteps.stop = true; for (auto& x : S.fromFiles) x.f.wait();
     if (S.worldIndex.valid()) S.worldIndex.wait();
     if (S.worldBuild.valid()) S.worldBuild.wait();

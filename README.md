@@ -232,3 +232,10 @@ Apache-2.0, with further notices in `third_party/bcpack-rs`). Parts derived from
 
 
 
+
+Vehicle research references include [OpenSix](https://github.com/mybugga/OpenSix),
+[OpenVI by TheoBIET](https://github.com/TheoBIET/OpenVI),
+[SixNG](https://github.com/holdmysocks/SixNG),
+[openRAGE](https://github.com/Two-Play/openRAGE) and
+[ViceViewerVI](https://github.com/rpfexplorer/ViceViewerVI).
+See [NOTICES.md](NOTICES.md) for attribution and license details.

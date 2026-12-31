@@ -28,7 +28,7 @@ bool Same(const json::Value& a, const json::Value& b) {
 }
 
 // ============================================================ vehicle props (see the head of scripts/openvi_vehicles.py for how the game does it)
-constexpr int kKitVersion = 1;
+constexpr int kKitVersion = 4;
 constexpr uint32_t kName = 0xE6E17F14, kLink = 0xF9749148, kKit = 0xF14244FD, kDefault = 0xE4DF46D5;
 enum Kind : uint32_t { COLOUR = 0xF1379639, PLAIN = 0xE50EFCDE, SHINE = 0x307F162C, COAT = 0x2B84F07E, SURFACE = 0x9E4DE959, WEARS = 0x1B1A2E6C, WEAR = 0xCC518AF0, AGE = 0xFE5D32E7, MASK = 0x3539C333 };
 static const uint32_t kKinds[] = {COLOUR, PLAIN, SHINE, COAT, SURFACE, WEARS, WEAR, AGE, MASK};
@@ -97,10 +97,28 @@ static Kits Build(rpf9::Archives& files, const world_index::Paths& paths) {
     auto keep = [&](const Data& x) { for (auto& r : records(x)) if (auto it = numbers.find(r.type()); it != numbers.end()) it->second.try_emplace(r.u(kName), ReadRec(r)); };
     auto holds = [](const std::vector<uint8_t>& d, uint64_t v, size_t n) { return std::search(d.begin(), d.end(), (const uint8_t*)&v, (const uint8_t*)&v + n) != d.end(); };
     { rpf9::Entry e; const std::string p = "data/#d558a75e9e420947"; e = files.Resolve(p); keep(*open("data", e)); }
+    std::unordered_map<uint32_t, std::vector<uint32_t>> bodyColours;
     std::vector<std::pair<uint64_t, uint64_t>> props; std::unordered_map<uint64_t, size_t> at; std::vector<rpf9::Archives::Row> holders;
     for (auto& r : files.All({11}, paths.names, "packs")) {
         if (!Starts(r.path, "packs/packs/base/data/vehicles/vehicle_metadata/") || r.e.decoded > 4 << 20) continue;       // the large ones repeat what the small ones hold
         auto x = open("packs", r.e);
+        // Configuration records carry the model's stored body colour.
+        if (holds(x->d, 0x51019114, 4)) {
+            const auto* schema = x->f->Find(0x51019114);
+            if (schema && schema->size) for (const auto& block : x->f->blocks) {
+                if (block.type != schema->name) continue;
+                for (size_t off = 0; off + schema->size <= block.size; off += schema->size) {
+                    Obj o{x->f.get(), schema, block.pos + off};
+                    if (!o.has(0xFB1F80FF) || !o.has(0x5BDC13E3)) continue;
+                    const auto model = (uint32_t)o.u(0xFB1F80FF), colour = (uint32_t)o.u(0x5BDC13E3);
+                    if (model && (colour & 0xFFFFFF)) {
+                        auto& colours = bodyColours[model];
+                        if (colours.size() < 64 && std::find(colours.begin(), colours.end(), colour & 0xFFFFFF) == colours.end())
+                            colours.push_back(colour & 0xFFFFFF);
+                    }
+                }
+            }
+        }
         if (holds(x->d, kLink, 4)) for (auto& o : records(*x)) if (o.type() == kLink) for (uint64_t p : Names64(o, 0x8856F65A)) { const uint64_t kit = o.u(0xCFF74A31); auto [it, fresh] = at.try_emplace(p, props.size()); if (fresh) props.push_back({p, kit}); else props[it->second].second = kit; }
         if (holds(x->d, kKit, 4)) holders.push_back(r); else if (std::any_of(std::begin(kKinds), std::end(kKinds), [&](uint32_t k) { return holds(x->d, k, 4); })) keep(*x);
     }
@@ -135,12 +153,33 @@ static Kits Build(rpf9::Archives& files, const world_index::Paths& paths) {
         }
         if (!kit.sets.empty()) out[prop] = std::move(kit);
     }
+    // A preview-only finish for configurations without a world-prop paint kit.
+    // Stored colour has red in the low byte. Finish parameters are approximate.
+    for (auto& [model, colours] : bodyColours) {
+        // Prefer a chromatic stored configuration for the initial preview.
+        auto chromatic = [](uint32_t c) {
+            int r = c & 255, g = (c >> 8) & 255, b = (c >> 16) & 255;
+            return std::max({r,g,b}) - std::min({r,g,b}) >= 32 && std::max({r,g,b}) >= 48;
+        };
+        auto first = std::find_if(colours.begin(), colours.end(), chromatic);
+        if (first != colours.end()) std::rotate(colours.begin(), first, first + 1);
+        Kit kit;
+        for (uint32_t colour : colours) {
+            std::vector<float> mat(40, 0);
+            for (int c = 0; c < 3; c++) mat[c] = ((colour >> (8*c)) & 255) / 255.f;
+            mat[3] = 0.65f; mat[4] = 0.35f; mat[5] = 0.65f;
+            mat[6] = 0.22f; mat[7] = 0.30f; mat[8] = 1.f; mat[12] = 0.18f;
+            kit.sets.push_back({(int)kit.mats.size()}); kit.mats.push_back(std::move(mat));
+        }
+        out.try_emplace(0xFFFFFFFF00000000ull | model, std::move(kit));
+    }
     return out;
 }
 
 static void Keep(const fs::path& file, const std::string& text) {
     const fs::path part = file.wstring() + L"." + std::to_wstring(GetCurrentProcessId()) + L".part"; std::error_code ec; fs::create_directories(file.parent_path(), ec);
-    { std::ofstream o(part, std::ios::binary); o << text; o.close(); if (!o) { fs::remove(part, ec); return; } } fs::rename(part, file, ec);
+    { std::ofstream o(part, std::ios::binary); o << text; o.close(); if (!o) { fs::remove(part, ec); return; } }
+    if (!MoveFileExW(part.c_str(), file.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) fs::remove(part, ec);
 }
 static bool Kept(const fs::path& file, const std::string& stamp, json::Value& v) {
     std::ifstream f(file, std::ios::binary); std::string s; if (!f || !std::getline(f, s) || s != stamp) return false;
@@ -168,7 +207,25 @@ std::shared_ptr<const Kits> Vehicles(rpf9::Archives& files, const world_index::P
 }
 const Kit* Find(const Kits& kits, const std::string& path) {
     const std::string l = Label(path); const uint64_t h = !l.empty() && l[0] == '#' ? _byteswap_uint64(strtoull(l.c_str() + 1, nullptr, 16)) : rpf9::NameHash(l);
-    auto it = kits.find(h); if (it == kits.end()) it = kits.find(_byteswap_uint64(h)); return it == kits.end() ? nullptr : &it->second;
+    auto it = kits.find(h); if (it == kits.end()) it = kits.find(_byteswap_uint64(h));
+    // High and mid detail drawables share the base vehicle's paint kit.
+    if(it==kits.end()) for(const char* suffix : {"_hi","_mid"}) {
+        const size_t n=strlen(suffix);
+        if(l.size()>n && l.compare(l.size()-n,n,suffix)==0) {
+            const uint64_t base=rpf9::NameHash(l.substr(0,l.size()-n));
+            it=kits.find(base); if(it==kits.end()) it=kits.find(_byteswap_uint64(base));
+            if(it!=kits.end()) break;
+        }
+    }
+    if (it == kits.end()) {
+        std::string base = l;
+        for (const char* suffix : {"_hi", "_mid"}) {
+            size_t n = strlen(suffix);
+            if (base.size() > n && base.compare(base.size()-n,n,suffix)==0) { base.resize(base.size()-n); break; }
+        }
+        it = kits.find(0xFFFFFFFF00000000ull | pres::File::Joaat(base));
+    }
+    return it == kits.end() ? nullptr : &it->second;
 }
 
 // ============================================================ the fonts of signs: tables of glyphs, whose pictures are an atlas texture named like the font
@@ -283,6 +340,131 @@ const std::vector<json::Value>& Special::Texts(const std::string& path) {
 const Kit* Special::Vehicle(const std::string& path) {
     std::lock_guard<std::mutex> l(m_); if (!kits_) { try { kits_ = Vehicles(files_, paths_); } catch (std::exception&) { kits_ = std::make_shared<Kits>(); } }      // grey boats are better than no map
     return Find(*kits_, path);
+}
+
+WheelRecipe Special::Recipe(const std::string& path) {
+    std::lock_guard<std::mutex> lock(m_);
+    std::string stem=Label(path);
+    for (const char* suffix : {"_hi","_mid"}) {
+        size_t n=strlen(suffix);
+        if (stem.size()>n && stem.compare(stem.size()-n,n,suffix)==0) { stem.resize(stem.size()-n); break; }
+    }
+    if (auto it=recipes_.find(stem); it!=recipes_.end()) return it->second;
+    WheelRecipe result;
+    if (!recipeIndexRead_) {
+        for (auto& row : files_.All({11},paths_.names,"packs")) {
+            if (!Starts(row.path,"packs/packs/base/data/vehicles/vehicle_metadata/") || row.e.decoded>4<<20) continue;
+            try {
+                auto bytes=files_.Read("packs",row.e);
+                auto contains=[&](uint32_t n) {
+                    const auto* p=(const uint8_t*)&n;
+                    return std::search(bytes.begin(),bytes.end(),p,p+4)!=bytes.end();
+                };
+                if (!contains(0x51019114) && !contains(0x0CAEF606) && !contains(0xF5E9D7DF)) continue;
+                File f(bytes,row.e.system);
+                const auto* schema=f.Find(0x51019114);
+                std::set<uint32_t> models;
+                size_t index=recipeFiles_.size();
+                if (schema && schema->size) for (auto& block:f.blocks) if (block.type==schema->name)
+                    for (size_t off=0;off+schema->size<=block.size;off+=schema->size) {
+                        Obj o{&f,schema,block.pos+off};
+                        uint32_t model=(uint32_t)o.u(0xFB1F80FF);
+                        if (model) models.insert(model);
+                    }
+                if (!models.empty()) {
+                    recipeFiles_.push_back(std::move(row));
+                    for (uint32_t model:models) recipeModels_[model].push_back(index);
+                }
+                else if (std::any_of(f.blocks.begin(),f.blocks.end(),[](const File::Block& b) {
+                    return b.type==0x0CAEF606 || b.type==0xF5E9D7DF;
+                })) {
+                    recipeCommon_.push_back(index); recipeFiles_.push_back(std::move(row));
+                }
+            } catch (const std::exception&) { /* An unreadable file cannot supply a verified recipe. */ }
+        }
+        recipeIndexRead_=true;
+    }
+    // Metadata names are only a way to locate candidate files. The recipe's
+    // model hash must still match the selected vehicle.
+    struct Data { std::vector<uint8_t> bytes; std::unique_ptr<File> file; };
+    std::vector<std::unique_ptr<Data>> data;
+    auto read=[&](const rpf9::Archives::Row& row) {
+        auto d=std::make_unique<Data>();
+        d->bytes=files_.Read("packs",row.e);
+        d->file=std::make_unique<File>(d->bytes,row.e.system);
+        data.push_back(std::move(d));
+    };
+    try {
+        auto it=recipeModels_.find(rpf9::Joaat(stem));
+        if (it!=recipeModels_.end()) for (size_t i:it->second) read(recipeFiles_[i]);
+        const size_t local=data.size();
+        if (local) for (size_t i:recipeCommon_) read(recipeFiles_[i]);
+        constexpr uint32_t recipe=0x51019114, part=0x0CAEF606, element=0x77F2B89E,
+            set=0xF5E9D7DF, attach=0xCFFA35BD, info=0xE59AA857;
+        std::unordered_map<uint32_t,Obj> records;
+        Obj selected;
+        uint32_t model=rpf9::Joaat(stem);
+        for (size_t di=0;di<data.size();di++) {
+            File& f=*data[di]->file;
+            for (auto& block:f.blocks) {
+                const auto* schema=f.Find(block.type);
+                if (!schema || !schema->size || block.size<schema->size) continue;
+                if (block.type!=recipe && block.type!=part && block.type!=element &&
+                    block.type!=set && block.type!=attach && block.type!=info) continue;
+                for (size_t off=0;off+schema->size<=block.size;off+=schema->size) {
+                    Obj o{&f,schema,block.pos+off};
+                    if (block.type==recipe && di<local && !selected && o.u(0xFB1F80FF)==model) selected=o;
+                    if (block.type==info && di<local) {
+                        result.front=o.n(0x933301BE); result.rear=o.n(0x76706238); result.middle=o.n(0x3D6B297A);
+                    }
+                    if (block.type==part || block.type==element || block.type==set || block.type==attach)
+                        records.try_emplace((uint32_t)o.u(kName),o);
+                }
+            }
+        }
+        if (selected) {
+            result.found=true;
+            auto refs=[&](const Obj& o,uint32_t key) { return o.hashes(key); };
+            auto get=[&](uint32_t key)->Obj { auto it=records.find(key); return it==records.end()?Obj{}:it->second; };
+            auto pending=refs(selected,0xE89B8540);
+            std::reverse(pending.begin(),pending.end());
+            std::set<uint32_t> seen;
+            while (!pending.empty() && seen.size()<16384) {
+                uint32_t key=pending.back(); pending.pop_back();
+                if (!seen.insert(key).second) continue;
+                Obj o=get(key); if (!o) { ++result.unresolved; continue; }
+                std::vector<uint32_t> next;
+                if (o.type()==set) next=refs(o,0xBF340AAB);
+                else if (o.type()==part) {
+                    next=refs(o,0x61E1E572);
+                    uint32_t slot=(uint32_t)o.u(0x37A6F9EF);
+                    bool rim=slot==rpf9::Joaat("rims"), tyre=slot==rpf9::Joaat("tyres");
+                    if (rim || tyre) {
+                        auto elements=refs(o,0x7E5D1612);
+                        Obj el=elements.empty()?Obj{}:get(elements.front());
+                        if (el && el.type()==element) {
+                            uint64_t id=el.u(0x8605BF0E);
+                            if (rim && !result.rim) result.rim=id;
+                            if (tyre && !result.tyre) result.tyre=id;
+                            auto& dest=rim?result.rimAt:result.tyreAt;
+                            if (dest.empty()) for (uint32_t feature:next) {
+                                Obj a=get(feature); if (!a || a.type()!=attach) continue;
+                                Obj spot=a.sub(0xA8F2CFB7); if (spot.type()!=0x73F23C6B) continue;
+                                WheelAttachment w; w.bone=(uint32_t)spot.u(0xCA4BA271);
+                                spot.vec(0xAEC34EAC,w.turn,4);
+                                w.left=(a.u(0x67D26872)&1)!=0; w.turned=a.u(0x54603423)!=0;
+                                dest.push_back(w);
+                            }
+                        }
+                    }
+                }
+                pending.insert(pending.end(),next.rbegin(),next.rend());
+            }
+            if (!pending.empty()) ++result.unresolved;
+        }
+    } catch (const std::exception&) { ++result.unresolved; }
+    recipes_[stem]=result;
+    return result;
 }
 
 const std::vector<float>* Special::Marsh(const std::string& path, int drawable) {      // the file is made with the map's index

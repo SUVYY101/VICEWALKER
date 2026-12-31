@@ -1622,6 +1622,7 @@ void WorldView::Init(ID3D11Device* dev, ID3D11DeviceContext* ctx) {
     dev_ = dev; ctx_ = ctx;
     UINT q = 0;
     if (FAILED(dev_->CheckMultisampleQualityLevels(DXGI_FORMAT_R8G8B8A8_UNORM, 4, &q)) || q == 0) samples_ = 1;
+    defaultSamples_ = samples_;
     CreatePipeline();
     if(const char* report=getenv("LW_PROJECT_SHADER_TEST")) {
         std::ofstream f(report); f << "project_shader=" << (projectPs_?"ready":"failed") << "\n";
@@ -2067,6 +2068,7 @@ void WorldView::SetWaterMap(const uint8_t* data, size_t size, int width, int hei
 }
 
 void WorldView::Release() {
+    vehiclePreviewStamp_ = 0;
     REL(ID3D11Texture2D, depthCopy_); REL(ID3D11ShaderResourceView, depthSrv_);
     REL(ID3D11ShaderResourceView, sceneSrv_); REL(ID3D11RenderTargetView, sceneRtv_); REL(ID3D11RenderTargetView, directResRtv_); REL(ID3D11ShaderResourceView, msaaSrv_); REL(ID3D11ShaderResourceView, directMsaaSrv_);
     REL(ID3D11Texture2D, msaaTex_); REL(ID3D11RenderTargetView, msaaRtv_); REL(ID3D11DepthStencilView, dsv_);
@@ -2538,6 +2540,7 @@ std::unique_ptr<PackedMesh> PackMesh(ID3D11Device* dev, std::vector<WorldPart>& 
 }
 
 void WorldView::OnMesh(int model, std::vector<WorldPart>&& parts, int lod, const float* until, std::unique_ptr<PackedMesh> made) {
+    vehiclePreviewStamp_ = 0;
     if (model < 0 || model >= (int)models_.size()) return;
     if(projectCacheModels_.count(model)) {projectCacheRevision_=0; projectCacheInputs_.clear();}
     WorldModel& m = models_[model];
@@ -2856,7 +2859,14 @@ int WorldView::RoomAt(const float p[3]) const {
     return best;
 }
 
-void WorldView::Draw(float w, float h) {
+void WorldView::Draw(float w, float h, float renderScale, bool eagerPreview) {
+    // Vehicle previews can contain many alpha-tested parts. Avoid the
+    // multisample and ray-shadow passes for this interactive workspace.
+    const int desiredSamples = eagerPreview ? 1 : defaultSamples_;
+    if (samples_ != desiredSamples) {
+        Release();
+        samples_ = desiredSamples;
+    }
     TickProjectUploads();
     if(projectCacheRevision_!=project.revision || projectEntityCache_.size()!=project.items.size()) {
         projectCacheRevision_=0; projectCacheModels_.clear(); projectSuppressed_.clear();
@@ -2888,9 +2898,10 @@ void WorldView::Draw(float w, float h) {
         } else ++i;
     }
     LARGE_INTEGER qf, q0, q1, q2; QueryPerformanceFrequency(&qf); QueryPerformanceCounter(&q0);
-    int W = std::max(16, (int)w), H = std::max(16, (int)h);
+    int uiW = std::max(16, (int)w), uiH = std::max(16, (int)h);
+    int W = std::max(16, (int)(uiW * renderScale)), H = std::max(16, (int)(uiH * renderScale));
     ImVec2 p0 = ImGui::GetCursorScreenPos();
-    ImGui::InvisibleButton("##world3d", ImVec2((float)W, (float)H), ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight);
+    ImGui::InvisibleButton("##world3d", ImVec2((float)uiW, (float)uiH), ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight);
     ImGuiIO& io = ImGui::GetIO();
     bool hovered = !cameraLocked && ImGui::IsItemHovered(), active = !cameraLocked && ImGui::IsItemActive();
     bool selectPress=!io.WantTextInput && (viewport_navigation::SelectionPressed() ||
@@ -2902,10 +2913,10 @@ void WorldView::Draw(float w, float h) {
     bool contextPress=ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
     bool pick = !orbit && !editorDragging && !collisionPicking && !interiorTool &&
         !io.WantTextInput && hovered && (selectPress || contextPress);
-    float pickX = (io.MousePos.x - p0.x) / W, pickY = (io.MousePos.y - p0.y) / H;
+    float pickX = (io.MousePos.x - p0.x) / uiW, pickY = (io.MousePos.y - p0.y) / uiH;
     if (orbit) {
         if (active && (ImGui::IsMouseDown(ImGuiMouseButton_Right) || io.KeyShift)) {
-            float px = orbitDist * 2 * tanf(kFov / 2) / H;             // metres per pixel at the target
+            float px = orbitDist * 2 * tanf(kFov / 2) / uiH;             // metres per pixel at the target
             float r[3] = {sinf(yaw), -cosf(yaw), 0}, u[3] = {-sinf(pitch) * cosf(yaw), -sinf(pitch) * sinf(yaw), cosf(pitch)};
             for (int a = 0; a < 3; a++) target[a] += (u[a] * io.MouseDelta.y - r[a] * io.MouseDelta.x) * px;
         } else if (active) {
@@ -3036,6 +3047,15 @@ void WorldView::Draw(float w, float h) {
     }
     float f[3] = {cosf(pitch) * cosf(yaw), cosf(pitch) * sinf(yaw), sinf(pitch)};
     float rgt[3] = {sinf(yaw), -cosf(yaw), 0};
+    // Keep the UI responsive while a complex vehicle is displayed. Reuse
+    // the last completed preview between bounded redraws.
+    if (eagerPreview && srv_ && tw_ == W && th_ == H &&
+        vehiclePreviewStamp_ && GetTickCount64() - vehiclePreviewStamp_ < 100) {
+        ImGui::GetWindowDrawList()->AddImage(ImTextureRef((ImTextureID)(intptr_t)srv_), p0,
+            ImVec2(p0.x + uiW, p0.y + uiH));
+        return;
+    }
+    if (!eagerPreview) vehiclePreviewStamp_ = 0;
     frame_++;
 
     // view
@@ -3097,7 +3117,7 @@ void WorldView::Draw(float w, float h) {
         if (m.nearFrame != frame_) { m.nearFrame = frame_; m.nearAt = at; m.pixels = px; }
         else { m.nearAt = std::min(m.nearAt, at); m.pixels = std::max(m.pixels, px); }
     };
-    const bool texGate = textured && !wire && atlas::state() != atlas::Off && atlas::state() != atlas::Failed;
+    const bool texGate = !eagerPreview && textured && !wire && atlas::state() != atlas::Off && atlas::state() != atlas::Failed;
     auto texOk = [&](WorldModel& m) {
         if (m.texFrame == frame_ || (m.texReady && m.lastUse + 2 >= frame_)) return m.texReady;
         m.texFrame = frame_;
@@ -4117,7 +4137,7 @@ void WorldView::Draw(float w, float h) {
                 const bool behind = t && alpha != 3 && roomPs_[0] && roomPs_[1] && roomOn(m, s);
                 if (!behind && t && (alpha == 2 || s.fade) && decals && !m.foliage && s.one[13] < 1.5f) { soft.push_back({k, e, mi, (int)si}); continue; }
                 ID3D11ShaderResourceView* ramps = s.vehicleCb && textured && !wire ? atlas::Ramps() : nullptr;
-                if (ramps) {                                         // a vehicle prop: its materials and maps
+                if (s.vehicleCb) {                                   // explicit colours work without the optional ramp atlas
                     if (!neutral_) {
                         const uint8_t px[4] = {128, 128, 255, 255};
                         D3D11_TEXTURE2D_DESC td = {}; td.Width = td.Height = td.MipLevels = td.ArraySize = 1; td.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
@@ -4486,11 +4506,12 @@ void WorldView::Draw(float w, float h) {
     ctx->OMSetRenderTargets(1, &oldRtv, oldDsv);
     if (nvp) ctx->RSSetViewports(1, &oldVp);
     if (oldRtv) oldRtv->Release(); if (oldDsv) oldDsv->Release();
-    ImGui::GetWindowDrawList()->AddImage(ImTextureRef((ImTextureID)(intptr_t)srv_), p0, ImVec2(p0.x + W, p0.y + H));
+    ImGui::GetWindowDrawList()->AddImage(ImTextureRef((ImTextureID)(intptr_t)srv_), p0, ImVec2(p0.x + uiW, p0.y + uiH));
+    if (eagerPreview) vehiclePreviewStamp_ = GetTickCount64();
     const auto& navOverlay=viewport_navigation::State();
     if(ImGui::GetTime()<navOverlay.speedVisibleUntil) {
         auto* dl=ImGui::GetWindowDrawList();
-        const float width=190, x=p0.x+16, y=p0.y+H-58;
+        const float width=190, x=p0.x+16, y=p0.y+uiH-58;
         dl->AddRectFilled(ImVec2(x,y),ImVec2(x+width,y+42),IM_COL32(24,28,34,225),5);
         char label[64]; snprintf(label,sizeof label,"Camera speed  %.1f m/s",viewport_navigation::Get().speed);
         dl->AddText(ImVec2(x+9,y+5),IM_COL32(225,230,236,255),label);

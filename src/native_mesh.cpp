@@ -517,6 +517,7 @@ Reply NativeMeshes::Impl::Mesh(const Want& ask) {
             if (!(r.u8(ref.model + 0x34) & 1) && !ask.standins) { hidden++; continue; }        // not drawn in the main view
             Shader s(r, drawable, ref.model, ref.index);
             if (s.hash == RUNTIME_IMPOSTER) continue;                                // its pictures are made while playing
+            if (s.hash == 0xBD71BDBF && !ask.standins) continue;                       // windshield wiper sweep mask, not visible geometry
             auto about = [&](Part& p) { if (!ask.detail) return; char b[16]; snprintf(b, sizeof b, "%08x", s.hash); p.set("shader", Text(b)); p.set("mask", Num(r.u8(ref.model + 0x34))); };
             Part part;
             if (s.hash == SIGNS_SHADER) {                                             // nothing but its text shows: the n-th board has the n-th
@@ -618,12 +619,12 @@ bool NativeMeshes::Impl::MakePart(Geometry& g, const Shader& s, const std::strin
     }
     if (In(shader, VEHICLE_SHADERS)) {                                           // masks everywhere, the colour slot too: the kit has its colours
         static const uint32_t MAPS[] = {0x346394EA, 0x4D56D7FE, 0xD37026CB, 0xB9F4BDAC}; std::vector<uint64_t> maps; for (uint32_t t : MAPS) maps.push_back(id(t));
-        for (uint32_t t : PAINT_LAYERS) tex.erase(t); tex.erase(DIFFUSE);
         const special::Kit* kit = special.Vehicle(path);
-        if (kit && colour0 && g.triangles()) {
-            Wide(colour0, 4); const auto& set = kit->sets[Clamp(extra.set, 0, (double)kit->sets.size() - 1)]; std::vector<int> of(n), used;
+        if (kit && !kit->sets.empty() && !kit->mats.empty() && g.triangles()) {
+            for (uint32_t t : PAINT_LAYERS) tex.erase(t); tex.erase(DIFFUSE);
+            if (colour0) Wide(colour0, 4); const auto& set = kit->sets[Clamp(extra.set, 0, (double)kit->sets.size() - 1)]; std::vector<int> of(n), used;
             weights.assign(n * 4, 255); tint.assign(n * 4, 0);
-            for (size_t i = 0; i < n; i++) { of[i] = set[std::min<size_t>(Byte(colour0->at(i, 3)), set.size() - 1)]; for (int c = 0; c < 3; c++) weights[i * 4 + 1 + c] = Byte(colour0->at(i, c)); }      // the rest: where it wears
+            for (size_t i = 0; i < n; i++) { of[i] = set[std::min<size_t>(colour0 ? Byte(colour0->at(i, 3)) : 0, set.size() - 1)]; if (colour0) for (int c = 0; c < 3; c++) weights[i * 4 + 1 + c] = Byte(colour0->at(i, c)); }      // the rest: where it wears
             used = of; std::sort(used.begin(), used.end()); used.erase(std::unique(used.begin(), used.end()), used.end());
             for (size_t i = 0; i < n; i++) tint[i * 4 + 3] = (uint8_t)(std::lower_bound(used.begin(), used.end(), of[i]) - used.begin());
             Vals v; for (int u : used) for (float x : kit->mats[u]) v.push_back(x); part.set("vehicle", Nums(v)); part.set("vehiclemaps", Hexes(maps));
@@ -935,9 +936,70 @@ std::vector<raw::Model> raw::Models(const Resource& r, int version, int lod, boo
     }
     return out;
 }
+std::vector<raw::VehicleLevel> raw::InspectVehicle(const Resource& r, int version) {
+    std::vector<VehicleLevel> out;
+    std::vector<size_t> ds;
+    if (version == 2) ds.push_back(0);
+    else if (version == 3) { auto d = r.deref(0x18); if (d != None) ds.push_back(d); }
+    else if (version == 4) { for (auto d : r.array(0x30)) if (d != None) ds.push_back(d); }
+    else throw std::runtime_error("not a drawable");
+    for (size_t i = 0; i < ds.size(); ++i) {
+        for (auto& [lod, refs] : NativeMeshes::Impl::Levels(r, ds[i])) {
+            VehicleLevel level; level.drawable = (int)i; level.lod = lod;
+            for (auto& ref : refs) {
+                try {
+                    Geometry g(r, ref.geometry);
+                    level.vertices += g.size(); level.triangles += g.triangles();
+                    Shader s(r, ds[i], ref.model, ref.index);
+                    ++level.shaders[s.hash];
+                    for (auto& [slot, id] : s.tex) if (id) level.textures[slot] = id;
+                } catch (std::exception&) { ++level.unreadable; }
+            }
+            out.push_back(std::move(level));
+        }
+    }
+    return out;
+}
 int raw::Lods(const Resource& r, int version) {
     int most = 0; std::vector<size_t> ds; if (version == 2) ds = {0}; else if (version == 3) { if (const size_t d = r.deref(0x18); d != None) ds = {d}; } else for (size_t d : r.array(0x30)) if (d != None) ds.push_back(d);
     for (size_t d : ds) { static const int at[] = {0x50, 0x58, 0x60, 0x68}; for (int l = 0; l < 4; l++) if (const size_t list = r.deref(d + at[l]); list != None) for (size_t x : r.array(list)) if (x != None) most = std::max(most, l + 1); } return std::max(most, 1);
+}
+std::vector<raw::WheelBound> raw::WheelBounds(const Resource& r, int version) {
+    std::vector<WheelBound> out;
+    if (version != 3) return out;
+    // Fragment physics group -> child -> bound. These offsets describe the
+    // observed fragment layout; unreadable variants are left unsupported.
+    static constexpr uint32_t wheelBones[] = {
+        0xC5632281,0x07F7A965,0x6512E1D6,0x638BE088,0x65A722CD,0xAD5C9421,
+        0x545B8036,0xA9030B6E,0xCA346BE2,0xF73DA7E2,0x88B5E8A1,0xA958D516,
+        0x8E1FD1C6,0xBB2CA178,0xB4E550F6,0xEE7AEA12,0xDC019F9E,0xFC09D10A,
+        0xDEED17E0,0x9F170E47,0x3A629B75,0x931BA397
+    };
+    try {
+        size_t groups=r.deref(0x20), children=r.deref(0x28), phys=r.deref(0x10);
+        if (groups==None || children==None || phys==None) return out;
+        size_t comp=r.deref(phys+0x20);
+        if (comp==None) return out;
+        size_t bounds=r.deref(comp+0x70);
+        if (bounds==None) return out;
+        unsigned ng=r.u16(0x34), nc=r.u16(0x36);
+        if (ng>4096 || nc>4096) return out;
+        for (unsigned i=0;i<ng;i++) {
+            size_t g=groups+0x70*i;
+            uint32_t bone=r.u32(g+8);
+            if (!In(bone,wheelBones)) continue;
+            unsigned child=r.u16(g+0x1a);
+            if (child>=nc) continue;
+            unsigned bi=r.u16(children+0x50*child+0x4a);
+            if (bi>=4096) continue;
+            size_t b=r.deref(bounds+8*bi);
+            if (b==None) continue;
+            float width=r.f32(b+0x20), radius=r.f32(b+0x28);
+            if (std::isfinite(width) && std::isfinite(radius) && width>0 && width<5 && radius>0 && radius<5)
+                out.push_back({bone,radius,width});
+        }
+    } catch (const std::exception&) { /* Keep successfully read bounds only. */ }
+    return out;
 }
 std::vector<std::pair<std::vector<float>, std::vector<int>>> raw::VertexSets(const Resource& r) {
     std::vector<std::pair<std::vector<float>, std::vector<int>>> o; for (size_t b : r.array(0x10)) if (b != None) { Geometry g(r); g.Vertices(b); std::vector<int> s; for (int i = 0; i < 52; i++) if (r.u8(g.format + 0xD0 + i)) s.push_back(i); o.push_back({std::move(g.pos), std::move(s)}); } return o;
@@ -978,7 +1040,11 @@ void NativeMeshes::TocDir(const std::wstring& folder) { g_toc = folder; }
 std::wstring NativeMeshes::TocDir() {
     if (!g_toc.empty()) return g_toc;
     if (const wchar_t* t = _wgetenv(L"RPF9_TOC_DIR")) return t;
-    const wchar_t* home = _wgetenv(L"USERPROFILE"); return (fs::path(home ? home : L".") / L".cache" / L"openvi" / L"toc").wstring();
+    const wchar_t* home = _wgetenv(L"USERPROFILE");
+    const fs::path cache=fs::path(home ? home : L".") / L".cache";
+    std::error_code ec;
+    if(fs::is_directory(cache / L"leonidawalker" / L"toc",ec)) return (cache / L"leonidawalker" / L"toc").wstring();
+    return (cache / L"openvi" / L"toc").wstring();
 }
 
 void json::Write(const json::Value& v, std::string& o) {

@@ -211,7 +211,7 @@ public:
     size_t grassBatches() const { return grass_.size(); }
 
     bool collisionPass=false, cameraLocked=false;
-    void Draw(float w, float h);           // input, visibility, rendering
+    void Draw(float w, float h, float renderScale = 1.0f, bool eagerPreview = false);           // input, visibility, rendering
     int NextRequest();                     // nearest visible model not loaded yet (marks it Requested), or -1
     void OnMesh(int model, std::vector<WorldPart>&& parts, int lod, const float* until = nullptr, std::unique_ptr<PackedMesh> made = nullptr);      // until: the distances of the levels of detail, 4
     void OnFailed(int model);
@@ -395,7 +395,8 @@ private:
     void CloseGrass();
     float min_[3] = {0, 0, 0}, max_[3] = {0, 0, 0};
     uint64_t frame_ = 0;
-    int tw_ = 0, th_ = 0, samples_ = 4;
+    uint64_t vehiclePreviewStamp_ = 0;
+    int tw_ = 0, th_ = 0, samples_ = 4, defaultSamples_ = 4;
     void *msaaTex_ = nullptr, *msaaRtv_ = nullptr, *depthTex_ = nullptr, *dsv_ = nullptr, *resolveTex_ = nullptr;
     ID3D11ShaderResourceView* srv_ = nullptr;
     void *projectPs_ = nullptr, *projectLightCb_ = nullptr;

@@ -23,12 +23,21 @@ struct Font;
 // The paint of every vehicle prop, kept in native_vehicles.json until the game changes
 std::shared_ptr<const Kits> Vehicles(rpf9::Archives& files, const world_index::Paths& paths);
 const Kit* Find(const Kits& kits, const std::string& path);
+struct WheelAttachment { uint32_t bone = 0; float turn[4] = {}; bool left = false, turned = false; };
+struct WheelRecipe {
+    bool found = false;
+    uint64_t rim = 0, tyre = 0;
+    std::vector<WheelAttachment> rimAt, tyreAt;
+    float front = 0, rear = 0, middle = 0;
+    size_t unresolved = 0;
+};
 
 class Special {
 public:
     Special(rpf9::Archives& files, world_index::Paths paths);
     ~Special();
     const Kit* Vehicle(const std::string& path);                                 // null: not a vehicle prop
+    WheelRecipe Recipe(const std::string& path);
     const std::vector<float>* Marsh(const std::string& path, int drawable);      // xyz, xyz, ...; null: not such a tile
     const Plant* Picture(const std::string& path);
     // text: [string, font, size, spacing, x, y, box, line spacing, colour, left, wrap]; false: nothing to write
@@ -39,6 +48,11 @@ private:
     rpf9::Archives& files_; world_index::Paths paths_;
     std::mutex m_; bool marshRead_ = false, plantsRead_ = false, fontsRead_ = false, textsRead_ = false;
     std::shared_ptr<const Kits> kits_; std::unordered_map<std::string, std::vector<float>> marsh_; std::unordered_map<uint64_t, Plant> plants_;
+    bool recipeIndexRead_ = false;
+    std::vector<rpf9::Archives::Row> recipeFiles_;
+    std::unordered_map<uint32_t, std::vector<size_t>> recipeModels_;
+    std::vector<size_t> recipeCommon_;
+    std::unordered_map<std::string, WheelRecipe> recipes_;
     std::unordered_map<uint32_t, std::pair<std::string, rpf9::Entry>> fontFiles_; std::unordered_map<uint32_t, std::unique_ptr<Font>> fonts_;
     std::unordered_map<uint32_t, std::vector<json::Value>> texts_;
 };

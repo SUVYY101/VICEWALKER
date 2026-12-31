@@ -5,7 +5,8 @@ namespace hash {
 constexpr uint32_t TERRAIN_LAYERS[] = {0xCE7B968E, 0xD883AA9E, 0x32B9DF09, 0x3D10F3B7};
 constexpr uint32_t PAINT_BASE = 0x346394EA;
 constexpr uint32_t PAINT_LAYERS[] = {0x346394EA, 0x7D4F12E2, 0x38EBCDB3};
-constexpr uint32_t VEHICLE_SHADERS[] = {0xF25D4644, 0x4F1964CC, 0x570FCACE};
+// Body paint families. Reflectors and wheel shaders must retain their own materials.
+constexpr uint32_t VEHICLE_SHADERS[] = {0x4AA38282, 0x476AC73A, 0x4D2B05E7, 0x697BDCE1, 0x3F30E16E, 0xE0166A30, 0xF25D4644, 0x87493DCA};
 constexpr uint32_t PAINT_GRIME = 0x7485DAFB;
 constexpr uint64_t NO_TEXTURE = 0x1E2C9340E14A7D07ULL;
 constexpr uint32_t SIGN_MASK = 0xC19F6B45;
