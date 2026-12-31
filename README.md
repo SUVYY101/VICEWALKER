@@ -203,6 +203,10 @@ Included components include [Dear ImGui](https://github.com/ocornut/imgui), [bcp
 
 Project code uses the [MIT license](LICENSE), subject to third-party terms. Game assets belong to their respective owners.
 
+## Community
+
+Join the [ViceWalker Fluxer community](https://fluxer.com/channels/1587898844031483908/1587898844031483940) for updates, support and discussion.
+
 ## Project scope and attribution
 
 ViceWalker does not include GTA 6 game source code, decompiled game code, game executables, or game scripts.
