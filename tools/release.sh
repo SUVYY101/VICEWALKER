@@ -11,7 +11,7 @@ mkdir -p "$out"; rm -f ViceWalker.exe; ./build.bat </dev/null > "$out/build.log"
 grep -q "building without BCPack" "$out/build.log" && { echo "cargo is missing"; exit 1; }
 # nothing in the program may name a folder of this computer (also as two-byte text, hence without the zeros)
 if tr -d '\000' < ViceWalker.exe | LC_ALL=C grep -aoiE "[A-Za-z]:[\\/]+(users|a)[\\/][ -~]{0,60}|[\\/]$(basename "$(cygpath -u "$USERPROFILE")")[\\/][ -~]{0,60}" | sort -u | head -5 | grep .; then echo "ViceWalker.exe names folders of this computer"; exit 1; fi
-p="$out/ViceWalker-$v"; rm -rf "$p"; mkdir -p "$p/licences"; cp ViceWalker.exe LeonidaWorld.cmd tools/make_tables.py LICENSE NOTICES.md README.md "$p/"; mkdir "$p/docs"; cp docs/TECHNICAL.md "$p/docs/"; cp -r data "$p/data"; cp -r docs/img "$p/docs/"
+p="$out/ViceWalker-$v"; rm -rf "$p"; mkdir -p "$p/licences"; cp ViceWalker.exe LeonidaWorld.cmd tools/make_tables.py LICENSE README.md "$p/"; mkdir "$p/docs"; cp docs/TECHNICAL.md docs/NOTICES.md docs/CHANGELOG.md docs/LIMITATIONS.md docs/ROADMAP.md docs/CONTRIBUTING.md "$p/docs/"; cp -r data "$p/data"; cp -r docs/img "$p/docs/"
 # the films stay on the web, they are bigger than the program
 sed -i 's|src="docs/film/|src="https://raw.githubusercontent.com/SUVYY101/VICEWALKER/main/docs/film/|' "$p/README.md"
 cp third_party/imgui/LICENSE.txt "$p/licences/DearImGui.txt"; for f in third_party/bcpack-rs/LICENSE-* third_party/bcpack-rs/THIRD_PARTY_NOTICES.md; do cp "$f" "$p/licences/bcpack-rs-$(basename "$f")"; done

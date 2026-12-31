@@ -8,19 +8,19 @@ Development by suvyy.
 
 ## Turntable capture
 
-- Added deterministic showroom turntable frame capture and GIF encoding. See [Toros animation](docs/TURNTABLE_CAPTURE.md).
+- Added deterministic showroom turntable frame capture and GIF encoding. See [Toros animation](TURNTABLE_CAPTURE.md).
 
 ## Showroom RC3 candidate
 
 - Refined preview glass, lens and interior materials, floor reflection filtering and contact shading.
 - Added hero framing, persistent showroom defaults and capture allocation high-water diagnostics.
-- Added matched RC2/RC3 and effect-toggle captures. See [RC3 validation](docs/SHOWROOM_RC3.md) for results and limitations.
+- Added matched RC2/RC3 and effect-toggle captures. See [RC3 validation](SHOWROOM_RC3.md) for results and limitations.
 
 ## Showroom refinement candidate
 
 - Added explicit per-surface presentation materials, independent softboxes, planar floor reflections, adjustable depth-aware AO and soft shadows.
 - Added stationary photo accumulation, depth of field, surface framing, texture residency diagnostics and asynchronous PNG capture.
-- Release passed 16 regression suites and a 100-selection stress run. See [matched comparisons and limitations](docs/SHOWROOM_REFINEMENT.md).
+- Release passed 16 regression suites and a 100-selection stress run. See [matched comparisons and limitations](SHOWROOM_REFINEMENT.md).
 
 ## Showroom production candidate
 
@@ -28,31 +28,31 @@ Development by suvyy.
 - Added surface picking, local showroom presets, camera focal-length controls and Maximum quality as the default.
 - Added quality presets with independent shadow and occlusion settings, plus clean high-resolution PNG capture.
 - Validated 16 regression suites, six vehicle comparisons and 100 vehicle switches. Captured and checked 4K and 8K output.
-- See the [guide](docs/SHOWROOM_PRODUCTION.md), [quality comparison](docs/images/showroom-production/comparisons/quality-comparison.png), [benchmarks](docs/SHOWROOM_BENCHMARK.md) and [limitations](docs/SHOWROOM_LIMITATIONS.md).
+- See the [guide](SHOWROOM_PRODUCTION.md), [quality comparison](images/showroom-production/comparisons/quality-comparison.png), [benchmarks](SHOWROOM_BENCHMARK.md) and [limitations](SHOWROOM_LIMITATIONS.md).
 
 ## Ultra showroom candidate
 
 - Added showroom BRDF integration, studio environment presets, preview paint finishes, exposure and white balance, render scaling and clean photo output.
-- Release build passed 16 regression suites. See [showroom validation and limitations](docs/ULTRA_SHOWROOM.md) and the [matched comparison](docs/images/ultra-showroom-comparison.png).
+- Release build passed 16 regression suites. See [showroom validation and limitations](ULTRA_SHOWROOM.md) and the [matched comparison](images/ultra-showroom-comparison.png).
 - Native paint assignment and advanced shadow and reflection effects remain unresolved.
 
 ## Texture and Material Inspector
 
 - Added subresource and channel inspection, HDR preview exposure, PNG and DX10 DDS export, and material binding navigation.
-- Added asynchronous preview switching and regression checks. See [inspector validation](docs/TEXTURE_INSPECTOR.md).
+- Added asynchronous preview switching and regression checks. See [inspector validation](TEXTURE_INSPECTOR.md).
 
 ## Texture pipeline audit
 
 - Added signed BC4/BC5 CPU preview handling and thread-safe fixed Huffman table initialization.
 - Added synthetic texture regressions and an isolated CPU/GPU comparison harness.
-- Documented measured decoder mismatches and kept GPU BCPack decoding experimental. See [texture pipeline audit](docs/TEXTURE_PIPELINE_AUDIT.md).
+- Documented measured decoder mismatches and kept GPU BCPack decoding experimental. See [texture pipeline audit](TEXTURE_PIPELINE_AUDIT.md).
 
 ## 80. Vehicle material dependency resolution
 
 - Added an offline import for authorized, already decoded TOCs. It checks archive identity and cached row locations before saving the separate column cache.
 - Added restart, ambiguity, mismatched-table and stale-cache regression checks.
 - Cross-referenced archive and vehicle metadata research. Native paint assignment remains unverified on the local installation.
-- See [Phase 80 research](docs/PHASE80_VEHICLE_RESEARCH.md).
+- See [Phase 80 research](PHASE80_VEHICLE_RESEARCH.md).
 
 ## 79. Native vehicle material resolution research
 
@@ -60,7 +60,7 @@ Development by suvyy.
 - Added a vehicle material inspector for raw shader parameters, texture bindings and independent COLOR0/COLOR1 alpha candidates.
 - Removed automatic body-paint assignment from the vehicle preview and thumbnail when the native assignment is unverified. Existing world-prop rendering remains separate.
 - Added synthetic column and ambiguous-definition tests. The complete native paint chain remains unverified on local assets.
-- See [native material resolution](docs/VEHICLE_MATERIAL_RESOLUTION.md) for the local checks and blockers.
+- See [native material resolution](VEHICLE_MATERIAL_RESOLUTION.md) for the local checks and blockers.
 ## 76. Vehicle showroom and rendering previews
 
 - Added an optional showroom with presentation lighting, local HDR loading,
@@ -68,7 +68,7 @@ Development by suvyy.
 - Added asynchronous cached vehicle thumbnails with diffuse sampling where
   available. Archive fingerprinting runs once per service session.
 - Retained the technical preview and default-off experimental wheel fitting.
-- See [showroom details](docs/VEHICLE_SHOWROOM.md) for verification and limits.
+- See [showroom details](VEHICLE_SHOWROOM.md) for verification and limits.
 
 
 ## 73. Unreleased — Experimental wheel fit
@@ -78,7 +78,7 @@ Update by suvyy.
 - Added an opt-in Experimental Wheel Fit in Vehicles. It places separate rim and tire meshes at estimated wheel-bone centers using fragment-bound dimensions.
 - Retained separate component texture bindings and exposed fit failures in the wheel inspector. The default remains off.
 - Live viewer testing revealed pale tires. Added a preview-only dark tire fallback for estimated assemblies.
-- Tested Toros, Akane, Dominator and Sanchez with local read-only archives. Windows Release and all eight regression suites passed. See [wheel assembly research](docs/VEHICLE_WHEEL_ASSEMBLY.md) for limitations.
+- Tested Toros, Akane, Dominator and Sanchez with local read-only archives. Windows Release and all eight regression suites passed. See [wheel assembly research](VEHICLE_WHEEL_ASSEMBLY.md) for limitations.
 - Live-tested the Windows viewer with Akane and Toros. Native runtime compatibility remains unverified.
 
 ## 72. Unreleased — Wheel assembly research
@@ -88,7 +88,7 @@ Update by suvyy.
 - Added read-only rim and tire resource inspection with local bounds and LOD counts.
 - Added a conservative bind-transform fitting path for explicitly wheel-weighted geometry.
 - Tested Toros and Akane. Their separate wheel resources resolved, but neither base drawable supplied eligible skinned wheel geometry. Native recipe placement remains unverified.
-- Built Windows Release and passed all eight regression suites. See [wheel assembly research](docs/VEHICLE_WHEEL_ASSEMBLY.md).
+- Built Windows Release and passed all eight regression suites. See [wheel assembly research](VEHICLE_WHEEL_ASSEMBLY.md).
 
 ## 71. Unreleased — Vehicle dependency research
 
@@ -98,7 +98,7 @@ Update by suvyy.
 - Indexed recipes by stored model hash and exposed rim, tyre, attachment and candidate resource paths in the Vehicles inspector.
 - Expanded [third-party notices](NOTICES.md) and README credits for the original project and vehicle research references.
 - Windows Release built and all eight regression suites passed. Live Akane inspection exposed recipe references and wheel bounds.
-- Wheel placement, native glass and light parity, and full multi-vehicle validation remain open. See [vehicle viewer notes](docs/VEHICLE_VIEWER.md).
+- Wheel placement, native glass and light parity, and full multi-vehicle validation remain open. See [vehicle viewer notes](VEHICLE_VIEWER.md).
 ## 70. Unreleased — Vehicle resource inspection
 
 Update by suvyy.
@@ -109,7 +109,7 @@ Update by suvyy.
 
 1. Added per-drawable and per-LOD geometry counts, unreadable-part reporting, and shader and texture binding inspection.
 2. Select the most detailed fully decoded level of the first drawable by triangle count. Added separate previews for same-directory name candidates.
-3. Added synthetic LOD selection tests. Full component assembly and live Toros/Dominator validation remain unverified. See [vehicle viewer notes](docs/VEHICLE_VIEWER.md).
+3. Added synthetic LOD selection tests. Full component assembly and live Toros/Dominator validation remain unverified. See [vehicle viewer notes](VEHICLE_VIEWER.md).
 
 ## 01. Unreleased — Phase 1 world editor
 
@@ -245,7 +245,7 @@ Development by suvyy.
 - Added asynchronous cached vehicle thumbnails with diffuse sampling where
   available. Archive fingerprinting runs once per service session.
 - Retained the technical preview and default-off experimental wheel fitting.
-- See [showroom details](docs/VEHICLE_SHOWROOM.md) for verification and limits.
+- See [showroom details](VEHICLE_SHOWROOM.md) for verification and limits.
 
 
 1. Added a World sidebar project tree for entities, parent/child relationships, models, attached and standalone collisions, and interior and collision references.
@@ -266,7 +266,7 @@ Development by suvyy.
 - Added asynchronous cached vehicle thumbnails with diffuse sampling where
   available. Archive fingerprinting runs once per service session.
 - Retained the technical preview and default-off experimental wheel fitting.
-- See [showroom details](docs/VEHICLE_SHOWROOM.md) for verification and limits.
+- See [showroom details](VEHICLE_SHOWROOM.md) for verification and limits.
 
 
 1. Added project-owned model assets with OBJ, glTF and GLB import and export, Z-up conversion, material slots and project persistence.
@@ -290,7 +290,7 @@ Development by suvyy.
 - Added asynchronous cached vehicle thumbnails with diffuse sampling where
   available. Archive fingerprinting runs once per service session.
 - Retained the technical preview and default-off experimental wheel fitting.
-- See [showroom details](docs/VEHICLE_SHOWROOM.md) for verification and limits.
+- See [showroom details](VEHICLE_SHOWROOM.md) for verification and limits.
 
 
 1. Separated resource navigation and asset, archetype and interior editing into Explorer and Editors tabs.
@@ -312,7 +312,7 @@ Development by suvyy.
 - Added asynchronous cached vehicle thumbnails with diffuse sampling where
   available. Archive fingerprinting runs once per service session.
 - Retained the technical preview and default-off experimental wheel fitting.
-- See [showroom details](docs/VEHICLE_SHOWROOM.md) for verification and limits.
+- See [showroom details](VEHICLE_SHOWROOM.md) for verification and limits.
 
 
 1. Added viewport room-bound handles, portal placement and planar vertex dragging with grid snapping.
@@ -340,7 +340,7 @@ Development by suvyy.
 - Added asynchronous cached vehicle thumbnails with diffuse sampling where
   available. Archive fingerprinting runs once per service session.
 - Retained the technical preview and default-off experimental wheel fitting.
-- See [showroom details](docs/VEHICLE_SHOWROOM.md) for verification and limits.
+- See [showroom details](VEHICLE_SHOWROOM.md) for verification and limits.
 
 
 1. Added world viewport shading for project diffuse, normal, roughness and metallic textures, including alpha masks and blended materials.
@@ -361,7 +361,7 @@ Development by suvyy.
 - Added asynchronous cached vehicle thumbnails with diffuse sampling where
   available. Archive fingerprinting runs once per service session.
 - Retained the technical preview and default-off experimental wheel fitting.
-- See [showroom details](docs/VEHICLE_SHOWROOM.md) for verification and limits.
+- See [showroom details](VEHICLE_SHOWROOM.md) for verification and limits.
 
 
 1. Split project texture uploads into chunks of up to 512 KiB per frame after background decoding.
@@ -392,7 +392,7 @@ Development by suvyy.
 - Added asynchronous cached vehicle thumbnails with diffuse sampling where
   available. Archive fingerprinting runs once per service session.
 - Retained the technical preview and default-off experimental wheel fitting.
-- See [showroom details](docs/VEHICLE_SHOWROOM.md) for verification and limits.
+- See [showroom details](VEHICLE_SHOWROOM.md) for verification and limits.
 
 
 1. Added project resource search by name, hash and type, dependency links and reverse references.
@@ -418,7 +418,7 @@ Development by suvyy.
 - Added asynchronous cached vehicle thumbnails with diffuse sampling where
   available. Archive fingerprinting runs once per service session.
 - Retained the technical preview and default-off experimental wheel fitting.
-- See [showroom details](docs/VEHICLE_SHOWROOM.md) for verification and limits.
+- See [showroom details](VEHICLE_SHOWROOM.md) for verification and limits.
 
 
 1. Split the World workspace into a searchable project hierarchy, central viewport and contextual property inspector.
@@ -439,7 +439,7 @@ Development by suvyy.
 - Added asynchronous cached vehicle thumbnails with diffuse sampling where
   available. Archive fingerprinting runs once per service session.
 - Retained the technical preview and default-off experimental wheel fitting.
-- See [showroom details](docs/VEHICLE_SHOWROOM.md) for verification and limits.
+- See [showroom details](VEHICLE_SHOWROOM.md) for verification and limits.
 
 
 1. Added right-drag sun direction adjustment in the CodeWalker-style preset and Alt + right-drag in the LeonidaWalker preset.
@@ -457,7 +457,7 @@ Development by suvyy.
 - Added asynchronous cached vehicle thumbnails with diffuse sampling where
   available. Archive fingerprinting runs once per service session.
 - Retained the technical preview and default-off experimental wheel fitting.
-- See [showroom details](docs/VEHICLE_SHOWROOM.md) for verification and limits.
+- See [showroom details](VEHICLE_SHOWROOM.md) for verification and limits.
 
 
 1. Restored immediate transform gizmo visibility when selecting entities in either navigation preset.
@@ -479,7 +479,7 @@ Development by suvyy.
 - Added asynchronous cached vehicle thumbnails with diffuse sampling where
   available. Archive fingerprinting runs once per service session.
 - Retained the technical preview and default-off experimental wheel fitting.
-- See [showroom details](docs/VEHICLE_SHOWROOM.md) for verification and limits.
+- See [showroom details](VEHICLE_SHOWROOM.md) for verification and limits.
 
 
 1. Reviewed CodeWalker’s position widget sizing, coordinate modes and handle rendering.
@@ -498,7 +498,7 @@ Development by suvyy.
 - Added asynchronous cached vehicle thumbnails with diffuse sampling where
   available. Archive fingerprinting runs once per service session.
 - Retained the technical preview and default-off experimental wheel fitting.
-- See [showroom details](docs/VEHICLE_SHOWROOM.md) for verification and limits.
+- See [showroom details](VEHICLE_SHOWROOM.md) for verification and limits.
 
 
 1. Added explicit World and Local controls using the selected object's current transform.
@@ -515,7 +515,7 @@ Development by suvyy.
 - Added asynchronous cached vehicle thumbnails with diffuse sampling where
   available. Archive fingerprinting runs once per service session.
 - Retained the technical preview and default-off experimental wheel fitting.
-- See [showroom details](docs/VEHICLE_SHOWROOM.md) for verification and limits.
+- See [showroom details](VEHICLE_SHOWROOM.md) for verification and limits.
 
 
 1. Added a center Move handle for dragging across the camera plane, including directly left and right on screen.
@@ -531,7 +531,7 @@ Development by suvyy.
 - Added asynchronous cached vehicle thumbnails with diffuse sampling where
   available. Archive fingerprinting runs once per service session.
 - Retained the technical preview and default-off experimental wheel fitting.
-- See [showroom details](docs/VEHICLE_SHOWROOM.md) for verification and limits.
+- See [showroom details](VEHICLE_SHOWROOM.md) for verification and limits.
 
 
 1. Moved time and lighting changes to the same asynchronous sky update path after initial setup.
@@ -548,7 +548,7 @@ Development by suvyy.
 - Added asynchronous cached vehicle thumbnails with diffuse sampling where
   available. Archive fingerprinting runs once per service session.
 - Retained the technical preview and default-off experimental wheel fitting.
-- See [showroom details](docs/VEHICLE_SHOWROOM.md) for verification and limits.
+- See [showroom details](VEHICLE_SHOWROOM.md) for verification and limits.
 
 
 1. Added a compact FPS, frame time, GPU engine usage and local VRAM readout beside the view selector.
@@ -565,7 +565,7 @@ Development by suvyy.
 - Added asynchronous cached vehicle thumbnails with diffuse sampling where
   available. Archive fingerprinting runs once per service session.
 - Retained the technical preview and default-off experimental wheel fitting.
-- See [showroom details](docs/VEHICLE_SHOWROOM.md) for verification and limits.
+- See [showroom details](VEHICLE_SHOWROOM.md) for verification and limits.
 
 
 1. Changed Z / X to increase or decrease camera speed using the same steps as the mouse wheel.
@@ -582,7 +582,7 @@ Development by suvyy.
 - Added asynchronous cached vehicle thumbnails with diffuse sampling where
   available. Archive fingerprinting runs once per service session.
 - Retained the technical preview and default-off experimental wheel fitting.
-- See [showroom details](docs/VEHICLE_SHOWROOM.md) for verification and limits.
+- See [showroom details](VEHICLE_SHOWROOM.md) for verification and limits.
 
 
 1. Clamped the actual sun elevation at the horizon and zenith limits to prevent accumulated drag offsets from blocking reverse movement.
@@ -598,7 +598,7 @@ Development by suvyy.
 - Added asynchronous cached vehicle thumbnails with diffuse sampling where
   available. Archive fingerprinting runs once per service session.
 - Retained the technical preview and default-off experimental wheel fitting.
-- See [showroom details](docs/VEHICLE_SHOWROOM.md) for verification and limits.
+- See [showroom details](VEHICLE_SHOWROOM.md) for verification and limits.
 
 
 1. Added an opt-in fixed-camera rendering benchmark using the viewport sun rotation method.
@@ -615,7 +615,7 @@ Development by suvyy.
 - Added asynchronous cached vehicle thumbnails with diffuse sampling where
   available. Archive fingerprinting runs once per service session.
 - Retained the technical preview and default-off experimental wheel fitting.
-- See [showroom details](docs/VEHICLE_SHOWROOM.md) for verification and limits.
+- See [showroom details](VEHICLE_SHOWROOM.md) for verification and limits.
 
 
 1. Updates sun and moon direction immediately during drag while retaining the last completed atmosphere.
@@ -636,7 +636,7 @@ Development by suvyy.
 - Added asynchronous cached vehicle thumbnails with diffuse sampling where
   available. Archive fingerprinting runs once per service session.
 - Retained the technical preview and default-off experimental wheel fitting.
-- See [showroom details](docs/VEHICLE_SHOWROOM.md) for verification and limits.
+- See [showroom details](VEHICLE_SHOWROOM.md) for verification and limits.
 
 
 1. Renamed the README presentation to ViceWalker.
@@ -653,7 +653,7 @@ Development by suvyy.
 - Added asynchronous cached vehicle thumbnails with diffuse sampling where
   available. Archive fingerprinting runs once per service session.
 - Retained the technical preview and default-off experimental wheel fitting.
-- See [showroom details](docs/VEHICLE_SHOWROOM.md) for verification and limits.
+- See [showroom details](VEHICLE_SHOWROOM.md) for verification and limits.
 
 
 1. Changed the Windows build output and application title to ViceWalker.
@@ -670,7 +670,7 @@ Development by suvyy.
 - Added asynchronous cached vehicle thumbnails with diffuse sampling where
   available. Archive fingerprinting runs once per service session.
 - Retained the technical preview and default-off experimental wheel fitting.
-- See [showroom details](docs/VEHICLE_SHOWROOM.md) for verification and limits.
+- See [showroom details](VEHICLE_SHOWROOM.md) for verification and limits.
 
 
 1. Added original neon city and navigation artwork for the application icon.
@@ -714,7 +714,7 @@ Development by suvyy.
 - Added asynchronous cached vehicle thumbnails with diffuse sampling where
   available. Archive fingerprinting runs once per service session.
 - Retained the technical preview and default-off experimental wheel fitting.
-- See [showroom details](docs/VEHICLE_SHOWROOM.md) for verification and limits.
+- See [showroom details](VEHICLE_SHOWROOM.md) for verification and limits.
 
 
 1. Audited existing readers and compared public SixNG, CodeWalker and LeonidaWalker references and licensing.
@@ -733,7 +733,7 @@ Development by suvyy.
 - Added asynchronous cached vehicle thumbnails with diffuse sampling where
   available. Archive fingerprinting runs once per service session.
 - Retained the technical preview and default-off experimental wheel fitting.
-- See [showroom details](docs/VEHICLE_SHOWROOM.md) for verification and limits.
+- See [showroom details](VEHICLE_SHOWROOM.md) for verification and limits.
 
 
 1. Added synthetic RGBA8, BGRA8, untile and packed-mip regression checks.
@@ -750,7 +750,7 @@ Development by suvyy.
 - Added asynchronous cached vehicle thumbnails with diffuse sampling where
   available. Archive fingerprinting runs once per service session.
 - Retained the technical preview and default-off experimental wheel fitting.
-- See [showroom details](docs/VEHICLE_SHOWROOM.md) for verification and limits.
+- See [showroom details](VEHICLE_SHOWROOM.md) for verification and limits.
 
 
 1. Documented texture, PSO, map and interior comparisons against the pinned vicerpf revision.
@@ -767,7 +767,7 @@ Development by suvyy.
 - Added asynchronous cached vehicle thumbnails with diffuse sampling where
   available. Archive fingerprinting runs once per service session.
 - Retained the technical preview and default-off experimental wheel fitting.
-- See [showroom details](docs/VEHICLE_SHOWROOM.md) for verification and limits.
+- See [showroom details](VEHICLE_SHOWROOM.md) for verification and limits.
 
 
 1. Shifted research to outbound native compatibility and documented vicerpf's conversion constraints.
@@ -784,7 +784,7 @@ Development by suvyy.
 - Added asynchronous cached vehicle thumbnails with diffuse sampling where
   available. Archive fingerprinting runs once per service session.
 - Retained the technical preview and default-off experimental wheel fitting.
-- See [showroom details](docs/VEHICLE_SHOWROOM.md) for verification and limits.
+- See [showroom details](VEHICLE_SHOWROOM.md) for verification and limits.
 
 
 1. Compared room, portal, placement, entity, collision and validation fields against both pinned vi-interiors repositories.
@@ -801,7 +801,7 @@ Development by suvyy.
 - Added asynchronous cached vehicle thumbnails with diffuse sampling where
   available. Archive fingerprinting runs once per service session.
 - Retained the technical preview and default-off experimental wheel fitting.
-- See [showroom details](docs/VEHICLE_SHOWROOM.md) for verification and limits.
+- See [showroom details](VEHICLE_SHOWROOM.md) for verification and limits.
 
 
 1. Harmonized text, navigation, selection and control colors across the existing themes.
@@ -819,7 +819,7 @@ Development by suvyy.
 - Added asynchronous cached vehicle thumbnails with diffuse sampling where
   available. Archive fingerprinting runs once per service session.
 - Retained the technical preview and default-off experimental wheel fitting.
-- See [showroom details](docs/VEHICLE_SHOWROOM.md) for verification and limits.
+- See [showroom details](VEHICLE_SHOWROOM.md) for verification and limits.
 
 
 1. Highlighted panel resize handles and preserved docking, floating and focus controls.
@@ -838,7 +838,7 @@ Development by suvyy.
 - Added asynchronous cached vehicle thumbnails with diffuse sampling where
   available. Archive fingerprinting runs once per service session.
 - Retained the technical preview and default-off experimental wheel fitting.
-- See [showroom details](docs/VEHICLE_SHOWROOM.md) for verification and limits.
+- See [showroom details](VEHICLE_SHOWROOM.md) for verification and limits.
 
 
 1. Added viewport right-click actions for moving, rotating, scaling, duplicating, hiding, inspecting and focusing objects.
@@ -856,7 +856,7 @@ Development by suvyy.
 - Added asynchronous cached vehicle thumbnails with diffuse sampling where
   available. Archive fingerprinting runs once per service session.
 - Retained the technical preview and default-off experimental wheel fitting.
-- See [showroom details](docs/VEHICLE_SHOWROOM.md) for verification and limits.
+- See [showroom details](VEHICLE_SHOWROOM.md) for verification and limits.
 
 
 1. Aligned right-click selection and context-menu thresholds with the lighting drag threshold to prevent short navigation drags becoming clicks.
@@ -872,13 +872,13 @@ Development by suvyy.
 - Added asynchronous cached vehicle thumbnails with diffuse sampling where
   available. Archive fingerprinting runs once per service session.
 - Retained the technical preview and default-off experimental wheel fitting.
-- See [showroom details](docs/VEHICLE_SHOWROOM.md) for verification and limits.
+- See [showroom details](VEHICLE_SHOWROOM.md) for verification and limits.
  Upstream research and adapted rendering code by Atlantic1929.
 
 1. Compared the 0.3.0 release with ViceWalker on a separate development branch. Preserved the editor architecture and project formats.
 2. Added packed normal tangent reconstruction and handedness handling, with synthetic regression coverage.
 3. Adapted the upstream cloud marching step adjustment.
-4. Documented deferred terrain tessellation, parallax, LOD material, alpha-tested shadow and translucency work in [the integration audit](docs/LEONIDAWALKER_030_AUDIT.md).
+4. Documented deferred terrain tessellation, parallax, LOD material, alpha-tested shadow and translucency work in [the integration audit](LEONIDAWALKER_030_AUDIT.md).
 5. Built Windows Release, passed all five regression suites, checked live picking and move/undo, and sampled the default aerial view on the RX 6750 XT. Raw counters are in docs/benchmarks. Native export remains disabled.
 ## 52. Unreleased — Distant structure materials
 
@@ -890,7 +890,7 @@ Development by suvyy.
 - Added asynchronous cached vehicle thumbnails with diffuse sampling where
   available. Archive fingerprinting runs once per service session.
 - Retained the technical preview and default-off experimental wheel fitting.
-- See [showroom details](docs/VEHICLE_SHOWROOM.md) for verification and limits.
+- See [showroom details](VEHICLE_SHOWROOM.md) for verification and limits.
  Material slot reference by Atlantic1929.
 
 1. Recognized the upstream distant structure bump and specular texture slots and routed them through the existing normal and metallic/roughness paths.
@@ -906,7 +906,7 @@ Development by suvyy.
 - Added asynchronous cached vehicle thumbnails with diffuse sampling where
   available. Archive fingerprinting runs once per service session.
 - Retained the technical preview and default-off experimental wheel fitting.
-- See [showroom details](docs/VEHICLE_SHOWROOM.md) for verification and limits.
+- See [showroom details](VEHICLE_SHOWROOM.md) for verification and limits.
  Rendering references adapted from LeonidaWalker by Atlantic1929.
 
 1. Added supported distant-ground world-space normals, gloss and second-layer blending.
@@ -986,7 +986,7 @@ Update by suvyy.
 3. Refined approximate skin backlighting and retained normal-map variance filtering. Eye reflections remain approximate and eyelid shadowing is not independently validated.
 4. Compared matched Lucia captures and five sampled camera positions with legacy and filtered hair. Added synthetic HDR regression tests.
 5. Built Windows Release and passed six regression suites. Recorded single-run GPU timings on the RX 6750 XT.
-6. Added [rendering comparisons](docs/CHARACTER_PREVIEW.md) and the animated hair comparison to the repository.
+6. Added [rendering comparisons](CHARACTER_PREVIEW.md) and the animated hair comparison to the repository.
 
 ## 63. Unreleased — Character switching fix
 
@@ -1018,9 +1018,9 @@ Update by suvyy.
 2. Added a conservative jewelry metalness approximation and roughness-aware environment reflections.
 3. Added Legacy, Natural and High Fidelity presets, with independent shadow and metal controls.
 4. Added a mild preview-only clothing saturation adjustment and fabric-specific sheen strengths.
-5. Captured matched Lucia previews and measured individual feature toggles on the RX 6750 XT. See [character preview research](docs/CHARACTER_PREVIEW.md).
+5. Captured matched Lucia previews and measured individual feature toggles on the RX 6750 XT. See [character preview research](CHARACTER_PREVIEW.md).
 6. Added synthetic shadow projection tests. Experimental occlusion stays off by default.
-7. Added [eight-way full-body and close-up comparisons](docs/CHARACTER_PREVIEW.md#phase-66--character-rendering-fidelity).
+7. Added [eight-way full-body and close-up comparisons](CHARACTER_PREVIEW.md#phase-66--character-rendering-fidelity).
 
 ## 67. Unreleased — Character rendering refinement
 
@@ -1031,7 +1031,7 @@ Update by suvyy.
 3. Released shadow resources on preview shutdown.
 4. Captured matched Phase 66 and 67 previews for Lucia, Jason, cs_tal_kb and cs_tal_sr. Updated the README Clothes gallery.
 5. Measured fixed-camera, orbit and zoom performance on the RX 6750 XT. Windows Release and all seven regression suites passed.
-6. Kept Natural as the default and experimental occlusion and native export disabled. See [rendering notes](docs/CHARACTER_PREVIEW.md) for measurements and limitations.
+6. Kept Natural as the default and experimental occlusion and native export disabled. See [rendering notes](CHARACTER_PREVIEW.md) for measurements and limitations.
 
 ## 68. Unreleased — Accessory material investigation
 
@@ -1040,7 +1040,7 @@ Update by suvyy.
 1. Audited eyewear and watch shader bindings against the original viewer and documented confirmed observations and unknowns.
 2. Added opt-in eyewear transmission and packed accessory map previews, plus material inspection modes.
 3. Captured matched body, face and watch comparisons. The transmission and packed-channel interpretations remain experimental.
-4. Built Windows Release and passed all seven regression suites. See [accessory research](docs/ACCESSORY_MATERIAL_RESEARCH.md).
+4. Built Windows Release and passed all seven regression suites. See [accessory research](ACCESSORY_MATERIAL_RESEARCH.md).
 
 ## 69. Unreleased — Vehicle browser and basic preview
 
@@ -1049,7 +1049,7 @@ Update by suvyy.
 1. Added a Vehicles workspace with searchable paint-kit-backed model discovery and asynchronous cached geometry thumbnails.
 2. Reused the model preview for orbit, pan, zoom, LOD, wireframe, paint-kit previews and authorized OBJ/GLB export. Added axis views and bone inspection.
 3. Built Windows Release and passed all eight regression suites, including synthetic thumbnail tests.
-4. Native vehicle coverage and live appearance remain unverified. Advanced customization and native export remain disabled. See [vehicle viewer notes](docs/VEHICLE_VIEWER.md).
+4. Native vehicle coverage and live appearance remain unverified. Advanced customization and native export remain disabled. See [vehicle viewer notes](VEHICLE_VIEWER.md).
 5. Expanded discovery to selected vehicle directories, excluding general furniture directories. Added optional unresolved hashes and other vehicle assets filters.
 6. Added a geometry-only fallback for hashed vehicle previews. Live-tested the first hash with camera controls and All/None part visibility. Native materials remain unavailable in that fallback.
 7. Corrected vehicle discovery to include base drawables in vehicle directories, including Buffalo and Buffalo6. Separated Cars, Other vehicles and Vehicle parts using directory and naming conventions. Live-tested the Buffalo drawable.

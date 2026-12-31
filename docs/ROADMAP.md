@@ -4,7 +4,7 @@ Development by suvyy.
 
 ## Showroom and workspace follow-up
 
-- Completed a deterministic 48-frame turntable capture and [Toros GIF](docs/TURNTABLE_CAPTURE.md). The Windows Release passed 16 regression suites.
+- Completed a deterministic 48-frame turntable capture and [Toros GIF](TURNTABLE_CAPTURE.md). The Windows Release passed 16 regression suites.
 - Validate native paint-kit assignments, glass and lens bindings independently across vehicles.
 - Verify active wheel recipes, attachment transforms and front/rear scales before promoting experimental fitting.
 - Resolve missing positioned clothing graphics using verified outfit metadata and matched captures.
@@ -15,7 +15,7 @@ Development by suvyy.
 
 - Obtain authorized full TOCs matching the local archive version and validate their provenance.
 - Verify variation and common material mappings independently, then test paint configurations across the six vehicles.
-- Capture matched views before enabling native paint assignments. See [research](docs/PHASE80_VEHICLE_RESEARCH.md).
+- Capture matched views before enabling native paint assignments. See [research](PHASE80_VEHICLE_RESEARCH.md).
 
 ## Phase 79 — Vehicle material validation
 
@@ -77,7 +77,7 @@ See [LIMITATIONS.md](LIMITATIONS.md) for current constraints and [CHANGELOG.md](
 
 In progress. Recipe and fragment-bound inspection is available. Verified wheel
 placement, component motion, glass/light semantics and matched visual
-validation remain open. See [vehicle viewer notes](docs/VEHICLE_VIEWER.md).
+validation remain open. See [vehicle viewer notes](VEHICLE_VIEWER.md).
 
 - Done: live Akane recipe and fragment-bound inspection; Release build and eight regression suites passed.
 - Next: validate wheel resource resolution and placement across vehicle classes before enabling assembly.
@@ -87,5 +87,5 @@ validation remain open. See [vehicle viewer notes](docs/VEHICLE_VIEWER.md).
 Optional showroom lighting, local HDR environments, camera controls and clean
 captures are available. Matched Windows previews for Buffalo6, Coquette4,
 Itali RSX, Toros and Akane are recorded in the
-[showroom report](docs/VEHICLE_SHOWROOM.md). Continue research on native
+[showroom report](VEHICLE_SHOWROOM.md). Continue research on native
 material parameters and wheel attachments before claiming native parity.

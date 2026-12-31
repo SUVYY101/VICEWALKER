@@ -6,7 +6,7 @@ public class W { [DllImport("user32.dll")] public static extern bool PostMessage
  [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr h,out R r); public struct R { public int l,t,r,b; } }
 '@
 $env:TTPF_FRAMES=$out; $env:TTPF_FRAMES_ALL='1'; $env:TTPF_PERF="$out.perf"
-$p=Start-Process "$d\LeonidaWalker.exe" -WorkingDirectory $d -PassThru -ArgumentList '--world','--world-tile','all','--world-cam',$cam
+$p=Start-Process "$d\ViceWalker.exe" -WorkingDirectory $d -PassThru -ArgumentList '--world','--world-tile','all','--world-cam',$cam
 Start-Sleep $wait; $p.Refresh(); $h=$p.MainWindowHandle
 if(-not $h -or $h -eq [IntPtr]::Zero){ "no window"; exit 1 }
 $r=New-Object W+R; [void][W]::GetClientRect($h,[ref]$r); "client $($r.r)x$($r.b)"

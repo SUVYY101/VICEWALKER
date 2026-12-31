@@ -45,7 +45,7 @@ The Vehicles viewport now uses the same full-resolution, multisampled draw path 
 Vehicle dependency inspection reads matching recipe records by their stored
 model hash and reports rim/tyre references, attachment bones and supported
 fragment wheel bounds. It does not yet place wheel geometry. The reference
-projects and licenses are listed in [NOTICES.md](../NOTICES.md).
+projects and licenses are listed in [NOTICES.md](NOTICES.md).
 
 Only fragment version 3 is inspected for wheel bounds. A missing recipe,
 unresolved record or unsupported fragment layout is reported as unavailable.

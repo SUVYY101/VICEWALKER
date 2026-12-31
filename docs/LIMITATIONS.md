@@ -4,24 +4,24 @@ Development by suvyy.
 
 ## Current showroom and turntable limits
 
-- The [Toros GIF](docs/TURNTABLE_CAPTURE.md) uses explicit blue preview paint and experimental wheel fitting. GIF quantization reduces color precision.
+- The [Toros GIF](TURNTABLE_CAPTURE.md) uses explicit blue preview paint and experimental wheel fitting. GIF quantization reduces color precision.
 - Native paint, trim, lens and glass mappings remain unverified. Preview assignments can affect unrelated surfaces.
 - Showroom reflections, shadows and ambient occlusion are approximations. Large captures have memory and texture-residency limits.
 - The turntable GIF is generated from a captured frame sequence using a separate script. The application’s turntable rotates the camera live.
-- Original archives remain read-only and native export is disabled. See also [capture details](docs/TURNTABLE_CAPTURE.md).
+- Original archives remain read-only and native export is disabled. See also [capture details](TURNTABLE_CAPTURE.md).
 
 
 ## Texture Inspector
 
-GPU BCPack reconstruction remains unvalidated for production. Cube arrays and unverified layouts are unsupported. Native channel meanings remain dependent on metadata. See [validation and limits](docs/TEXTURE_INSPECTOR.md).
+GPU BCPack reconstruction remains unvalidated for production. Cube arrays and unverified layouts are unsupported. Native channel meanings remain dependent on metadata. See [validation and limits](TEXTURE_INSPECTOR.md).
 
 ## Phase 80 — Native vehicle dependencies
 
-The installed compact cache lacks auxiliary JOAATs. Offline import requires a matching authorized decoded TOC. Synthetic cache restoration passes, but all six local vehicle probes still stop at the missing auxiliary index. Native paint, tint and finish mappings and matched visual comparisons remain unverified. See [Phase 80 research](docs/PHASE80_VEHICLE_RESEARCH.md).
+The installed compact cache lacks auxiliary JOAATs. Offline import requires a matching authorized decoded TOC. Synthetic cache restoration passes, but all six local vehicle probes still stop at the missing auxiliary index. Native paint, tint and finish mappings and matched visual comparisons remain unverified. See [Phase 80 research](PHASE80_VEHICLE_RESEARCH.md).
 
 ## Phase 79 — Native vehicle material assignments
 
-The local compact TOC cache omits auxiliary JOAAT values. The optional archive reader was absent from the tested build, so the six-vehicle dependency chain could not be independently validated. Vehicle previews retain source texture interpretation without the former automatic body-paint fallback. Primary and secondary paint selection, fixed material behavior and matching visual comparisons remain unverified. See [the research report](docs/VEHICLE_MATERIAL_RESOLUTION.md).
+The local compact TOC cache omits auxiliary JOAAT values. The optional archive reader was absent from the tested build, so the six-vehicle dependency chain could not be independently validated. Vehicle previews retain source texture interpretation without the former automatic body-paint fallback. Primary and secondary paint selection, fixed material behavior and matching visual comparisons remain unverified. See [the research report](VEHICLE_MATERIAL_RESOLUTION.md).
 
 ## Phase 73 — Experimental wheel fit
 
@@ -41,11 +41,11 @@ Toros and Akane rim and tire resources resolve, but their separate native
 placements and scales remain unverified. The new rigid-weight fitting path
 produced zero wheel parts for these two vehicles. Brake material separation
 and active configuration selection remain open. See
-[wheel research](docs/VEHICLE_WHEEL_ASSEMBLY.md).
+[wheel research](VEHICLE_WHEEL_ASSEMBLY.md).
 
 ## Phase 70 — Vehicle assembly
 
-Body paint now appears on tested Akane and Toros previews. Wheel assembly, glass, liveries, native paint finish parameters and complete texture bindings remain incomplete or unverified. The texture atlas index covers supported local TTPF stores. See [vehicle viewer notes](docs/VEHICLE_VIEWER.md).
+Body paint now appears on tested Akane and Toros previews. Wheel assembly, glass, liveries, native paint finish parameters and complete texture bindings remain incomplete or unverified. The texture atlas index covers supported local TTPF stores. See [vehicle viewer notes](VEHICLE_VIEWER.md).
 
 Vehicle inspection reports decoded geometry and bindings. Complete assembly requires verified component references and transforms. Wheels, interiors, lights and collision associations remain unverified. The local archive probe returned no indexed rows, so matched screenshots and Toros/Dominator measurements are pending an archive-capable build. Thumbnails remain geometry-only.
 
@@ -58,11 +58,11 @@ Vehicle inspection reports decoded geometry and bindings. Complete assembly requ
 7. **Resource descriptions** — Other descriptions can be imported for inspection and re-export. Archetype descriptions can create project archetypes. Descriptions do not contain model geometry.
 8. **Uploads** — Project uploads are paced and bounded. Some publishing and texture work remains on the viewport thread.
 
-9. **Native research** — Synthetic texture metadata and VWSF serialization tests do not prove native compatibility. The texture name-block interpretation differs from SixNG's documented layout. No independent native fixture or runtime test has resolved it. See [the compatibility matrix](docs/RESOURCE_COMPATIBILITY_MATRIX.md).
+9. **Native research** — Synthetic texture metadata and VWSF serialization tests do not prove native compatibility. The texture name-block interpretation differs from SixNG's documented layout. No independent native fixture or runtime test has resolved it. See [the compatibility matrix](RESOURCE_COMPATIBILITY_MATRIX.md).
 
 10. **Character fidelity** — Mesh shadow maps exclude procedural hair strands. Skin scattering and eye reflections remain approximations. Jewelry metalness is a category-based preview override, and accurate HDR reflections require a supplied environment. Layered-mesh occlusion remains experimental and off by default. Native shader parity is unverified.
 11. **Character backend** — The existing Clothes preview uses D3D11 interfaces alongside the DirectX 12 world renderer. A dedicated DX12 character pass remains unimplemented.
-12. **Accessory materials** — Experimental eyewear transmission and packed-map interpretation are off by default. Native channel meanings, watch display states and reflection probes remain unverified. Transparent parts use object sorting and sRGB-space blending. See [the material investigation](docs/ACCESSORY_MATERIAL_RESEARCH.md).
+12. **Accessory materials** — Experimental eyewear transmission and packed-map interpretation are off by default. Native channel meanings, watch display states and reflection probes remain unverified. Transparent parts use object sorting and sRGB-space blending. See [the material investigation](ACCESSORY_MATERIAL_RESEARCH.md).
 
 ## Resolved or reduced limitations
 
@@ -78,7 +78,7 @@ Vehicle inspection reports decoded geometry and bindings. Complete assembly requ
 See [ROADMAP.md](ROADMAP.md) for planned work and [CHANGELOG.md](CHANGELOG.md) for history.
 
 ## Phase 69 — Vehicles
-The browser currently covers models matched to existing paint kits. Native component semantics, vehicle-specific shaders, contact shadows and advanced customization remain unverified. See [vehicle viewer](docs/VEHICLE_VIEWER.md).
+The browser currently covers models matched to existing paint kits. Native component semantics, vehicle-specific shaders, contact shadows and advanced customization remain unverified. See [vehicle viewer](VEHICLE_VIEWER.md).
 
 ## Vehicle assembly research
 
@@ -86,7 +86,7 @@ Phase 71 exposes read-only recipe references and supported fragment bounds.
 Complete wheel fitting, verified movable components, native glass/light
 interpretation and matched screenshots across the requested vehicle classes
 remain unverified. Hardware frame-time and VRAM comparisons are outstanding.
-See [vehicle viewer notes](docs/VEHICLE_VIEWER.md).
+See [vehicle viewer notes](VEHICLE_VIEWER.md).
 
 The Phase 71 live Akane check verified recipe references and four fragment bounds. Candidate resource paths require further validation. No wheel fitting or verified moving components are enabled. The eight passing regression suites do not establish native material parity.
 
@@ -97,4 +97,4 @@ interior shader interpretation remain partially verified. Studio reflections
 and footprint shadows are presentation approximations. Wheel fitting remains
 experimental and off by default. Thumbnail materials use available diffuse
 textures and a representative paint colour where a supported kit exists.
-Native export remains disabled. See [validation](docs/VEHICLE_SHOWROOM.md).
+Native export remains disabled. See [validation](VEHICLE_SHOWROOM.md).

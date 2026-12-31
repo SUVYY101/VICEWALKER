@@ -1,6 +1,6 @@
 # Notices
 
-ViceWalker is based on [LeonidaWalker](https://github.com/Atlantic1929/LeonidaWalker) by Atlantic1929. The original [MIT licence](LICENSE) and copyright notice are retained. World editor development by suvyy. Parts of the project come from others:
+ViceWalker is based on [LeonidaWalker](https://github.com/Atlantic1929/LeonidaWalker) by Atlantic1929. The original [MIT licence](../LICENSE) and copyright notice are retained. World editor development by suvyy. Parts of the project come from others:
 
 ## OpenVI
 
@@ -61,8 +61,8 @@ See each upstream repository for its complete contributor list and notices.
 The following projects informed investigation of resource formats, texture
 decoding and clothing rendering. These are research credits and do not imply
 endorsement or code inclusion. License findings and pinned revisions are
-recorded in [the native resource audit](docs/NATIVE_RESOURCE_RESEARCH.md) and
-[Jaxe clothing research](docs/JAXE_CLOTHING_RESEARCH.md).
+recorded in [the native resource audit](NATIVE_RESOURCE_RESEARCH.md) and
+[Jaxe clothing research](JAXE_CLOTHING_RESEARCH.md).
 
 - [PercyStar](https://github.com/rpatty-dev/PercyStar) by rpatty-dev and contributors
 - [gta6-explorer](https://github.com/HolyRoses/gta6-explorer) by HolyRoses and contributors
@@ -88,4 +88,4 @@ grant permission to redistribute third-party implementations or game assets.
 - [vi-interiors](https://github.com/PhialsBasement/vi-interiors) by PhialsBasement and [vi-interiors-win](https://github.com/CrumbleCode/vi-interiors-win) by CrumbleCode — interchange research.
 - [rpf9-explorer](https://github.com/breadbbbb/rpf9-explorer) by breadbbbb — archive research.
 
-See the [full contributor list](docs/CONTRIBUTORS.md) for GitHub-listed upstream contributors. Included components retain all bundled copyright and license notices.
+See the [full contributor list](CONTRIBUTORS.md) for GitHub-listed upstream contributors. Included components retain all bundled copyright and license notices.

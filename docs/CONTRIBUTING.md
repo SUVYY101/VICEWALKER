@@ -8,14 +8,14 @@ Found a bug, or something that does not look like it does in the game? Help is w
 ## Pull requests
 
 1. Fork the repository and make a branch.
-2. Build with `build.bat` (see [README](README.md#build)) and check your change in the program.
+2. Build with `build.bat` (see [README](../README.md#build)) and check your change in the program.
 3. Keep one pull request to one thing. For something big, open an issue first so that nobody works for nothing.
 4. Say what was wrong, what you changed and how you checked it. For anything visible, add a picture from before and after, at the same camera.
 
 The camera is the text at the top left of the world view, such as `--world-cam -744,-1165,11,355,-46`: starting the program with it brings anyone to the same place.
 
 How things look is taken from the game's own data and shaders where possible. If something is a guess, say so in the pull request;
-[docs/TECHNICAL.md](docs/TECHNICAL.md) lists what is known and what is still a stand-in.
+[docs/TECHNICAL.md](TECHNICAL.md) lists what is known and what is still a stand-in.
 
 GitHub builds every pull request by itself and starts the result once, without the game; the finished program lies with the run, under "Artifacts".
 
@@ -32,4 +32,4 @@ Pictures of LeonidaWalker's own window are fine. Look at them first: paths in th
 
 ## Licence
 
-What you contribute is under the [MIT licence](LICENSE), like the rest. If part of it comes from another project, name the project and its licence.
+What you contribute is under the [MIT licence](../LICENSE), like the rest. If part of it comes from another project, name the project and its licence.

@@ -1262,8 +1262,8 @@ static void RunCommand(commands::Id id) {
     case Id::Scale: if(g_world) ProjectMenuAction(WorldAction::Scale,L""); break;
     case Id::Palette: g_rpf9=g_model=true; g_world=g_clothes=g_vehicles=false; break;
     case Id::Documentation: OpenLocalDoc(L"README.md"); break;
-    case Id::Changelog: OpenLocalDoc(L"CHANGELOG.md"); break;
-    case Id::Limitations: OpenLocalDoc(L"LIMITATIONS.md"); break;
+    case Id::Changelog: OpenLocalDoc(L"docs/CHANGELOG.md"); break;
+    case Id::Limitations: OpenLocalDoc(L"docs/LIMITATIONS.md"); break;
     case Id::Exit: PostMessage(g_hwnd, WM_CLOSE, 0, 0); break;
     }
 }
@@ -1484,8 +1484,8 @@ static void DrawFrame() {
         }
         if (ImGui::BeginMenu("Help")) {
             if(ImGui::MenuItem("Documentation")) OpenLocalDoc(L"README.md");
-            if(ImGui::MenuItem("Changelog")) OpenLocalDoc(L"CHANGELOG.md");
-            if(ImGui::MenuItem("Known limitations")) OpenLocalDoc(L"LIMITATIONS.md");
+            if(ImGui::MenuItem("Changelog")) OpenLocalDoc(L"docs/CHANGELOG.md");
+            if(ImGui::MenuItem("Known limitations")) OpenLocalDoc(L"docs/LIMITATIONS.md");
             if(ImGui::MenuItem("Keyboard shortcuts")) OpenLocalDoc(L"docs/WORLD_WORKSPACE.md");
             ImGui::Separator();
             ImGui::TextColored(C_ACC, "ViceWalker 0.2.0");

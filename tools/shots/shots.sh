@@ -7,7 +7,7 @@ cd "$here/../.." || exit 1
 split -l 4 "$out/.list" "$out/.part_"
 for part in "$out"/.part_*; do
     read -r n1 c1 < "$part"; tail -n +2 "$part" | while read -r n c; do echo "$(cygpath -w "$out/$n.png")|$c,0,0"; done > "$out/.shots"
-    TTPF_TIME=${TTPF_TIME:-10} timeout 115 ./LeonidaWalker.exe --world --world-tile all --capture "$(cygpath -w "$out/$n1.png")" --world-cam "$c1,0,0" \
+    TTPF_TIME=${TTPF_TIME:-10} timeout 115 ./ViceWalker.exe --world --world-tile all --capture "$(cygpath -w "$out/$n1.png")" --world-cam "$c1,0,0" \
         --shots "$(cygpath -w "$out/.shots")" --frames 200 || echo "failed: $n1 ..."
 done
 rm -f "$out"/.part_* "$out/.shots" "$out/.list"; ls "$out"

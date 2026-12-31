@@ -1,6 +1,6 @@
 # Contributor credits
 
-Snapshot of public GitHub contributor listings, December 2026. This list credits project authors and GitHub-listed contributors to the upstream projects used or researched by ViceWalker. Research references do not imply code inclusion or endorsement. Contributor lists are snapshots and can omit unlinked commits and people credited only in upstream notices. See [NOTICES.md](../NOTICES.md) and bundled license files for copyright and permission terms.
+Snapshot of public GitHub contributor listings, December 2026. This list credits project authors and GitHub-listed contributors to the upstream projects used or researched by ViceWalker. Research references do not imply code inclusion or endorsement. Contributor lists are snapshots and can omit unlinked commits and people credited only in upstream notices. See [NOTICES.md](NOTICES.md) and bundled license files for copyright and permission terms.
 
 ## ViceWalker and its foundation
 

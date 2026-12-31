@@ -31,7 +31,7 @@
 
 ViceWalker is a research and visualization toolkit while native resource interpretation, MLO editing and native authoring are still being verified. Native export is disabled.
 
-[Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Limitations](LIMITATIONS.md)
+[Changelog](docs/CHANGELOG.md) · [Roadmap](docs/ROADMAP.md) · [Limitations](docs/LIMITATIONS.md)
 
 ## Gallery
 
@@ -189,16 +189,16 @@ If it stutters, switch off **RT shadows** and close other programs that use vide
 
 ## Documentation
 
-[World editor](docs/WORLD_EDITOR.md) · [Workspace guide](docs/WORLD_WORKSPACE.md) · [Technical notes](docs/TECHNICAL.md) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Limitations](LIMITATIONS.md)
+[World editor](docs/WORLD_EDITOR.md) · [Workspace guide](docs/WORLD_WORKSPACE.md) · [Technical notes](docs/TECHNICAL.md) · [Changelog](docs/CHANGELOG.md) · [Roadmap](docs/ROADMAP.md) · [Limitations](docs/LIMITATIONS.md)
 
 ## Contributing
 
-Report issues or submit a pull request. See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
+Report issues or submit a pull request. See [CONTRIBUTING.md](docs/CONTRIBUTING.md) for guidelines.
 
 ## Credits and licence
 
 Built by [suvyy](https://github.com/SUVYY101) on [Atlantic1929’s LeonidaWalker](https://github.com/Atlantic1929/LeonidaWalker). [Phial’s OpenVI](https://github.com/PhialsBasement/OpenVI) supplied resource-reader foundations and name lists. [CodeWalker](https://github.com/dexyfex/CodeWalker) by dexyfex inspired the name and workflow.
 
-Included components include [Dear ImGui](https://github.com/ocornut/imgui), [bcpack-rs](https://github.com/Ahmet-Dedeler/bcpack-rs), [cgltf](https://github.com/jkuhlmann/cgltf) and AMD addrlib. [Full contributor credits](docs/CONTRIBUTORS.md) list upstream contributors and research authors. [NOTICES.md](NOTICES.md) records attribution and license terms.
+Included components include [Dear ImGui](https://github.com/ocornut/imgui), [bcpack-rs](https://github.com/Ahmet-Dedeler/bcpack-rs), [cgltf](https://github.com/jkuhlmann/cgltf) and AMD addrlib. [Full contributor credits](docs/CONTRIBUTORS.md) list upstream contributors and research authors. [NOTICES.md](docs/NOTICES.md) records attribution and license terms.
 
 Project code uses the [MIT license](LICENSE), subject to third-party terms. Game assets belong to their respective owners.
