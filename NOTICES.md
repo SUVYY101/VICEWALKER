@@ -79,3 +79,13 @@ recorded in [the native resource audit](docs/NATIVE_RESOURCE_RESEARCH.md) and
 
 Consult each upstream license before reusing code. Research references do not
 grant permission to redistribute third-party implementations or game assets.
+
+## Further acknowledgements
+
+- [vicerpf](https://github.com/0x000NULL/vicerpf) by Ethan Aldrich — research reference.
+- [VISE](https://github.com/letilav0/VISE) by letilav0 — collision research.
+- [leonida-unfolded](https://github.com/firtoz/leonida-unfolded) by firtoz — rendering research.
+- [vi-interiors](https://github.com/PhialsBasement/vi-interiors) by PhialsBasement and [vi-interiors-win](https://github.com/CrumbleCode/vi-interiors-win) by CrumbleCode — interchange research.
+- [rpf9-explorer](https://github.com/breadbbbb/rpf9-explorer) by breadbbbb — archive research.
+
+See the [full contributor list](docs/CONTRIBUTORS.md) for GitHub-listed upstream contributors. Included components retain all bundled copyright and license notices.

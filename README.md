@@ -199,6 +199,6 @@ Report issues or submit a pull request. See [CONTRIBUTING.md](CONTRIBUTING.md) f
 
 Built by [suvyy](https://github.com/SUVYY101) on [Atlantic1929’s LeonidaWalker](https://github.com/Atlantic1929/LeonidaWalker). [Phial’s OpenVI](https://github.com/PhialsBasement/OpenVI) supplied resource-reader foundations and name lists. [CodeWalker](https://github.com/dexyfex/CodeWalker) by dexyfex inspired the name and workflow.
 
-Included components include [Dear ImGui](https://github.com/ocornut/imgui), [bcpack-rs](https://github.com/Ahmet-Dedeler/bcpack-rs), [cgltf](https://github.com/jkuhlmann/cgltf) and AMD addrlib. [NOTICES.md](NOTICES.md) credits these and the contributors to our research references, including OpenSix, SixNG, ViceViewerVI, Jaxe and the texture and archive projects.
+Included components include [Dear ImGui](https://github.com/ocornut/imgui), [bcpack-rs](https://github.com/Ahmet-Dedeler/bcpack-rs), [cgltf](https://github.com/jkuhlmann/cgltf) and AMD addrlib. [Full contributor credits](docs/CONTRIBUTORS.md) list upstream contributors and research authors. [NOTICES.md](NOTICES.md) records attribution and license terms.
 
 Project code uses the [MIT license](LICENSE), subject to third-party terms. Game assets belong to their respective owners.
