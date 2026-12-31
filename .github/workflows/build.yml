@@ -24,7 +24,7 @@ jobs:
         id: version
         shell: bash
         run: |
-          v="$(sed -n 's/.*"ProductVersion", "\([0-9.]*\)\\0".*/\1/p' src/app.rc)"
+          v="$(sed -n 's/.*"ProductVersion", "\([0-9A-Za-z.-]*\)\\0".*/\1/p' src/app.rc)"
           [ -n "$v" ] || { echo "::error::no version in src/app.rc"; exit 1; }
           if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$v" ]; then echo "::error::the tag is $GITHUB_REF_NAME, src/app.rc says $v"; exit 1; fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
@@ -87,6 +87,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           v="${GITHUB_REF_NAME#v}"
-          { cat "docs/releases/$v.md"; echo; echo "SHA-256: \`$(sha256sum "out/ViceWalker-$v-win64.zip" | cut -c1-64)\`"; echo
+          notes="docs/releases/$v.md"; [ -f "$notes" ] || notes="docs/releases/${v%%-*}.md"
+          { cat "$notes"; echo; echo "SHA-256: \`$(sha256sum "out/ViceWalker-$v-win64.zip" | cut -c1-64)\`"; echo
             echo "Built by GitHub from commit ${GITHUB_SHA}: [log]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)"; } > notes.md
           gh release create "$GITHUB_REF_NAME" "out/ViceWalker-$v-win64.zip" --repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "ViceWalker $v" --notes-file notes.md
