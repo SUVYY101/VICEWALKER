@@ -10,6 +10,9 @@ active configuration. Native turn flags, offsets, scaling, brake assembly
 and full wheel material interpretation remain unverified. The diagnostic
 images are geometry-only renders, not native runtime screenshots.
 Estimated tires use a dark preview colour fallback. Native tire shading remains unverified.
+Live viewer checks confirmed visible fitted wheels on Akane and Toros.
+Exact native orientation, brake alignment and front/rear scale differences
+still require independent validation. Native export remains disabled.
 
 ## Phase 72 — Wheel assembly
 

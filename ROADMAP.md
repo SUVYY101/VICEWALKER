@@ -5,7 +5,7 @@ Development by suvyy.
 ## Phase 73 — Experimental wheel fit
 
 - Completed an optional, default-off physics-bound fit for resolved rim and tire resources.
-- Verify active recipe alternatives, attachment transforms and independent native scale fields before enabling verified assembly.
+- Live-tested the experimental preview on Akane and Toros. Verify active recipe alternatives, attachment transforms and independent native scale fields before enabling verified assembly.
 
 ## Completed
 
@@ -24,9 +24,10 @@ Development by suvyy.
 
 ## Remaining
 
-Phase 72 wheel follow-up — Verify active recipe selection, native wheel
-scale and attachment transforms before enabling separate rim and tire fitting.
-Validate Toros and Akane from multiple angles against physics bounds.
+Phase 73 wheel follow-up — Verify active recipe selection, native wheel
+scale and attachment transforms. Validate Toros and Akane from multiple
+angles against physics bounds, then extend validation to motorcycles and
+vehicles with different front and rear wheel sizes.
 
 1. ⬜ Extend read-only native resource indexing and verify additional fields against authorized fixtures.
 2. ⬜ Improve full-world performance and profile more camera positions and authored interiors.

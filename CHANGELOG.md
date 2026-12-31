@@ -10,6 +10,7 @@ Update by suvyy.
 - Retained separate component texture bindings and exposed fit failures in the wheel inspector. The default remains off.
 - Live viewer testing revealed pale tires. Added a preview-only dark tire fallback for estimated assemblies.
 - Tested Toros, Akane, Dominator and Sanchez with local read-only archives. Windows Release and all eight regression suites passed. See [wheel assembly research](docs/VEHICLE_WHEEL_ASSEMBLY.md) for limitations.
+- Live-tested the Windows viewer with Akane and Toros. Native runtime compatibility remains unverified.
 
 ## 72. Unreleased — Wheel assembly research
 
