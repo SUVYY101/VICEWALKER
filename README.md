@@ -4,9 +4,7 @@
 
 # ViceWalker
 
-**World editor development by suvyy** — [Editor guide](docs/WORLD_EDITOR.md) · [Workspace and navigation](docs/WORLD_WORKSPACE.md) · [Changelog](CHANGELOG.md)
-
-**An experimental world and interior authoring toolkit developed by suvyy, based on [LeonidaWalker](https://github.com/Atlantic1929/LeonidaWalker).**
+**An experimental world and asset editor by suvyy, built on [LeonidaWalker](https://github.com/Atlantic1929/LeonidaWalker).**
 
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6)
 ![C++17](https://img.shields.io/badge/C%2B%2B-17-00599C)
@@ -27,56 +25,13 @@
 
 </div>
 
-ViceWalker builds on [LeonidaWalker](https://github.com/Atlantic1929/LeonidaWalker), created by **Atlantic1929**. The original project is a map, model and texture explorer for the files of the game (Xbox Series build). The map streams in around you as you fly. It is written in C++
-with Direct3D and [Dear ImGui](https://github.com/ocornut/imgui).
-
-The name is a nod to [CodeWalker](https://github.com/dexyfex/CodeWalker), which showed how good such a tool can be. This is a separate project:
-it is not connected to CodeWalker and uses none of its code.
-
-> **Unofficial.** Not affiliated with, endorsed by or supported by Rockstar Games or Take-Two Interactive. This repository contains no game files,
-> texture files, models or keys, and it does not run, unlock or modify the game. You need your own copy of the game. For learning and
-> interoperability.
+> **Unofficial.** Independent of Rockstar Games, Take-Two and CodeWalker. Requires your own game files. Archives are read-only.
 
 ## Development status
 
-ViceWalker is currently a research and visualization toolkit while native resource interpretation, MLO editing and native authoring are still being verified.
+ViceWalker is a research and visualization toolkit while native resource interpretation, MLO editing and native authoring are still being verified. Native export is disabled.
 
-ViceWalker is an experimental world and asset editor built on the [LeonidaWalker](https://github.com/Atlantic1929/LeonidaWalker) renderer and read-only resource readers. Recent work includes the vehicle showroom, texture inspection, clothing diagnostics and project editing.
-
-- Project entities, collision editing, undo/redo and project persistence are implemented.
-- Project model import/export, archetypes, rooms, portals and DCC interchange are available for supported static assets.
-- Resource graphs and validation cover project data. Native dependency discovery remains incomplete.
-- Native game resource export is disabled. LWResource and LWRS are editor-owned formats.
-- Windows Release and 16 regression suites passed for the showroom turntable build. Native material mapping and wheel placement remain under investigation. See [limitations](LIMITATIONS.md).
-
-See [CHANGELOG.md](CHANGELOG.md), [ROADMAP.md](ROADMAP.md) and [LIMITATIONS.md](LIMITATIONS.md).
-
-### Phase 66 — Full-body comparison
-
-![Legacy, Natural, High Fidelity and individual rendering feature comparisons](docs/character-previews/phase66-all-comparison.png)
-
-### Face and lighting close-ups
-
-![Matched face close-ups showing presets and individual feature toggles](docs/character-previews/phase66-face-comparison.png)
-
-The last five panels disable the named feature from High Fidelity. All captures use the same character, outfit, camera and supplied synthetic studio HDR.
-
-The HDR comparison uses an original synthetic studio environment. Experimental occlusion remains disabled by default because layered meshes show artifacts.
-## Interface themes
-
-Choose a theme from the **Theme** menu. ViceWalker remembers your selection.
-
-<img src="docs/theme-previews/theme-comparison.png" alt="ViceWalker interface comparison showing Original, Vice Neon, Modern Graphite and Ocean Teal" width="100%">
-
-[Original](docs/theme-previews/original.png) · [Vice Neon](docs/theme-previews/vice-neon.png) · [Modern Graphite](docs/theme-previews/modern-graphite.png) · [Ocean Teal](docs/theme-previews/ocean-teal.png)
-
-Screenshots use the same camera position for comparison.
-
-## World collision overlay
-
-![ViceWalker showing decoded collision bounds over a house and driveway in the world viewport](docs/img/world-collision-house.png)
-
-The Collision inspector overlays decoded bounds on the streamed world. Colors distinguish collision resources and do not represent native surface materials. Coverage is limited to supported collision geometry.
+[Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Limitations](LIMITATIONS.md)
 
 ## Gallery
 
@@ -125,6 +80,9 @@ The Collision inspector overlays decoded bounds on the streamed world. Colors di
 
 <sub>Images are captures from ViceWalker. Character assets belong to their respective owners.</sub>
 
+<details>
+<summary>Phase 68 accessory comparisons</summary>
+
 #### Phase 68 accessory comparisons
 
 Matched captures with experimental accessory settings enabled. The top row is before and the bottom row is after.
@@ -137,25 +95,49 @@ Matched captures with experimental accessory settings enabled. The top row is be
 
 The [material research notes](docs/ACCESSORY_MATERIAL_RESEARCH.md) explain the settings and remaining uncertainties.
 
+</details>
+
+<details>
+<summary>Rendering, interface and collision comparisons</summary>
+
+### Phase 66 — Full-body comparison
+
+![Legacy, Natural, High Fidelity and individual rendering feature comparisons](docs/character-previews/phase66-all-comparison.png)
+
+### Face and lighting close-ups
+
+![Matched face close-ups showing presets and individual feature toggles](docs/character-previews/phase66-face-comparison.png)
+
+The last five panels disable the named feature from High Fidelity. All captures use the same character, outfit, camera and supplied synthetic studio HDR.
+
+The HDR comparison uses an original synthetic studio environment. Experimental occlusion remains disabled by default because layered meshes show artifacts.
+## Interface themes
+
+Choose a theme from the **Theme** menu. ViceWalker remembers your selection.
+
+<img src="docs/theme-previews/theme-comparison.png" alt="ViceWalker interface comparison showing Original, Vice Neon, Modern Graphite and Ocean Teal" width="100%">
+
+[Original](docs/theme-previews/original.png) · [Vice Neon](docs/theme-previews/vice-neon.png) · [Modern Graphite](docs/theme-previews/modern-graphite.png) · [Ocean Teal](docs/theme-previews/ocean-teal.png)
+
+Screenshots use the same camera position for comparison.
+
+## World collision overlay
+
+![ViceWalker showing decoded collision bounds over a house and driveway in the world viewport](docs/img/world-collision-house.png)
+
+The Collision inspector overlays decoded bounds on the streamed world. Colors distinguish collision resources and do not represent native surface materials. Coverage is limited to supported collision geometry.
+
+</details>
+
 ## What it does
 
-- **World:** the whole map (about 2.5 million objects and 25 million instances), loaded nearest first, with levels of detail that fade into each other,
-  grass, far-away plant pictures, water, power lines, sign texts and building interiors.
-- **Light:** time of day, weather, volumetric clouds with their shadows and the light of the city on them, cirrus, rain with wet ground and puddles, haze and exposure from the game's own data, street and room lamps, the city's lights from miles away and mirrored in the water, windows that are lit and go dark by the game's own timetable, ray traced sun shadows (DXR 1.1).
-- **States of places:** the map starts as a new game does. The tab **Places** puts some 500 places into any state the game's scripts have for them: a tower standing or fallen, a shop open
-  or with its shutters down, a building site at another stage.
-- **Materials:** drawn by the rules of the game's materials: terrain and road blends, layered paint, decals, metal and gloss, vehicle paint and wear, foliage.
-- **Vehicles:** browse and inspect vehicles, choose preview surface colors, use optional showroom lighting and turntable cameras, and save clean captures. Native paint assignments and wheel fitting remain experimental.
-- **Model:** one model on its own, by name or by right-clicking it in the world. OBJ export.
-- **Clothes:** the game's characters and everything there is to wear, in pictures beside them. Put it on, choose the colour from pictures, shave or dye the hair, and save a
-  piece or the whole outfit as a GLB model with its textures and the game's skeleton.
-- **Archives:** a tree of the game's archives with search, hex and decoded views, textures and 3D.
-- **Textures:** `.ttpf` texture packs: preview, channels, mips, PNG export.
+- **World and interiors** — Stream the map, inspect collision and edit project entities, rooms and portals.
+- **Vehicles** — Inspect models, preview surface colors and use showroom cameras, lighting and captures.
+- **Clothes** — Browse characters, outfits and accessories, and inspect material bindings.
+- **Models and archives** — Inspect resources and export supported project models.
+- **Textures** — Inspect channels, mips and subresources and export authorized textures.
 
-<img src="docs/img/window.jpg" alt="The program's window at dusk: the map in the middle, at the right the tab Places with a light show switched on" width="100%">
-
-Project edits are saved separately. Original game files remain read-only. It shows the map, without traffic or people. Some effects are stand-ins; the
-[technical notes](docs/TECHNICAL.md) say which.
+Project edits are saved separately. See the [technical notes](docs/TECHNICAL.md) for rendering approximations and supported formats.
 
 ## Download
 
@@ -205,33 +187,18 @@ The first start of the whole map builds an index with its interiors and lamps (u
 
 If it stutters, switch off **RT shadows** and close other programs that use video memory.
 
-## Development documents
+## Documentation
 
-- [Changelog](CHANGELOG.md)
-- [Roadmap](ROADMAP.md)
-- [Known limitations](LIMITATIONS.md)
-
-## More
-
-[docs/TECHNICAL.md](docs/TECHNICAL.md) has the file formats, material rules, what is still a stand-in, and the testing options. Some comments in the source are
-in Turkish.
+[World editor](docs/WORLD_EDITOR.md) · [Workspace guide](docs/WORLD_WORKSPACE.md) · [Technical notes](docs/TECHNICAL.md) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Limitations](LIMITATIONS.md)
 
 ## Contributing
 
-Found a bug, or something that does not look right? **Pull requests are welcome.** If you cannot fix it yourself,
-[open an issue](https://github.com/SUVYY101/VICEWALKER/issues/new/choose). [CONTRIBUTING.md](CONTRIBUTING.md) says what helps, and what must stay out
-(game files, keys).
+Report issues or submit a pull request. See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
 
 ## Credits and licence
 
-- [suvyy](https://github.com/SUVYY101) develops ViceWalker’s world and interior editor and subsequent workspace improvements.
-- [Atlantic1929](https://github.com/Atlantic1929) created [LeonidaWalker](https://github.com/Atlantic1929/LeonidaWalker), the foundation of this project. Its copyright notice is retained in [LICENSE](LICENSE).
-- [Phial’s OpenVI](https://github.com/PhialsBasement/OpenVI) informed the original resource readers and supplied name lists. See [NOTICES.md](NOTICES.md) for the permission and attribution details.
-- [CodeWalker](https://github.com/dexyfex/CodeWalker) by dexyfex inspired the name and workflow. ViceWalker is a separate project.
-- Included components retain their own terms, including [Dear ImGui](https://github.com/ocornut/imgui), [bcpack-rs](https://github.com/Ahmet-Dedeler/bcpack-rs), [cgltf](https://github.com/jkuhlmann/cgltf) and AMD addrlib. See [NOTICES.md](NOTICES.md) and the bundled license files.
+Built by [suvyy](https://github.com/SUVYY101) on [Atlantic1929’s LeonidaWalker](https://github.com/Atlantic1929/LeonidaWalker). [Phial’s OpenVI](https://github.com/PhialsBasement/OpenVI) supplied resource-reader foundations and name lists. [CodeWalker](https://github.com/dexyfex/CodeWalker) by dexyfex inspired the name and workflow.
 
-Research references include [OpenSix](https://github.com/mybugga/OpenSix), [TheoBIET’s OpenVI](https://github.com/TheoBIET/OpenVI), [SixNG](https://github.com/holdmysocks/SixNG), [openRAGE](https://github.com/Two-Play/openRAGE), [ViceViewerVI](https://github.com/rpfexplorer/ViceViewerVI), [PercyStar](https://github.com/rpatty-dev/PercyStar), [gta6-explorer](https://github.com/HolyRoses/gta6-explorer), [6to5m](https://github.com/DesignWithTommy/6to5m), [rpf9](https://github.com/zeozeozeo/rpf9), [forge9](https://github.com/nineforge0/forge9), [flordia-dc](https://github.com/shatter9652/flordia-dc), [XSXEmu](https://github.com/daeken/XSXEmu), [Jaxe](https://github.com/JaxeMaster/Jaxe) and the [reverse-engineering index](https://github.com/Ahmet-Dedeler/awesome-gta6-reverse-engineering). These references acknowledge research, and do not imply endorsement or code integration. See the [native research audit](docs/NATIVE_RESOURCE_RESEARCH.md) for revisions and license findings.
+Included components include [Dear ImGui](https://github.com/ocornut/imgui), [bcpack-rs](https://github.com/Ahmet-Dedeler/bcpack-rs), [cgltf](https://github.com/jkuhlmann/cgltf) and AMD addrlib. [NOTICES.md](NOTICES.md) credits these and the contributors to our research references, including OpenSix, SixNG, ViceViewerVI, Jaxe and the texture and archive projects.
 
-Texture research also references [ttpf-viewer](https://github.com/paryzius/ttpf-viewer), [fast-bcpack](https://github.com/SergeAx/fast-bcpack), [bcpack-gpu-hlsl](https://github.com/POMXARK/bcpack-gpu-hlsl) and [bcpack-gpu-sdk](https://github.com/POMXARK/bcpack-gpu-sdk). [Blender](https://www.blender.org/) and [Autodesk 3ds Max](https://www.autodesk.com/products/3ds-max/overview) are supported interchange workflows.
-
-Project code is distributed under the [MIT license](LICENSE), subject to the notices for included third-party components. Game assets belong to their respective owners.
+Project code uses the [MIT license](LICENSE), subject to third-party terms. Game assets belong to their respective owners.
