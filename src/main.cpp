@@ -1572,6 +1572,7 @@ static void DrawFrame() {
             ImGui::TextColored(C_DIM, "UI: Dear ImGui (MIT license)");
             ImGui::EndMenu();
         }
+        const int loadingPercent=Rpf9LoadingPercent();
         const char* views[]={"TTPF textures","RPF9 archives","World","Model","Clothes","Vehicles"};
         auto drawViews=[&]() {
             if (ImGui::MenuItem(views[0], nullptr, !g_rpf9)) { g_rpf9 = g_world = g_model = g_clothes = g_vehicles = false; }
@@ -1586,7 +1587,7 @@ static void DrawFrame() {
             viewsWidth+=ImGui::CalcTextSize(label).x+2*ImGui::GetStyle().FramePadding.x;
         float start=ImGui::GetWindowWidth()-viewsWidth-ImGui::GetStyle().WindowPadding.x;
         if(start>ImGui::GetCursorPosX()+16) {
-            toolbar_performance::Draw(start);
+            toolbar_performance::Draw(start,loadingPercent);
             ImGui::SameLine(start);
             drawViews();
         } else if(ImGui::BeginMenu("Views")) {

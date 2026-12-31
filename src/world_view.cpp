@@ -16,6 +16,7 @@
 #include "imgui.h"
 #include "atlas.h"
 #include "world_view.h"
+#include "workspace_loading.h"
 #include "vehicle_material.h"
 #include "app_common.h"
 #include "preview_hdr.h"
@@ -1957,7 +1958,9 @@ void WorldView::Init(ID3D11Device* dev, ID3D11DeviceContext* ctx) {
     UINT q = 0;
     if (FAILED(dev_->CheckMultisampleQualityLevels(DXGI_FORMAT_R8G8B8A8_UNORM, 4, &q)) || q == 0) samples_ = 1;
     defaultSamples_ = samples_;
+    workspace_loading::Stage(5);
     CreatePipeline();
+    workspace_loading::Stage(100);
     if(const char* report=getenv("LW_PROJECT_SHADER_TEST")) {
         std::ofstream f(report); f << "project_shader=" << (projectPs_?"ready":"failed") << "\n";
     }
@@ -1990,6 +1993,7 @@ bool WorldView::CreatePipeline() {
         {"TEXCOORD", 6, DXGI_FORMAT_R8G8B8A8_UNORM, 1, 52, D3D11_INPUT_PER_INSTANCE_DATA, 1}};
     dev_->CreateInputLayout(il, (UINT)(sizeof il / sizeof il[0]), vsb->GetBufferPointer(), vsb->GetBufferSize(), (ID3D11InputLayout**)&layout_);
     vsb->Release(); psb->Release();
+    workspace_loading::Stage(15);
     {   // a version for each common kind of part: on threads, as the first start compiles them
         static const bool one = getenv("TTPF_ONE_SHADER") != nullptr;      // testing aid
         ID3DBlob* made[10] = {}; std::vector<std::thread> t;
@@ -2002,6 +2006,7 @@ bool WorldView::CreatePipeline() {
             made[k]->Release();
         }
     }
+    workspace_loading::Stage(30);
     {   // the same with a room behind the glass
         ID3DBlob* made[4] = {}; std::vector<std::thread> t;
         for (int k = 0; k < 4; k++) t.emplace_back([&, k] { Compile((std::string("#define ROOM 1\n#define SOLID 0\n#define KIND ") + char(k < 3 ? '0' + k : '0') + "\n" + kHlsl).c_str(), k < 3 ? "ps" : "vs", k < 3 ? "ps_5_0" : "vs_5_0", &made[k]); });
@@ -2092,6 +2097,7 @@ bool WorldView::CreatePipeline() {
             psb->Release();
         }
     }
+    workspace_loading::Stage(75);
     if (!Compile(kLineHlsl, "vs", "vs_4_0", &vsb) || !Compile(kLineHlsl, "ps", "ps_4_0", &psb)) return false;
     dev_->CreateVertexShader(vsb->GetBufferPointer(), vsb->GetBufferSize(), nullptr, (ID3D11VertexShader**)&lineVs_);
     dev_->CreatePixelShader(psb->GetBufferPointer(), psb->GetBufferSize(), nullptr, (ID3D11PixelShader**)&linePs_);
@@ -2113,6 +2119,7 @@ bool WorldView::CreatePipeline() {
         dev_->CreateBuffer(&bd, nullptr, (ID3D11Buffer**)&waterInst_);
     }
 
+    workspace_loading::Stage(90);
     D3D11_BUFFER_DESC bd = {}; bd.ByteWidth = sizeof(CB); bd.Usage = D3D11_USAGE_DYNAMIC; bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER; bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
     dev_->CreateBuffer(&bd, nullptr, (ID3D11Buffer**)&cb_);
     bd.ByteWidth=32;

@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 #include <cstdio>
+#include <cstring>
 #include "imgui.h"
 #include "perf.h"
 
@@ -46,19 +47,21 @@ struct Sample {
         }
     }
 };
-inline void Draw(float modeStart) {
+inline void Draw(float modeStart,int loadingPercent=-1) {
     static Sample sample;
     sample.Update();
-    char label[128];
+    char label[192];
     const float ms=1000.f/std::max(1.f,sample.fps);
     if(sample.gpuValid)
         snprintf(label,sizeof label,"%.0f FPS | %.1f ms | GPU %.0f%% | VRAM %.1f GiB",sample.fps,ms,sample.gpu,sample.vram/1073741824.);
     else
         snprintf(label,sizeof label,"%.0f FPS | %.1f ms | GPU N/A | VRAM %.1f GiB",sample.fps,ms,sample.vram/1073741824.);
+    if(loadingPercent>=0) { size_t n=strlen(label); snprintf(label+n,sizeof label-n," | Loading %d%%",loadingPercent); }
     float width=ImGui::CalcTextSize(label).x;
     float end=modeStart-ImGui::GetStyle().ItemSpacing.x*2;
     if(end-width<ImGui::GetCursorPosX()+12) {
-        snprintf(label,sizeof label,"%.0f FPS",sample.fps);
+        if(loadingPercent>=0) snprintf(label,sizeof label,"%.0f FPS | Loading %d%%",sample.fps,loadingPercent);
+        else snprintf(label,sizeof label,"%.0f FPS",sample.fps);
         width=ImGui::CalcTextSize(label).x;
     }
     if(end-width<ImGui::GetCursorPosX()+8) return;

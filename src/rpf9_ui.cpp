@@ -54,6 +54,7 @@ extern std::string g_gpuName, g_apiName;
 #include "world_view.h"
 #include "project_inspection.h"
 #include "viewport_navigation.h"
+#include "workspace_loading.h"
 #include "resource_graph.h"
 #include "resource_validation.h"
 #include "resource_description.h"
@@ -2136,12 +2137,48 @@ static void ModelLoad(bool reframe) {
     }, "model_mesh");
 }
 static bool showingCollisionModel=false;
-static void EnsureModelViewer() {
-    if(!S.mvInit && g_dev && g_ctx) {
-        S.mv.Init(g_dev,g_ctx); S.mvInit=true;
-        S.mv.orbit=true; S.mv.allowRt=S.mv.rtShadows=false;
-        S.mv.fog=S.mv.water=S.mv.grass=false;
-    }
+enum class ViewerInit { None, World, Model };
+static std::future<void> viewerInit;
+static ViewerInit viewerOwner=ViewerInit::None;
+static bool viewerFailed=false;
+// Device resource creation is thread-safe. The immediate context stays on
+// the render thread, and the view is not drawn until the future completes.
+static void PollViewerInit(bool wait=false) {
+    if(!viewerInit.valid()) return;
+    if(wait) viewerInit.wait();
+    if(viewerInit.wait_for(std::chrono::seconds(0))!=std::future_status::ready) return;
+    auto owner=viewerOwner;
+    try {
+        viewerInit.get();
+        if(owner==ViewerInit::World) {
+            S.worldInit=true;
+            if(const char* fl=std::getenv("TTPF_FINEST")) S.world.finestLevel=atoi(fl);
+        } else {
+            S.mvInit=true; S.mv.orbit=true; S.mv.allowRt=S.mv.rtShadows=false;
+            S.mv.fog=S.mv.water=S.mv.grass=false;
+        }
+    } catch(...) { viewerFailed=true; }
+    viewerOwner=ViewerInit::None;
+    workspace_loading::progress.store(-1);
+}
+static bool EnsureViewer(ViewerInit owner) {
+    PollViewerInit();
+    if(owner==ViewerInit::World ? S.worldInit : S.mvInit) return true;
+    if(viewerFailed || !g_dev || !g_ctx || viewerInit.valid()) return false;
+    viewerOwner=owner;
+    workspace_loading::progress.store(0);
+    viewerInit=std::async(std::launch::async,[owner] {
+        workspace_loading::tracking=true;
+        if(owner==ViewerInit::World) S.world.Init(g_dev,g_ctx);
+        else S.mv.Init(g_dev,g_ctx);
+        workspace_loading::tracking=false;
+    });
+    return false;
+}
+static bool EnsureModelViewer() { return EnsureViewer(ViewerInit::Model); }
+static int LoadingPercent() {
+    PollViewerInit();
+    return workspace_loading::progress.load();
 }
 static void ModelOpen(const State::ModelRow& row, const std::string& sign = "", bool vehicle = false) {
     V.pendingPhoto.clear(); V.photoPreparing=false; S.mv.showroom.captureWidth=S.mv.showroom.captureHeight=0;
@@ -2179,7 +2216,7 @@ void ModelOpenPath(const std::string& path) {
 // Display the selected collision geometry in the existing orbit viewer.
 static void OpenCollisionModel(const editor::Collision& c) {
     if(!c.geometry || c.geometry->indices.empty() || !g_dev || !g_ctx) return;
-    EnsureModelViewer();
+    if(!EnsureModelViewer()) { PollViewerInit(true); if(!EnsureModelViewer()) return; PollViewerInit(true); if(!S.mvInit) return; }
     const auto& g=*c.geometry;
     ++S.mvGen; S.mvExportParts.clear(); // discard any outstanding model request
     showingCollisionModel=true;
@@ -3037,7 +3074,7 @@ void Rpf9WorldCommandLine(const std::wstring& tile, const std::wstring& cam) {
 static void Rpf9Frame() {
     if (!S.started) { StartFiles(); if (!S.files || getenv("TTPF_SETUP")) S.settingsOpen = true; }
     if (!S.meshInit) { S.mesh.Init(g_dev, g_ctx); S.meshInit = true; }
-    if (!S.worldInit) { S.world.Init(g_dev, g_ctx); S.worldInit = true; if (const char* fl = getenv("TTPF_FINEST")) S.world.finestLevel = atoi(fl); }   // testing aid
+
     if (S.files) S.files->Poll();
     // the decryption's memory (some 170 MB) goes back when nobody has needed the files for a while
     static double used = 0; static bool held = false; if ((S.files && S.files->busy()) || !S.fromFiles.empty() || S.worldIndex.valid()) { used = ImGui::GetTime(); held = true; } else if (held && ImGui::GetTime() - used > 20) { static std::future<void> gone; gone = std::async(std::launch::async, crypt::Release); held = false; }      // (takes 60 ms)
@@ -3091,7 +3128,7 @@ void Rpf9ModelCommandLine(const std::wstring& name, int lod, const std::wstring&
 
 void Rpf9ModelDraw(float h) {
     S.inWorld = S.inClothes = false; S.inModel = true;
-    EnsureModelViewer();
+    if(!EnsureModelViewer()) return;
     Rpf9Frame();
     if (S.mvAuto) { S.mvAuto = false; ModelFind(true); }
     if (S.world.pickNew && S.files) ModelOpenPicked();
@@ -3832,7 +3869,7 @@ static void VehicleCaptureRun() {
 }
 void Rpf9VehiclesDraw(float h) {
     S.inWorld=S.inClothes=false; S.inModel=true;
-    EnsureModelViewer(); Rpf9Frame();
+    if(!EnsureModelViewer()) return; Rpf9Frame();
     if(!V.selected.empty() && S.mvModel.path!=V.selected)
         for(auto& row:V.rows) if(row.path==V.selected) { ModelOpen({row.name,row.path,-1},"",true); break; }
     auto& layout=panels::State().Get(panels::Workspace::Vehicles);
@@ -4096,6 +4133,7 @@ void Rpf9VehiclesDraw(float h) {
 }
 
 void Rpf9WorldDraw(float h) {
+    if(!EnsureViewer(ViewerInit::World)) return;
     S.inModel = S.inClothes = false;
     S.inWorld = true;
     Rpf9Frame();
@@ -4407,6 +4445,7 @@ bool Rpf9Busy() {
 }
 
 void Rpf9Shutdown() {
+    PollViewerInit(true);
     clothes::Shutdown();
     V.Clear();
     S.worldSteps.stop = true; for (auto& x : S.fromFiles) x.f.wait();
@@ -4419,3 +4458,5 @@ void Rpf9Shutdown() {
     atlas::Shutdown();
     S.tex.Release();
 }
+
+int Rpf9LoadingPercent() { return LoadingPercent(); }

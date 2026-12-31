@@ -65,3 +65,4 @@ void Rpf9VehiclesDraw(float height);
 void Rpf9ShowroomCommand(int command);
 std::wstring SaveFileDialog(const std::wstring& def, const wchar_t* filter, const wchar_t* ext);
 extern bool g_modelRequest;               // the archive browser asked for the Model mode
+int Rpf9LoadingPercent();
