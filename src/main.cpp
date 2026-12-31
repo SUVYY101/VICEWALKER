@@ -2047,6 +2047,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
         ImGui::NewFrame();
         InspectorGpuSmoke();
         DrawFrame();
+        ui_theme::DrawSettings();
         DrawHelpWindow();
         QueryPerformanceCounter(&tk[2]);
         PERF("after");

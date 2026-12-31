@@ -5,66 +5,71 @@
 #include <fstream>
 
 namespace ui_theme {
+inline constexpr int Count=10;
 inline const char* Name(int i) {
-    static const char* names[]={"Original", "Vice Neon", "Modern Graphite", "Ocean Teal"};
-    return names[i];
+    static const char* names[]={"Original","Vice Neon","Modern Graphite","Ocean Teal",
+        "Ocean Drive","Carbon Studio","Sunset Vice","Midnight Miami","Monochrome Pro","Cyber Lime"};
+    return i>=0 && i<Count ? names[i] : "Original";
+}
+inline ImVec4 ThemeRgb(int r,int g,int b) { return ImVec4(r/255.f,g/255.f,b/255.f,1); }
+struct Palette { ImVec4 bg,panel,field,border,hover,active,accent,selected; };
+inline Palette Colors(int i) {
+    auto c=ThemeRgb;
+    switch(i) {
+    case 1: return {c(30,17,47),c(46,25,67),c(23,13,36),c(96,53,112),c(129,48,119),c(208,38,117),c(255,92,184),c(118,39,97)};
+    case 2: return {c(23,25,30),c(34,38,46),c(17,19,24),c(62,70,82),c(52,73,100),c(54,108,177),c(104,180,255),c(39,72,110)};
+    case 3: return {c(12,30,36),c(19,44,51),c(8,23,29),c(37,86,94),c(29,105,111),c(16,144,145),c(64,234,211),c(20,91,94)};
+    case 4: return {c(13,24,42),c(23,39,61),c(10,19,34),c(42,69,94),c(29,91,110),c(20,137,147),c(63,222,205),c(22,79,97)};
+    case 5: return {c(21,23,27),c(33,36,42),c(15,17,20),c(58,65,75),c(42,72,109),c(35,107,194),c(83,166,255),c(32,61,96)};
+    case 6: return {c(36,19,37),c(52,28,52),c(26,13,28),c(100,53,82),c(130,57,88),c(210,81,65),c(255,155,71),c(111,42,76)};
+    case 7: return {c(15,14,31),c(27,24,51),c(10,10,24),c(60,48,99),c(69,50,127),c(75,65,193),c(104,152,255),c(51,40,107)};
+    case 8: return {c(24,24,25),c(37,37,39),c(17,17,18),c(68,68,71),c(77,77,82),c(108,108,115),c(218,218,225),c(66,66,72)};
+    case 9: return {c(15,23,20),c(26,37,31),c(10,17,14),c(49,74,55),c(62,99,55),c(91,145,45),c(167,235,73),c(47,79,43)};
+    default: return {c(23,25,30),c(34,38,46),c(17,19,24),c(62,70,82),c(52,73,100),c(54,108,177),c(104,180,255),c(39,72,110)};
+    }
 }
 struct Settings {
     int selected=0;
+    unsigned favorites=0;
+    bool accentOverride=false, initialized=false, showEditor=false;
+    ImVec4 customAccent=ThemeRgb(104,180,255);
     ImVec4 original[ImGuiCol_COUNT]{};
-    bool initialized=false;
     static std::filesystem::path File() {
         const auto* base=_wgetenv(L"LOCALAPPDATA");
         return (base?std::filesystem::path(base):std::filesystem::temp_directory_path()) /
             L"ViceWalker" / L"ui-theme.ini";
     }
     void Apply(int theme) {
-        if(!initialized || theme<0 || theme>3) return;
+        if(!initialized || theme<0 || theme>=Count) return;
         selected=theme;
         auto* c=ImGui::GetStyle().Colors;
         std::copy(std::begin(original),std::end(original),c);
-        if(theme==0) return;
-        auto rgb=[](int r,int g,int b) {return ImVec4(r/255.f,g/255.f,b/255.f,1);};
-        ImVec4 bg, panel, field, border, hover, active, accent, selectedBg;
-        if(theme==1) {
-            bg=rgb(30,17,47); panel=rgb(46,25,67); field=rgb(23,13,36);
-            border=rgb(96,53,112); hover=rgb(129,48,119); active=rgb(208,38,117);
-            accent=rgb(255,92,184); selectedBg=rgb(118,39,97);
-        } else if(theme==2) {
-            bg=rgb(23,25,30); panel=rgb(34,38,46); field=rgb(17,19,24);
-            border=rgb(62,70,82); hover=rgb(52,73,100); active=rgb(54,108,177);
-            accent=rgb(104,180,255); selectedBg=rgb(39,72,110);
-        } else {
-            bg=rgb(12,30,36); panel=rgb(19,44,51); field=rgb(8,23,29);
-            border=rgb(37,86,94); hover=rgb(29,105,111); active=rgb(16,144,145);
-            accent=rgb(64,234,211); selectedBg=rgb(20,91,94);
+        if(theme==0 && !accentOverride) return;
+        auto p=Colors(theme);
+        if(accentOverride) p.accent=customAccent;
+        if(theme!=0) {
+            c[ImGuiCol_WindowBg]=p.bg;
+            for(int n:{ImGuiCol_ChildBg,ImGuiCol_PopupBg,ImGuiCol_MenuBarBg,ImGuiCol_Tab,ImGuiCol_TableHeaderBg}) c[n]=p.panel;
+            for(int n:{ImGuiCol_Border,ImGuiCol_Separator,ImGuiCol_TableBorderStrong,ImGuiCol_TableBorderLight}) c[n]=p.border;
+            for(int n:{ImGuiCol_FrameBg,ImGuiCol_ScrollbarBg}) c[n]=p.field;
+            c[ImGuiCol_Text]=ThemeRgb(230,233,240);
+            c[ImGuiCol_TextDisabled]=ThemeRgb(153,161,175);
+            c[ImGuiCol_TitleBg]=p.bg; c[ImGuiCol_TitleBgActive]=p.panel; c[ImGuiCol_TitleBgCollapsed]=p.bg;
+            c[ImGuiCol_TabDimmed]=p.panel; c[ImGuiCol_TabDimmedSelected]=p.selected;
+            c[ImGuiCol_ResizeGrip]=p.border;
+            for(int n:{ImGuiCol_Button,ImGuiCol_ScrollbarGrab}) c[n]=p.border;
+            for(int n:{ImGuiCol_ButtonHovered,ImGuiCol_FrameBgHovered,ImGuiCol_HeaderHovered,ImGuiCol_TabHovered}) c[n]=p.hover;
+            for(int n:{ImGuiCol_ButtonActive,ImGuiCol_FrameBgActive,ImGuiCol_HeaderActive,ImGuiCol_ScrollbarGrabActive,ImGuiCol_ResizeGripActive}) c[n]=p.active;
+            c[ImGuiCol_ScrollbarGrabHovered]=p.hover; c[ImGuiCol_ResizeGripHovered]=p.hover;
+            for(int n:{ImGuiCol_Header,ImGuiCol_TabSelected}) c[n]=p.selected;
+            c[ImGuiCol_TextSelectedBg]=p.selected;
         }
-        c[ImGuiCol_WindowBg]=bg;
-        for(int n:{ImGuiCol_ChildBg,ImGuiCol_PopupBg,ImGuiCol_MenuBarBg,ImGuiCol_Tab,ImGuiCol_TableHeaderBg}) c[n]=panel;
-        for(int n:{ImGuiCol_Border,ImGuiCol_Separator,ImGuiCol_TableBorderStrong,ImGuiCol_TableBorderLight}) c[n]=border;
-        for(int n:{ImGuiCol_FrameBg,ImGuiCol_ScrollbarBg}) c[n]=field;
-        c[ImGuiCol_Text]=rgb(230,233,240);
-        c[ImGuiCol_TextDisabled]=rgb(153,161,175);
-        c[ImGuiCol_TitleBg]=bg;
-        c[ImGuiCol_TitleBgActive]=panel;
-        c[ImGuiCol_TitleBgCollapsed]=bg;
-        c[ImGuiCol_TabDimmed]=panel;
-        c[ImGuiCol_TabDimmedSelected]=selectedBg;
-        c[ImGuiCol_ResizeGrip]=border;
-        c[ImGuiCol_NavHighlight]=accent;
-        c[ImGuiCol_DragDropTarget]=accent;
-        for(int n:{ImGuiCol_Button,ImGuiCol_ScrollbarGrab}) c[n]=border;
-        for(int n:{ImGuiCol_ButtonHovered,ImGuiCol_FrameBgHovered,ImGuiCol_HeaderHovered,ImGuiCol_TabHovered}) c[n]=hover;
-        for(int n:{ImGuiCol_ButtonActive,ImGuiCol_FrameBgActive,ImGuiCol_HeaderActive,ImGuiCol_ScrollbarGrabActive,ImGuiCol_ResizeGripActive}) c[n]=active;
-        c[ImGuiCol_ScrollbarGrabHovered]=hover;
-        c[ImGuiCol_ResizeGripHovered]=hover;
-        for(int n:{ImGuiCol_Header,ImGuiCol_TabSelected}) c[n]=selectedBg;
-        for(int n:{ImGuiCol_CheckMark,ImGuiCol_SliderGrab,ImGuiCol_SliderGrabActive,ImGuiCol_TabSelectedOverline,ImGuiCol_PlotHistogram}) c[n]=accent;
-        c[ImGuiCol_TextSelectedBg]=selectedBg;
-        if(theme==1) {
-            c[ImGuiCol_SliderGrab]=rgb(255,166,55);
-            c[ImGuiCol_ScrollbarGrabActive]=rgb(255,166,55);
-            c[ImGuiCol_PlotHistogram]=rgb(55,222,239);
+        for(int n:{ImGuiCol_NavHighlight,ImGuiCol_DragDropTarget,ImGuiCol_CheckMark,ImGuiCol_SliderGrab,
+                   ImGuiCol_SliderGrabActive,ImGuiCol_TabSelectedOverline,ImGuiCol_PlotHistogram}) c[n]=p.accent;
+        if(theme==1 && !accentOverride) {
+            c[ImGuiCol_SliderGrab]=ThemeRgb(255,166,55);
+            c[ImGuiCol_ScrollbarGrabActive]=ThemeRgb(255,166,55);
+            c[ImGuiCol_PlotHistogram]=ThemeRgb(55,222,239);
         }
     }
     void Init() {
@@ -73,24 +78,79 @@ struct Settings {
         std::copy(std::begin(colors),std::end(colors),std::begin(original));
         initialized=true;
         try {
-            std::ifstream f(File()); int v=-1;
-            if(f>>v && v>=0 && v<4) Apply(v);
+            std::ifstream f(File()); int v=-1, enabled=0;
+            if(f>>v && v>=0 && v<Count) {
+                if(f>>enabled>>customAccent.x>>customAccent.y>>customAccent.z>>favorites) {
+                    accentOverride=enabled!=0;
+                    customAccent.x=std::clamp(customAccent.x,0.f,1.f);
+                    customAccent.y=std::clamp(customAccent.y,0.f,1.f);
+                    customAccent.z=std::clamp(customAccent.z,0.f,1.f);
+                }
+                Apply(v);
+            }
         } catch(...) {}
     }
     void Save() const {
         try {
             auto path=File(); std::filesystem::create_directories(path.parent_path());
-            std::ofstream f(path,std::ios::trunc); f<<selected<<'\n';
+            std::ofstream f(path,std::ios::trunc);
+            f<<selected<<'\n'<<accentOverride<<' '<<customAccent.x<<' '<<customAccent.y<<' '<<customAccent.z<<' '<<favorites<<'\n';
         } catch(...) {}
     }
+    void Select(int i) { Apply(i); Save(); }
 };
 inline Settings& Get() { static Settings s; return s; }
 inline void Menu() {
     auto& s=Get();
     if(ImGui::BeginMenu("Theme")) {
-        for(int i=0;i<4;++i) if(ImGui::MenuItem(Name(i),nullptr,s.selected==i)) {s.Apply(i); s.Save();}
+        for(int i=0;i<Count;++i) if(ImGui::MenuItem(Name(i),nullptr,s.selected==i)) s.Select(i);
+        ImGui::Separator();
+        if(ImGui::BeginMenu("Favorites")) {
+            bool any=false;
+            for(int i=0;i<Count;++i) if(s.favorites & (1u<<i)) {
+                any=true; if(ImGui::MenuItem(Name(i),nullptr,s.selected==i)) s.Select(i);
+            }
+            if(!any) ImGui::TextDisabled("Add favorites in Theme settings");
+            ImGui::EndMenu();
+        }
+        if(ImGui::MenuItem("Theme settings...")) s.showEditor=true;
         ImGui::EndMenu();
     }
 }
+inline void DrawSettings() {
+    auto& s=Get();
+    if(s.showEditor) { ImGui::OpenPopup("Theme settings"); s.showEditor=false; }
+    ImGui::SetNextWindowSize(ImVec2(460,420),ImGuiCond_Appearing);
+    if(!ImGui::BeginPopupModal("Theme settings",nullptr,ImGuiWindowFlags_NoCollapse)) return;
+    ImGui::TextUnformatted("Choose a palette to preview it immediately.");
+    if(ImGui::BeginChild("palettes",ImVec2(0,245),ImGuiChildFlags_Borders)) {
+        for(int i=0;i<Count;++i) {
+            ImGui::PushID(i);
+            bool fav=(s.favorites & (1u<<i))!=0;
+            if(ImGui::Checkbox("##favorite",&fav)) { s.favorites^=1u<<i; s.Save(); }
+            ImGui::SameLine();
+            if(ImGui::Selectable(Name(i),s.selected==i,0,ImVec2(175,0))) s.Select(i);
+            auto p=Colors(i);
+            int swatchId=0;
+            for(auto color:{p.bg,p.panel,p.hover,p.accent}) {
+                ImGui::PushID(swatchId++);
+                ImGui::SameLine();
+                ImGui::ColorButton("##swatch",color,ImGuiColorEditFlags_NoTooltip,ImVec2(16,16));
+                ImGui::PopID();
+            }
+            ImGui::PopID();
+        }
+    }
+    ImGui::EndChild();
+    ImGui::TextDisabled("Check a palette to add it to Favorites.");
+    bool changed=ImGui::Checkbox("Custom accent",&s.accentOverride);
+    ImGui::BeginDisabled(!s.accentOverride);
+    changed|=ImGui::ColorEdit3("Accent",&s.customAccent.x);
+    ImGui::EndDisabled();
+    if(changed) { s.Apply(s.selected); s.Save(); }
+    if(ImGui::Button("Reset accent")) { s.accentOverride=false; s.Apply(s.selected); s.Save(); }
+    ImGui::SameLine();
+    if(ImGui::Button("Close")) ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
 }
-
+}
