@@ -51,6 +51,9 @@ struct Traffic { size_t sent = 0; int uploads = 0, again = 0, dropped = 0; };   
 Traffic TakeTraffic();
 ID3D11ShaderResourceView* GetFrom(uint64_t hash, int side, bool* failed = nullptr);     // Get, but nothing before it is this large (or as large as it gets)
 ID3D11ShaderResourceView* GetWhole(uint64_t hash, bool* failed = nullptr);     // Get for lookup images: never the small version
+struct Residency { uint64_t hash=0; int native=0, resident=0, requested=0; bool failed=false, pending=false; };
+// Request the highest supported photo mip, up to 4096, without changing normal streaming.
+Residency RequestPhoto(uint64_t hash, bool request=true);
 void Poll();                                  // main thread: uploads decoded textures
 bool Busy();                                  // still decoding requested textures
 ID3D11ShaderResourceView* Ramps();            // the vehicles' colour ramps: 8 layers of 256 rows (sRGB), null until decoded

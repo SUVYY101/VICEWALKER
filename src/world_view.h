@@ -4,12 +4,14 @@
 // in a GPU cache with a memory budget; equal models are drawn instanced.
 #pragma once
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <deque>
 #include <future>
+#include <iosfwd>
 #include <map>
 #include <memory>
 #include <string>
@@ -260,6 +262,9 @@ public:
     static bool On(const char* n) { const char* v = getenv(n); return v && *v == '1'; }
     bool interiors = true;      // draw what is inside buildings
     float wear = 0.5f;          // vehicle props: how old they look (the game rolls it for each vehicle)
+    std::vector<std::array<float,4>> previewColors; // per-part RGB and override enabled
+    std::vector<int> previewMaterials; // explicit presentation material per submesh, 0 is native
+    bool previewColorsEnabled = true;
     bool normalMaps = true;     // per-pixel normals where a part has a normal map and tangents
     bool parallax = false;      // optional height-map marching on supported PXM materials
     bool translucency = true;   // light transmitted through supported thin materials
@@ -284,19 +289,47 @@ public:
 
     // model viewer: the camera turns around a point instead of flying, over a floor grid
     bool orbit = false, floorGrid = true, allowRt = true;
+    bool showroomPicking=false, showroomPickPending=false;
+    float showroomPickOrigin[3]={}, showroomPickDir[3]={};
     struct Showroom {
         bool enabled=false, floor=true, shadows=true;
+        bool floorReflection=false;
+        float reflectionIntensity=.55f, reflectionRoughness=.2f;
+        bool depthOfField=false;
+        float focusScale=1, aperture=4;
+        int photoSamples=1, photoSample=0;
+        bool captureFailed=false;
         int lighting=1;
         float intensity=1, rotation=0, fov=60;
+        float exposure=0, temperature=6500, sharpness=0;
+        int finish=0; bool flakes=false;
+        int shadowQuality=4;
+        float aoStrength=.65f;
+        float aoRadius=1, shadowSoftness=1;
+        int aoQuality=2;
+        // Azimuth, elevation, angular half-width and radiance multiplier.
+        std::array<std::array<float,4>,3> softboxes={{{-32,48,.85f,1},{169,34,.65f,1},{87,31,.85f,1}}};
+        int captureWidth=0, captureHeight=0; // one-frame offscreen photo target
     } showroom;
     bool SetShowroomHdr(const std::vector<float>& baked);
     void ClearShowroomHdr();
     bool CapturePng(const std::wstring& path);
+    bool QueueCapture(const std::wstring& path);
+    int PollCapture(); // 0 pending, 1 saved, -1 failed
+    void CancelCapture(); // cancels GPU readback before encoding starts
+    struct ShowMemory {
+        size_t targetBytes=0, stagingBytes=0, encoderBytes=0, modelBytes=0, targets=0;
+        size_t stagingPeak=0, encoderPeak=0;
+    };
+    ShowMemory ShowroomMemory() const;
+    void ShowroomDiagnostics(std::ostream& out);
     float showroomGpuMs=-1;
     struct ShowTiming { void* disjoint=nullptr; void* start=nullptr; void* end=nullptr; bool pending=false; };
     ShowTiming showTiming_[4]; unsigned showTimingIndex_=0;
     float target[3] = {0, 0, 0}, orbitDist = 10;
     void Frame(const float* mn, const float* mx, float yawDeg, float pitchDeg);   // orbit camera: the box fills the view
+    void FramePhoto(const float* mn,const float* mx,float yawDeg,float pitchDeg,float fov);
+    bool SurfaceBounds(size_t surface,float* mn,float* mx);
 
     // right click (without dragging): everything under the cursor, nearest first; hitSel is the one chosen
     std::vector<WorldHit> hits; int hitSel = -1, picks = 0;      // picks: counts the clicks
@@ -353,6 +386,7 @@ public:
     uint64_t nextProjectUploadId=0;
     void PruneProjectAssets();
     uint64_t projectSession=0;
+    std::filesystem::path projectPath;
     bool OpenProject(const std::filesystem::path& path);
     int EditItem(int entity);
     int DuplicateItem(int entity);
@@ -407,7 +441,27 @@ private:
     float min_[3] = {0, 0, 0}, max_[3] = {0, 0, 0};
     uint64_t frame_ = 0;
     uint64_t vehiclePreviewStamp_ = 0;
-    void* showCb_=nullptr; void* showPs_=nullptr; void* showHdr_=nullptr;
+    void* showDepthTex_=nullptr; void* showDepthDsv_=nullptr; void* showDepthSrv_=nullptr; int showDepthW_=0, showDepthH_=0;
+    bool PrepareShowDepth(int w,int h);
+    void* showShadowTex_=nullptr; void* showShadowDsv_=nullptr; void* showShadowSrv_=nullptr;
+    void* showShadowVs_=nullptr; void* showShadowLayout_=nullptr; void* showShadowCb_=nullptr;
+    void* showShadowDepth_=nullptr; void* showShadowRaster_=nullptr; int showShadowSize_=0;
+    bool PrepareShowShadow(int size, const float* matrix);
+    void* showCb_=nullptr; void* showPs_=nullptr; void* showHdr_=nullptr; void* showBrdf_=nullptr;
+    void* reflectTex_=nullptr; void* reflectRtv_=nullptr; void* reflectSrv_=nullptr;
+    void* reflectDepth_=nullptr; void* reflectDsv_=nullptr; void* reflectVs_=nullptr;
+    void* reflectPs_=nullptr; void* reflectLayout_=nullptr; void* reflectCb_=nullptr;
+    int reflectW_=0, reflectH_=0;
+    bool PrepareShowReflection(int w,int h);
+    void* postTex_=nullptr; void* postRtv_=nullptr; void* postSrv_=nullptr;
+    void* postPs_=nullptr; void* postCb_=nullptr; int postW_=0, postH_=0;
+    bool PrepareShowPost(int w,int h);
+    void* accumTex_=nullptr; void* accumRtv_=nullptr; void* accumSrv_=nullptr;
+    void* accumPs_=nullptr; void* accumBlend_=nullptr; int accumW_=0, accumH_=0;
+    bool PrepareShowAccum(int w,int h);
+    void* captureStage_=nullptr; void* captureQuery_=nullptr;
+    int captureW_=0, captureH_=0; std::wstring capturePath_;
+    std::future<bool> captureWrite_;
     int tw_ = 0, th_ = 0, samples_ = 4, defaultSamples_ = 4;
     void *msaaTex_ = nullptr, *msaaRtv_ = nullptr, *depthTex_ = nullptr, *dsv_ = nullptr, *resolveTex_ = nullptr;
     ID3D11ShaderResourceView* srv_ = nullptr;
@@ -434,7 +488,7 @@ private:
     std::vector<std::unique_ptr<FadeBlock>> fades_; std::vector<int> fadeList_;
     Fade& FadeOf(int i) { auto& b = fades_[i / kFadeBlock]; if (!b) b = std::make_unique<FadeBlock>(); return b->f[i % kFadeBlock]; }
     // constant buffers, one per combination of pass parameters, written once a frame (instead of a Map per draw)
-    struct CbSlot { float key[25]; void* buf; uint64_t frame; };
+    struct CbSlot { float key[29]; void* buf; uint64_t frame; };
     std::vector<CbSlot> cbs_; std::unordered_multimap<uint64_t, int> cbAt_;      // by a hash of the key
     struct TerrainKey { float v[64]; bool operator<(const TerrainKey& o) const { return memcmp(v, o.v, sizeof v) < 0; } };
     std::map<TerrainKey, void*> detailCbs_; void* noDetailCb_ = nullptr;   // the same for close-up detail

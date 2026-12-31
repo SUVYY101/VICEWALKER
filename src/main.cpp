@@ -21,6 +21,10 @@
 
 #include "perf.h"
 #include "toolbar_performance.h"
+#include "workspace_commands.h"
+#include "recent_folders.h"
+#include "panel_layout_ui.h"
+#include "world_workspace.h"
 #include "imgui.h"
 #include "ui_theme.h"
 #include "imgui_impl_win32.h"
@@ -80,6 +84,15 @@ static bool CreateDevice(HWND h, bool allow12) {
     IDXGIFactory6* fac = nullptr; IDXGIAdapter1* fast = nullptr;          // of a laptop's two cards the fast one
     if (SUCCEEDED(CreateDXGIFactory2(0, IID_PPV_ARGS(&fac)))) { fac->EnumAdapterByGpuPreference(0, DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE, IID_PPV_ARGS(&fast)); fac->Release(); }
     HRESULT r = E_FAIL; static const bool software = getenv("TTPF_WARP") != nullptr;      // testing aid: as on a computer without a graphics card
+    // Opt-in SDK validation. The debug layer is optional on Windows.
+    const bool debugGpu=getenv("TTPF_D3D_DEBUG")!=nullptr;
+    if(debugGpu) {
+        allow12=false;
+        if(fast) { fast->Release(); fast=nullptr; }
+        r=D3D11CreateDeviceAndSwapChain(nullptr,D3D_DRIVER_TYPE_HARDWARE,nullptr,D3D11_CREATE_DEVICE_DEBUG,
+            fls,2,D3D11_SDK_VERSION,&sd,&g_swap,&g_dev,&fl,&g_ctx);
+        if(FAILED(r)) OutputDebugStringA("D3D11 debug layer unavailable; falling back to normal device.\n");
+    }
     if (fast && software) { fast->Release(); fast = nullptr; }
     std::string why; g_apiName = "Direct3D 11";
     if (allow12 && (fast || software) && dx12::Create(h, fast, &g_dev, &g_ctx, &g_swap, why)) { g_apiName = "Direct3D 12"; if (fast) fast->Release(); fast = nullptr; r = S_OK; }
@@ -299,6 +312,26 @@ static void RequestThumb(int tex) {
 }
 
 // ---- dosya açma ----
+static fs::path RecentFoldersFile() {
+    const wchar_t* base=_wgetenv(L"LOCALAPPDATA");
+    return (base?fs::path(base):fs::temp_directory_path())/L"LeonidaWalker"/L"recent-folders-v1.bin";
+}
+static std::vector<std::wstring>& RecentFolders() {
+    static std::vector<std::wstring> paths=[] {
+        std::vector<std::wstring> p;
+        try {std::ifstream in(RecentFoldersFile(),std::ios::binary); if(in) recent_folders::Read(in,p);} catch(...) {}
+        return p;
+    }();
+    return paths;
+}
+static void RememberFolder(const std::wstring& path) {
+    recent_folders::Remember(RecentFolders(),path);
+    try {
+        auto file=RecentFoldersFile(); fs::create_directories(file.parent_path());
+        std::ofstream out(file,std::ios::binary|std::ios::trunc);
+        if(out) recent_folders::Write(out,RecentFolders());
+    } catch(...) {}
+}
 static void AddPaths(const std::vector<std::wstring>& paths) {
     std::vector<std::wstring> list;
     for (auto& p : paths) {
@@ -1179,6 +1212,148 @@ static void ProcessInspectorRequest() {
         } else A.status="Texture index could not be opened.";
     }
 }
+
+static panels::Workspace ActivePanels();
+static void ProjectMenuAction(WorldAction action,const std::wstring& path);
+static std::wstring OpenProjectDialog();
+static void SaveMenuProject(bool as);
+static void OpenLocalDoc(const wchar_t* relative);
+static void RunCommand(commands::Id id) {
+    using commands::Id;
+    switch (id) {
+    case Id::Textures: g_rpf9 = g_world = g_model = g_clothes = g_vehicles = false; break;
+    case Id::Archives: g_rpf9 = true; g_world = g_model = g_clothes = g_vehicles = false; break;
+    case Id::World: g_rpf9 = g_world = true; g_model = g_clothes = g_vehicles = false; break;
+    case Id::Model: g_rpf9 = g_model = true; g_world = g_clothes = g_vehicles = false; break;
+    case Id::Vehicles: g_rpf9 = g_vehicles = true; g_world = g_model = g_clothes = false; break;
+    case Id::Showroom:
+        g_rpf9=g_vehicles=true; g_world=g_model=g_clothes=false; Rpf9ShowroomCommand(0); break;
+    case Id::ShowroomCamera: Rpf9ShowroomCommand(1); break;
+    case Id::ShowroomLighting: Rpf9ShowroomCommand(2); break;
+    case Id::ShowroomMaterials: Rpf9ShowroomCommand(3); break;
+    case Id::HeroA: Rpf9ShowroomCommand(4); break;
+    case Id::HeroB: Rpf9ShowroomCommand(5); break;
+    case Id::HeroDetail: Rpf9ShowroomCommand(6); break;
+    case Id::ShowroomSave: Rpf9ShowroomCommand(7); break;
+    case Id::ShowroomDefaults: Rpf9ShowroomCommand(8); break;
+    case Id::Clothes: g_rpf9 = g_clothes = true; g_world = g_model = g_vehicles = false; break;
+    case Id::Interiors: case Id::Collision:
+        g_rpf9=g_world=true; g_model=g_clothes=g_vehicles=false;
+        Rpf9OpenWorldTool(id==Id::Collision); break;
+    case Id::Focus:
+        if(g_world) {auto& p=world_workspace::Get(); p.focus=!p.focus;}
+        else {auto& p=panels::State().Get(ActivePanels()); p.focus=!p.focus;} break;
+    case Id::ResetLayout:
+        if(g_world) {auto& p=world_workspace::Get(); p=world_workspace::Layout{}; p.Save(true);}
+        else panels::State().Reset(ActivePanels()); break;
+    case Id::Open: AddPaths(OpenFilesDialog()); break;
+    case Id::Folder: { auto f = PickFolderDialog(); if (!f.empty()) { RememberFolder(f); AddPaths({f}); } break; }
+    case Id::SavePng: if (A.hasImg) ExportPNG(); break;
+    case Id::NewProject: ProjectMenuAction(WorldAction::NewProject,L""); break;
+    case Id::OpenProject: {auto p=OpenProjectDialog(); if(!p.empty()) ProjectMenuAction(WorldAction::OpenProject,p); break;}
+    case Id::SaveProject: if(g_world) SaveMenuProject(false); break;
+    case Id::SaveProjectAs: if(g_world) SaveMenuProject(true); break;
+    case Id::Undo: if(g_world) ProjectMenuAction(WorldAction::Undo,L""); break;
+    case Id::Redo: if(g_world) ProjectMenuAction(WorldAction::Redo,L""); break;
+    case Id::Duplicate: if(g_world) ProjectMenuAction(WorldAction::Duplicate,L""); break;
+    case Id::Remove: if(g_world) ProjectMenuAction(WorldAction::Remove,L""); break;
+    case Id::Move: if(g_world) ProjectMenuAction(WorldAction::Move,L""); break;
+    case Id::Rotate: if(g_world) ProjectMenuAction(WorldAction::Rotate,L""); break;
+    case Id::Scale: if(g_world) ProjectMenuAction(WorldAction::Scale,L""); break;
+    case Id::Palette: g_rpf9=g_model=true; g_world=g_clothes=g_vehicles=false; break;
+    case Id::Documentation: OpenLocalDoc(L"README.md"); break;
+    case Id::Changelog: OpenLocalDoc(L"CHANGELOG.md"); break;
+    case Id::Limitations: OpenLocalDoc(L"LIMITATIONS.md"); break;
+    case Id::Exit: PostMessage(g_hwnd, WM_CLOSE, 0, 0); break;
+    }
+}
+static bool CommandAvailable(commands::Id id) {
+    using commands::Id;
+    if(id==Id::ShowroomCamera || id==Id::ShowroomLighting || id==Id::ShowroomMaterials ||
+       id==Id::HeroA || id==Id::HeroB || id==Id::HeroDetail) return g_vehicles;
+    if(id==Id::SavePng) return A.hasImg;
+    if(id==Id::SaveProject || id==Id::SaveProjectAs) return g_world;
+    auto state=Rpf9WorldCommandState();
+    if(id==Id::Undo) return g_world && state.undo;
+    if(id==Id::Redo) return g_world && state.redo;
+    if(id==Id::Duplicate || id==Id::Remove || id==Id::Move || id==Id::Rotate || id==Id::Scale)
+        return g_world && state.selected;
+    return true;
+}
+static void CommandPalette(bool& requested) {
+    static char query[128] = {};
+    static int selected = 0;
+    if (requested) {
+        ImGui::OpenPopup("Command palette");
+        query[0] = 0; selected = 0; requested = false;
+        ImGui::SetNextWindowSize(ImVec2(520, 400), ImGuiCond_Appearing);
+    }
+    if (ImGui::BeginPopupModal("Command palette", nullptr, ImGuiWindowFlags_NoSavedSettings)) {
+        const bool appearing = ImGui::IsWindowAppearing();
+        if (appearing) ImGui::SetKeyboardFocusHere();
+        ImGui::SetNextItemWidth(-1);
+        if (ImGui::InputTextWithHint("##command-search", "Search commands and workspaces", query, sizeof query)) selected = 0;
+        const bool up = ImGui::IsKeyPressed(ImGuiKey_UpArrow), down = ImGui::IsKeyPressed(ImGuiKey_DownArrow);
+        int count = 0;
+        for (const auto& c : commands::List) if (commands::Matches(c, query) && CommandAvailable(c.id)) ++count;
+        if (count) {
+            if (up) selected = (selected + count - 1) % count;
+            if (down) selected = (selected + 1) % count;
+            selected = std::clamp(selected, 0, count - 1);
+        } else selected = 0;
+        ImGui::Separator();
+        int row = 0; const commands::Command* invoke = nullptr;
+        for (const auto& c : commands::List) {
+            if (!commands::Matches(c, query) || !CommandAvailable(c.id)) continue;
+            ImGui::PushID((int)c.id);
+            const std::string label = std::string(c.label) + "    /    " + c.group;
+            if (ImGui::Selectable(label.c_str(), row == selected)) invoke = &c;
+            ImGui::PopID(); ++row;
+        }
+        if (!count) ImGui::TextDisabled("No matching commands.");
+        if (ImGui::IsKeyPressed(ImGuiKey_Enter) && count)
+            for (const auto& c : commands::List) if (commands::Matches(c, query) && CommandAvailable(c.id) && selected-- == 0) { invoke = &c; break; }
+        if (invoke) { ImGui::CloseCurrentPopup(); RunCommand(invoke->id); }
+        if (ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+    }
+}
+static bool g_commandPalette = false;
+static std::string projectMenuError;
+static void OpenLocalDoc(const wchar_t* relative) {
+    std::error_code ec;
+    wchar_t exe[MAX_PATH]; GetModuleFileNameW(nullptr,exe,MAX_PATH);
+    auto path=std::filesystem::path(exe).parent_path()/relative;
+    if(!std::filesystem::exists(path,ec)) path=std::filesystem::current_path(ec)/relative;
+    if(!std::filesystem::exists(path,ec) ||
+       (INT_PTR)ShellExecuteW(g_hwnd,L"open",path.c_str(),nullptr,nullptr,SW_SHOWNORMAL)<=32)
+        MessageBoxW(g_hwnd,L"The documentation file could not be opened.",L"ViceWalker",MB_OK|MB_ICONWARNING);
+}
+static void ProjectMenuAction(WorldAction action,const std::wstring& path=L"") {
+    g_rpf9=g_world=true; g_model=g_clothes=g_vehicles=false;
+    if(!Rpf9WorldAction(action,path)) {
+        projectMenuError=Rpf9ProjectError();
+        if(projectMenuError.empty()) projectMenuError="The project action could not be completed.";
+    }
+}
+static std::wstring OpenProjectDialog() {
+    wchar_t path[32768]={};
+    OPENFILENAMEW o={sizeof o}; o.hwndOwner=g_hwnd; o.lpstrFile=path; o.nMaxFile=32768;
+    o.lpstrFilter=L"ViceWalker projects (*.lwproj)\0*.lwproj\0\0";
+    o.lpstrTitle=L"Open project"; o.Flags=OFN_FILEMUSTEXIST|OFN_NOCHANGEDIR;
+    return GetOpenFileNameW(&o)?std::wstring(path):std::wstring();
+}
+static void SaveMenuProject(bool as) {
+    auto path=Rpf9ProjectPath();
+    if(as || path.empty()) path=SaveFileDialog(L"world.lwproj",L"ViceWalker projects (*.lwproj)\0*.lwproj\0\0",L"lwproj");
+    if(!path.empty()) ProjectMenuAction(WorldAction::SaveProject,path);
+}
+static panels::Workspace ActivePanels() {
+    return !g_rpf9 ? panels::Workspace::Textures : g_model ? panels::Workspace::Model :
+        g_vehicles ? panels::Workspace::Vehicles : g_clothes ? panels::Workspace::Clothes : panels::Workspace::Archives;
+}
+
+
 static void DrawFrame() {
     ImGuiIO& io = ImGui::GetIO();
     PumpPreview();
@@ -1197,6 +1372,7 @@ static void DrawFrame() {
         if(!other.empty()) AddPaths(other);
     }
     if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_O)) AddPaths(OpenFilesDialog());
+    if (io.KeyCtrl && io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_P)) g_commandPalette = true;
 
     ImGui::SetNextWindowPos(ImVec2(0, 0)); ImGui::SetNextWindowSize(io.DisplaySize);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0); ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0);
@@ -1206,11 +1382,85 @@ static void DrawFrame() {
     if (ImGui::BeginMenuBar()) {
         if (ImGui::BeginMenu("File")) {
             if (ImGui::MenuItem("Open...", "Ctrl+O")) AddPaths(OpenFilesDialog());
-            if (ImGui::MenuItem("Open folder...")) { auto f = PickFolderDialog(); if (!f.empty()) AddPaths({f}); }
+            if (ImGui::MenuItem("Open folder...")) { auto f = PickFolderDialog(); if (!f.empty()) { RememberFolder(f); AddPaths({f}); } }
+            ImGui::Separator();
+            if(ImGui::BeginMenu("Recent folders",!RecentFolders().empty())) {
+                for(const auto& path:RecentFolders()) {
+                    std::error_code ec; bool exists=fs::is_directory(path,ec);
+                    auto label=Utf8(path);
+                    if(ImGui::MenuItem(label.c_str(),nullptr,false,exists)) {
+                        auto copy=path; RememberFolder(copy); AddPaths({copy}); break;
+                    }
+                }
+                ImGui::EndMenu();
+            }
+            if(ImGui::MenuItem("New project")) ProjectMenuAction(WorldAction::NewProject);
+            if(ImGui::MenuItem("Open project...")) {auto p=OpenProjectDialog(); if(!p.empty()) ProjectMenuAction(WorldAction::OpenProject,p);}
+            if(ImGui::MenuItem("Save project",nullptr,false,g_world)) SaveMenuProject(false);
+            if(ImGui::MenuItem("Save project as...",nullptr,false,g_world)) SaveMenuProject(true);
             ImGui::Separator();
             if (ImGui::MenuItem("Save as PNG...", nullptr, false, A.hasImg)) ExportPNG();
             ImGui::Separator();
             if (ImGui::MenuItem("Exit")) PostMessage(g_hwnd, WM_CLOSE, 0, 0);
+            ImGui::EndMenu();
+        }
+        if(ImGui::BeginMenu("Edit")) {
+            auto s=Rpf9WorldCommandState();
+            auto action=[](WorldAction a){if(g_world) ProjectMenuAction(a);};
+            if(ImGui::MenuItem("Undo",nullptr,false,g_world && s.undo)) action(WorldAction::Undo);
+            if(ImGui::MenuItem("Redo",nullptr,false,g_world && s.redo)) action(WorldAction::Redo);
+            ImGui::Separator();
+            if(ImGui::MenuItem("Duplicate",nullptr,false,g_world && s.selected)) action(WorldAction::Duplicate);
+            if(ImGui::MenuItem("Remove selection",nullptr,false,g_world && s.selected)) action(WorldAction::Remove);
+            if(ImGui::BeginMenu("Transform",g_world && s.selected)) {
+                if(ImGui::MenuItem("Move")) action(WorldAction::Move);
+                if(ImGui::MenuItem("Rotate")) action(WorldAction::Rotate);
+                if(ImGui::MenuItem("Scale")) action(WorldAction::Scale);
+                ImGui::EndMenu();
+            }
+            ImGui::EndMenu();
+        }
+        if (ImGui::BeginMenu("Workspace")) {
+            for (const auto& c : commands::List) if (!std::strcmp(c.group, "Workspace")) {
+                const bool active = c.id == commands::Id::Textures ? !g_rpf9 :
+                    c.id == commands::Id::Archives ? g_rpf9 && !g_world && !g_model && !g_clothes && !g_vehicles :
+                    c.id == commands::Id::World ? g_world : c.id == commands::Id::Model ? g_model :
+                    c.id == commands::Id::Vehicles ? g_vehicles : c.id == commands::Id::Clothes ? g_clothes : false;
+                if (ImGui::MenuItem(c.label, nullptr, active)) RunCommand(c.id);
+            }
+            ImGui::EndMenu();
+        }
+        if (ImGui::BeginMenu("View")) {
+            if (!g_world) {
+                auto& p=panels::State().Get(ActivePanels());
+                ImGui::MenuItem("Focus viewport", "F11", &p.focus);
+                ImGui::MenuItem("Collapse browser", nullptr, &p.leftClosed, !p.focus);
+                ImGui::MenuItem("Collapse properties", nullptr, &p.rightClosed, !p.focus);
+                if(ImGui::MenuItem("Reset workspace layout")) panels::State().Reset(ActivePanels());
+            } else {
+                auto& p=world_workspace::Get();
+                ImGui::MenuItem("Focus viewport", "F11", &p.focus);
+                ImGui::MenuItem("Collapse hierarchy", nullptr, &p.collapsed[0], !p.focus && p.panels[0].dock<2);
+                ImGui::MenuItem("Collapse properties", nullptr, &p.collapsed[1], !p.focus && p.panels[1].dock<2);
+                if(ImGui::MenuItem("Reset workspace layout")) {p=world_workspace::Layout{}; p.Save(true);}
+            }
+            if(ImGui::MenuItem("Reset all panel layouts")) {
+                panels::State()=panels::Layouts{};
+                auto& p=world_workspace::Get(); p=world_workspace::Layout{}; p.Save(true);
+            }
+            if(!g_rpf9) {
+                ImGui::Separator();
+                const char* names[]={"Preview","Grid","Hex","File structure"};
+                for(int i=0;i<4;i++) if(ImGui::MenuItem(names[i],nullptr,A.tab==i)) A.forceTab=i;
+            }
+            ImGui::EndMenu();
+        }
+        if (ImGui::BeginMenu("Tools")) {
+            if (ImGui::MenuItem("Command palette", "Ctrl+Shift+P")) g_commandPalette = true;
+            if(ImGui::MenuItem("Texture Inspector")) RunCommand(commands::Id::Textures);
+            if(ImGui::MenuItem("Model Materials and Skeleton")) RunCommand(commands::Id::Model);
+            if(ImGui::MenuItem("Interior Editor")) RunCommand(commands::Id::Interiors);
+            if(ImGui::MenuItem("Collision Editor")) RunCommand(commands::Id::Collision);
             ImGui::EndMenu();
         }
         ui_theme::Menu();
@@ -1224,16 +1474,20 @@ static void DrawFrame() {
             Rpf9MenuItems();
             ImGui::EndMenu();
         }
-        if (!g_rpf9 && ImGui::BeginMenu("View")) {
-            const char* n[4] = {"Preview", "Grid", "Hex", "File structure"};
-            for (int i = 0; i < 4; i++) if (ImGui::MenuItem(n[i], nullptr, A.tab == i)) A.forceTab = i;
-            ImGui::EndMenu();
-        }
         if (ImGui::BeginMenu("Settings")) {
+            ui_theme::Menu();
+            ImGui::Separator();
             Rpf9SettingsMenu();
+            if(ImGui::MenuItem("Save Showroom Defaults")) Rpf9ShowroomCommand(7);
+            if(ImGui::MenuItem("Load Showroom Defaults")) Rpf9ShowroomCommand(8);
             ImGui::EndMenu();
         }
         if (ImGui::BeginMenu("Help")) {
+            if(ImGui::MenuItem("Documentation")) OpenLocalDoc(L"README.md");
+            if(ImGui::MenuItem("Changelog")) OpenLocalDoc(L"CHANGELOG.md");
+            if(ImGui::MenuItem("Known limitations")) OpenLocalDoc(L"LIMITATIONS.md");
+            if(ImGui::MenuItem("Keyboard shortcuts")) OpenLocalDoc(L"docs/WORLD_WORKSPACE.md");
+            ImGui::Separator();
             ImGui::TextColored(C_ACC, "ViceWalker 0.2.0");
             ImGui::TextColored(C_DIM, "Map, model and texture explorer. Unofficial: not connected to Rockstar Games or Take-Two.");
             ImGui::TextColored(C_DIM, "Contains no game files; needs your own copy of the game.");
@@ -1265,8 +1519,19 @@ static void DrawFrame() {
         ImGui::EndMenuBar();
     }
 
+    if(!g_world && !io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_F11,false)) {
+        auto& p=panels::State().Get(ActivePanels()); p.focus=!p.focus;
+    }
+    panels::Persist();
+    CommandPalette(g_commandPalette);
+    if(!projectMenuError.empty()) {ImGui::OpenPopup("Project error");}
+    if(ImGui::BeginPopupModal("Project error",nullptr,ImGuiWindowFlags_AlwaysAutoResize)) {
+        ImGui::TextWrapped("%s",projectMenuError.c_str());
+        if(ImGui::Button("Close")) {projectMenuError.clear(); ImGui::CloseCurrentPopup();}
+        ImGui::EndPopup();
+    }
     float statusH = ImGui::GetFrameHeight();
-    float leftW = 340, rightW = 330, sp = ImGui::GetStyle().ItemSpacing.x;
+
     float h = ImGui::GetContentRegionAvail().y - statusH - 4;
 
     Rpf9SettingsWindow();
@@ -1278,14 +1543,16 @@ static void DrawFrame() {
         ImGui::End();
         return;
     }
-    ImGui::BeginChild("left", ImVec2(leftW, h), ImGuiChildFlags_Borders);
+    auto& layout=panels::State().Get(panels::Workspace::Textures);
+    auto widths=panels::Measure(layout,ImGui::GetContentRegionAvail().x);
+    if(!layout.focus && panels::BeginSide("left",widths.left,h,layout,true)) {
     if (ImGui::Button("Open file")) AddPaths(OpenFilesDialog());
-    ImGui::SameLine(); if (ImGui::Button("Open folder")) { auto f = PickFolderDialog(); if (!f.empty()) AddPaths({f}); }
+    ImGui::SameLine(); if (ImGui::Button("Open folder")) { auto f = PickFolderDialog(); if (!f.empty()) { RememberFolder(f); AddPaths({f}); } }
     DrawLeft();
-    ImGui::EndChild();
-    ImGui::SameLine();
+    }
+    if(!layout.focus) {panels::EndSide(); panels::Gap(layout,true);}
 
-    float cw = ImGui::GetContentRegionAvail().x - rightW - sp;
+    float cw = panels::CenterWidth(layout,widths.right);
     ImGui::BeginChild("center", ImVec2(cw, h), ImGuiChildFlags_Borders, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
     if (ImGui::BeginTabBar("tabs")) {
         const char* n[4] = {"Preview", "Grid", "Hex", "File structure"};
@@ -1301,10 +1568,11 @@ static void DrawFrame() {
         ImGui::EndTabBar();
     }
     ImGui::EndChild();
-    ImGui::SameLine();
-    ImGui::BeginChild("right", ImVec2(rightW, h), ImGuiChildFlags_Borders);
-    DrawRight();
-    ImGui::EndChild();
+    if(!layout.focus) {
+        panels::Gap(layout,false);
+        if(panels::BeginSide("right",widths.right,h,layout,false)) DrawRight();
+        panels::EndSide();
+    }
 
     // durum çubuğu
     Archive* ar = CurArchive();
@@ -1516,11 +1784,13 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
         else if (a == L"--find") argFind = true;
         else if (a == L"--dx11") argDx11 = true;
         else if (a == L"--load-threads" && i + 1 < argc) { extern int g_loadThreadsArg; g_loadThreadsArg = _wtoi(argv[++i]); }
+        else if (a == L"--command-palette") g_commandPalette = true;
         else if (a == L"--rpf9") g_rpf9 = true;
         else if (a == L"--rpf9-open" && i + 1 < argc) { g_rpf9 = true; rpf9Open = argv[++i]; }
         else if (a == L"--rpf9-tab" && i + 1 < argc) rpf9Tab = argv[++i];
         else if (a == L"--rpf9-lod" && i + 1 < argc) rpf9Lod = _wtoi(argv[++i]);
         else if (a == L"--model") { g_rpf9 = g_model = true; if (i + 1 < argc && argv[i + 1][0] != L'-') modelName = argv[++i]; }
+        else if (a == L"--vehicles") { g_rpf9 = g_vehicles = true; }
         else if (a == L"--clothes") { g_rpf9 = g_clothes = true; if (i + 1 < argc && argv[i + 1][0] != L'-') clothesOf = argv[++i]; }      // lucia, jason or a kit file's name
         else if (a == L"--clothes-outfit" && i + 1 < argc) clothesOutfit = argv[++i];
         else if (a == L"--clothes-wear" && i + 1 < argc) clothesWear = argv[++i];                    // models, with commas; "#3" after one: its fourth colour
@@ -1729,6 +1999,8 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
         g_occluded = hr == DXGI_STATUS_OCCLUDED;
     }
 
+    panels::Save();
+    world_workspace::Get().Save(true);
     Rpf9Shutdown();
     { std::lock_guard<std::mutex> l(A.qMutex); A.quit = true; } A.qCv.notify_all();
     if (A.worker.joinable()) A.worker.join();

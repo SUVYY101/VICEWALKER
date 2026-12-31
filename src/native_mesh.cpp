@@ -1175,6 +1175,18 @@ std::vector<raw::Worn> raw::Wearable(const Resource& r, std::vector<Bone>* bones
             Geometry g(r, ref.geometry); raw::Worn w; const size_t n = g.size();
             auto take = [&](int slot, int k, std::vector<float>& o) { if (const Stream* s = g.get(slot); s && s->k >= k) { o.reserve(n * k); for (size_t i = 0; i < n; i++) o.insert(o.end(), &s->v[i * s->k], &s->v[i * s->k] + k); } };
             take(NORMAL, 3, w.nrm); take(UV0, 2, w.uv); take(UV1, 2, w.uv1);
+            if (const Stream* colour = g.get(COLOUR0); colour && colour->k >= 2) {
+                size_t encoded = 0;
+                for (size_t i = 0; i < n; ++i) {
+                    const float green = colour->at(i, 1);
+                    const int b = (int)std::lround(green * 255);
+                    if (b >= 0 && b <= 30 && (b & 3) == 2) ++encoded;
+                }
+                if (n && encoded * 20 >= n * 19) {
+                    w.colourGreen.reserve(n);
+                    for (size_t i = 0; i < n; ++i) w.colourGreen.push_back(colour->at(i, 1));
+                }
+            }
             if (w.nrm.empty()) w.nrm = SmoothNormals(g.pos, g.idx); if (w.uv.empty()) w.uv.assign(n * 2, 0.0f); if (w.uv1.empty()) w.uv1 = w.uv;
             const Shader s(r, d, ref.model, ref.index); w.shader = s.hash; w.tex = s.tex; if (bones) if (const size_t list = r.deref(ref.model + 0x28); list != None) { const int k = r.u16(ref.model + 0x14); for (int i = 0; i < k; i++) w.bones.push_back(r.u32(list + i * 4)); g.Skin(k, w.joints, w.weights); }
             w.pos = std::move(g.pos); w.idx = std::move(g.idx); out.push_back(std::move(w));

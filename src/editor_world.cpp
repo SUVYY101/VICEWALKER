@@ -127,7 +127,7 @@ bool WorldView::OpenProject(const std::filesystem::path& path) {
         }
         PruneProjectAssets();
         ++projectSession;
-        hits.clear(); hitSel=-1; projectError.clear(); return true;
+        hits.clear(); hitSel=-1; projectError.clear(); projectPath=path; return true;
     } catch(const std::exception& e) { projectError=e.what(); return false; }
 }
 

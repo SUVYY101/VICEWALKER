@@ -48,10 +48,10 @@ Look LookOf(const Kits& own, const Kits& all, const Kit& k, uint32_t state);
 // ------------------------------------------------------------ cloth, as the game's shader takes it
 struct Tones { float low[4], mid[4], high[4]; };             // of one colour, linear: at the bottom, the middle and the top of the weave; mid's alpha: how strong
 struct Pattern { float u[4], v[4]; Tones face, back; };      // u, v: rows of the matrix; u's w: flags; v's w: weight
-struct ClothSlot { float weaveU[4], weaveV[4]; Tones face, back; Pattern pattern[4]; float shade[4]; };      // weaveU's w: 1 if there is a weave; shade: power, how much it darkens, how much it is worn, 0
+struct ClothSlot { float weaveU[4], weaveV[4]; Tones face, back; Pattern pattern[4]; float shade[4]; float printU[4], printV[4]; Tones printTint[6]; };      // weaveU's w: 1 if there is a weave; shade: power, how much it darkens, how much it is worn, 0
 struct Cloth {
     ClothSlot slot[8]; float all[4];                         // all: how much of the second face, 1: the first pattern is a print, middle of the shade, of the wear
-    uint64_t weave[8] = {}, pattern[8][4] = {};              // textures
+    uint64_t weave[8] = {}, pattern[8][4] = {}, print[8] = {};              // textures
     float swatch[3] = {0.6f, 0.6f, 0.6f};                    // about the garment's colour (sRGB)
     bool found = false;
 };

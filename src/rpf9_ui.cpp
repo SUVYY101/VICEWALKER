@@ -1,4 +1,8 @@
 #include "preview_hdr.h"
+#include "showroom_pick.h"
+#include "showroom_preset.h"
+#include "showroom_materials.h"
+#include "showroom_camera.h"
 #include "image_uri.h"
 #include "project_textures.h"
 #include <future>
@@ -10,6 +14,7 @@
 #include "collision_benchmark.h"
 #include "d3d12_layer.h"
 #include "clothes.h"
+#include "panel_layout_ui.h"
 #include <shellapi.h>
 #include "rt_shadow.h"
 extern std::string g_gpuName, g_apiName;
@@ -55,6 +60,7 @@ extern std::string g_gpuName, g_apiName;
 #include "project_resource.h"
 #include "perf.h"
 #include "vehicle_preview.h"
+#include "vehicle_material.h"
 #include "ttpf.h"
 
 using ttpf::Utf8;
@@ -63,7 +69,9 @@ using ttpf::FmtBytes;
 namespace fs = std::filesystem;
 int g_loadThreadsArg = 0;     // --load-threads N (this run only, not saved)
 
+static bool ShowroomPhotoBudget(int width,int height);
 namespace {
+int requestedWorldTool=-1;
 const ImVec4 C_DIM(0.55f, 0.58f, 0.63f, 1), C_OK(0.30f, 0.76f, 0.54f, 1), C_BAD(0.90f, 0.39f, 0.42f, 1),
     C_ACC(0.31f, 0.63f, 1.0f, 1), C_WARN(0.88f, 0.70f, 0.32f, 1);
 
@@ -179,8 +187,15 @@ struct VehicleBrowser {
     std::string boneError, wheelFitError; int wheelFitParts=0; bool bonesLoading=false;
     bool requested=false, loading=false, thumbBusy=false, showHashes=false, experimentalWheelFit=false;
     bool showroom=false, turntable=false, hdr=false;
-    int lighting=1;
+    int lighting=3;
     float intensity=1, rotation=0, fov=60, distance=1, height=15, turnSpeed=20;
+    float exposure=0, temperature=6500;
+    int selectedSurface=-1;
+    int quality=3, appliedQuality=-1, photoSize=0, customWidth=1920, customHeight=1080;
+    std::string presetStatus;
+    std::wstring pendingPhoto;
+    bool captureWriting=false, photoIncomplete=false;
+    bool photoPreparing=false; int photoW=0, photoH=0; double photoStarted=0;
     std::future<std::pair<std::vector<float>,std::string>> hdrJob;
     std::string hdrStatus;
     int category=0;
@@ -190,6 +205,63 @@ struct VehicleBrowser {
         requested=loading=thumbBusy=false;
     }
 } V;
+
+static void ShowroomShot(showroom_camera::Shot shot) {
+    if(S.mv.empty()) return;
+    float mn[3],mx[3]; std::copy_n(S.mvMin,3,mn); std::copy_n(S.mvMax,3,mx);
+    if(shot==showroom_camera::Shot::Detail && V.selectedSurface>=0)
+        S.mv.SurfaceBounds((size_t)V.selectedSurface,mn,mx);
+    auto view=showroom_camera::Preset(mn,mx,shot);
+    V.fov=view.fov; V.height=-view.pitch; V.showroom=true; V.turntable=false;
+    S.mv.FramePhoto(mn,mx,view.yaw,view.pitch,view.fov);
+    if(shot!=showroom_camera::Shot::Detail)
+        S.mv.target[2]-=(mx[2]-mn[2])*.055f;
+}
+
+static bool ShowroomDefaults(bool save) {
+    const fs::path file=fs::path(S.exeDir)/L"showroom-defaults.vwshow";
+    auto& sh=S.mv.showroom;
+    if(save) {
+        showroom_preset::Data d;
+        d.lighting=V.lighting; d.quality=V.quality; d.intensity=V.intensity;
+        d.rotation=V.rotation; d.exposure=V.exposure; d.temperature=V.temperature;
+        d.fov=V.fov; d.floor=sh.floor; d.shadows=sh.shadows; d.shadow=sh.shadowQuality;
+        d.ao=sh.aoStrength; d.reflection=sh.floorReflection; d.reflectionIntensity=sh.reflectionIntensity;
+        d.reflectionRoughness=sh.reflectionRoughness; d.dof=sh.depthOfField; d.focus=sh.focusScale;
+        d.aperture=sh.aperture; d.aoRadius=sh.aoRadius; d.aoQuality=sh.aoQuality;
+        d.softness=sh.shadowSoftness; d.samples=sh.photoSamples; d.boxes=sh.softboxes;
+        d.finish=sh.finish; d.flakes=sh.flakes;
+        std::ofstream out(file); return showroom_preset::Write(out,d);
+    }
+    std::ifstream in(file); showroom_preset::Data d;
+    if(!showroom_preset::Read(in,d)) return false;
+    V.lighting=d.lighting; V.quality=V.appliedQuality=d.quality; V.intensity=d.intensity;
+    V.rotation=d.rotation; V.exposure=d.exposure; V.temperature=d.temperature; V.fov=d.fov;
+    sh.floor=d.floor; sh.shadows=d.shadows; sh.shadowQuality=d.shadow; sh.aoStrength=d.ao;
+    sh.floorReflection=d.reflection; sh.reflectionIntensity=d.reflectionIntensity;
+    sh.reflectionRoughness=d.reflectionRoughness; sh.depthOfField=d.dof; sh.focusScale=d.focus;
+    sh.aperture=d.aperture; sh.aoRadius=d.aoRadius; sh.aoQuality=d.aoQuality;
+    sh.shadowSoftness=d.softness; sh.photoSamples=d.samples; sh.softboxes=d.boxes;
+    sh.finish=d.finish; sh.flakes=d.flakes; return true;
+}
+
+void ApplyShowroomCommand(int command) {
+    if(command<=6) V.showroom=true;
+    if(command==1 && !S.mv.empty()) S.mv.Frame(S.mvMin,S.mvMax,135,-18);
+    if(command==2) {
+        V.lighting=3; V.intensity=1; V.rotation=0; V.exposure=0;
+        V.temperature=6500; V.fov=60;
+    }
+    if(command==3) {
+        for(auto& color:S.mv.previewColors) color[3]=0;
+        S.mv.showroom.finish=0; S.mv.showroom.flakes=false;
+    }
+    if(command==4) ShowroomShot(showroom_camera::Shot::ThreeQuarterA);
+    if(command==5) ShowroomShot(showroom_camera::Shot::ThreeQuarterB);
+    if(command==6) ShowroomShot(showroom_camera::Shot::Detail);
+    if(command==7) S.status=ShowroomDefaults(true)?"Showroom defaults saved.":"Could not save showroom defaults.";
+    if(command==8) S.status=ShowroomDefaults(false)?"Showroom defaults loaded.":"No valid showroom defaults found.";
+}
 
 // Threads that read the world's models (native_mesh.h). They stay behind the drawing thread
 struct NativePool {
@@ -263,6 +335,7 @@ void LoadSettings() {
     }
     std::error_code ec; if (!fs::exists(fs::path(b.lists) / L"rpf9_names.tsv", ec) && fs::exists(exe / L"data" / L"rpf9_names.tsv", ec)) b.lists = (exe / L"data").wstring();       // (the program was moved)
     if (b.exe.empty() && !b.game.empty()) b.exe = (fs::path(b.game) / L"game_scarlett_master.exe").wstring();
+    ShowroomDefaults(false);
 }
 void SaveSettings() {
     auto& b = S.cfg.b;
@@ -2071,6 +2144,11 @@ static void EnsureModelViewer() {
     }
 }
 static void ModelOpen(const State::ModelRow& row, const std::string& sign = "", bool vehicle = false) {
+    V.pendingPhoto.clear(); V.photoPreparing=false; S.mv.showroom.captureWidth=S.mv.showroom.captureHeight=0;
+    S.mv.showroom.photoSample=0;
+    S.mv.previewColors.clear();
+    S.mv.previewMaterials.clear();
+    S.mv.previewColorsEnabled=true;
     showingCollisionModel=false;
     S.mvVehicle=vehicle;
     S.mvModel = row; S.mvSign = sign; S.mvLod = 0; S.mvSample = 0; S.mvText[0] = 0;
@@ -2232,6 +2310,21 @@ static void DrawModelList() {
     if (open >= 0) { State::ModelRow row = S.mvRows[open]; ModelOpen(row); }
     ImGui::EndChild();
 }
+static std::vector<atlas::Residency> VehicleTextureResidency(bool request) {
+    std::set<uint64_t> hashes;
+    if(!S.mv.models().empty()) for(const auto& sub:S.mv.models()[0].subs) {
+        if(sub.hidden || sub.level!=S.mvLodShown) continue;
+        auto add=[&](uint64_t h){if(h) hashes.insert(h);};
+        add(sub.diffuse); add(sub.overlay); add(sub.maskTex); add(sub.metalMap); add(sub.metalMap1);
+        for(auto h:sub.normals) add(h);
+        for(auto h:sub.layers) add(h);
+        for(auto h:sub.mats) add(h);
+        for(auto h:sub.vehicleMaps) add(h);
+    }
+    std::vector<atlas::Residency> out;
+    for(auto h:hashes) out.push_back(atlas::RequestPhoto(h,request));
+    return out;
+}
 static void DrawModelView(bool vehicle = false) {
     WorldView& w = S.mv;
     if(!showingCollisionModel) {
@@ -2308,7 +2401,33 @@ static void DrawModelView(bool vehicle = false) {
         return;
     }
     // Use the same resolution, antialiasing and texture readiness path as Model.
-    w.Draw(sz.x, sz.y);
+    const float scale=vehicle && V.showroom ? (V.quality==3?2.f:V.quality==2?1.5f:V.quality==1?1.25f:1.f) : 1.f;
+    if(vehicle && V.photoPreparing) {
+        auto textures=VehicleTextureResidency(true); bool pending=false; int failed=0;
+        for(const auto& t:textures) { pending|=t.pending; failed+=t.failed || t.native>4096; }
+        if(!pending) {
+            V.photoPreparing=false;
+            if(!ShowroomPhotoBudget(V.photoW,V.photoH)) { V.pendingPhoto.clear(); S.status="Insufficient GPU budget after texture preparation."; }
+            else { V.photoIncomplete=failed>0; w.showroom.captureWidth=V.photoW; w.showroom.captureHeight=V.photoH;
+                if(failed) S.status="Some texture dependencies could not reach photo quality."; }
+        } else if(ImGui::GetTime()-V.photoStarted>60) {
+            V.photoPreparing=false; V.pendingPhoto.clear(); S.status="Texture preparation timed out. Check residency diagnostics.";
+        }
+    }
+    w.cameraLocked=vehicle && !V.pendingPhoto.empty();
+    w.Draw(sz.x, sz.y, scale);
+    w.cameraLocked=false;
+    if(vehicle && V.captureWriting) {
+        int result=w.PollCapture();
+        if(result) { V.captureWriting=false; S.status=result>0?(V.photoIncomplete?"Saved photo with unavailable or capped textures":"Saved full-resolution photo"):"Could not save photo"; }
+    }
+    if(vehicle && !V.pendingPhoto.empty() && (w.showroom.captureFailed || w.showroom.photoSample>=w.showroom.photoSamples)) {
+        bool ok=!w.showroom.captureFailed && w.QueueCapture(V.pendingPhoto);
+        V.captureWriting=ok;
+        S.status=ok?"Saving photo in background...":"Could not capture photo with requested effects";
+        V.pendingPhoto.clear(); w.showroom.captureWidth=w.showroom.captureHeight=0;
+        w.showroom.photoSample=0; w.showroom.captureFailed=false;
+    }
     if(vehicle) w.showroom.enabled=false;
     char st[256];
     snprintf(st, sizeof st, "%s   LOD %d   %zu vertices   %zu triangles   %.2f x %.2f x %.2f m", S.mvModel.name.c_str(), S.mvLodShown, S.mvVerts, S.mvTris,
@@ -2323,7 +2442,7 @@ static void DrawModelView(bool vehicle = false) {
 }
 static void DrawModelParts() {
     char t[64]; snprintf(t, sizeof t, "PARTS (%d)", (int)S.mvParts.size());
-    SectionTitle(t);
+    if(!ImGui::CollapsingHeader(t)) return;
     auto& ms = S.mv.models();
     if (ms.empty() || ms[0].subs.size() != S.mvParts.size()) { ImGui::TextColored(C_DIM, ms.empty() ? "No model loaded." : "Some parts are empty."); return; }
     if (ImGui::SmallButton("All")) for (auto& s : ms[0].subs) s.hidden = false;
@@ -2659,6 +2778,7 @@ void DrawRight() {
         lastEntity=entity; lastCollision=collision; lastNative=native;
         if (!ImGui::BeginTabBar("wtabs", ImGuiTabBarFlags_FittingPolicyScroll)) return;
         static bool testProjectTab=getenv("TTPF_TEST_PROJECT_TAB")!=nullptr;
+        if(requestedWorldTool==0) project_explorer_ui::OpenEditors()=true;
         if (ImGui::BeginTabItem("Project",nullptr,(std::exchange(testProjectTab,false) || project_explorer_ui::OpenEditors()) ? ImGuiTabItemFlags_SetSelected : 0)) {
             ImGui::BeginChild("wproject");
             if(!w.empty()) project_explorer_ui::Draw(w);
@@ -2671,7 +2791,7 @@ void DrawRight() {
             else ImGui::TextDisabled("Load a world to edit entities.");
             ImGui::EndChild(); ImGui::EndTabItem();
         }
-        if (ImGui::BeginTabItem("Collision",nullptr,(showCollision && !collision_ui::RequestInfo()) ? ImGuiTabItemFlags_SetSelected : 0)) {
+        if (ImGui::BeginTabItem("Collision",nullptr,((showCollision && !collision_ui::RequestInfo()) || requestedWorldTool==1) ? ImGuiTabItemFlags_SetSelected : 0)) {
             ImGui::BeginChild("wcollision");
             if(!w.empty()) collision_ui::Controls(w,S.meshes);
             else ImGui::TextDisabled("Load a world to inspect collisions.");
@@ -2696,7 +2816,7 @@ void DrawRight() {
         const bool collisionInfo=std::exchange(collision_ui::RequestInfo(),false);
         const bool open = ImGui::BeginTabItem("Info", nullptr, (show || collisionInfo) ? ImGuiTabItemFlags_SetSelected : 0);
         if (open) { ImGui::BeginChild("winfo"); DrawWorldInfo(); ImGui::EndChild(); ImGui::EndTabItem(); }
-        ImGui::EndTabBar(); return;
+        ImGui::EndTabBar(); requestedWorldTool=-1; return;
     }
     if (S.tab == T_3D && !S.mesh.empty()) {
         char t[48]; snprintf(t, sizeof t, "PARTS (%d)", (int)S.mesh.parts().size());
@@ -2842,6 +2962,45 @@ void DrawSettings() {
     ImGui::EndPopup();
 }
 } // namespace
+
+void Rpf9ShowroomCommand(int command) { ApplyShowroomCommand(command); }
+
+void Rpf9OpenWorldTool(bool collision) {
+    requestedWorldTool=collision?1:0;
+    auto& p=world_workspace::Get(); p.focus=false; p.Dock(1,1); p.collapsed[1]=false;
+}
+
+WorldCommandState Rpf9WorldCommandState() {
+    return {!S.world.project.undo.empty(),!S.world.project.redo.empty(),S.world.editSelected>=0};
+}
+std::string Rpf9ProjectError() { return S.world.projectError; }
+std::wstring Rpf9ProjectPath() { return S.world.projectPath.wstring(); }
+bool Rpf9WorldAction(WorldAction action,const std::wstring& path) {
+    auto& w=S.world;
+    switch(action) {
+    case WorldAction::NewProject: world_editor_ui::NewProject(w); return true;
+    case WorldAction::OpenProject: return w.OpenProject(path);
+    case WorldAction::SaveProject: return world_editor_ui::SaveProject(w,path);
+    case WorldAction::Undo: w.project.Undo(); w.ClearSelection(); return true;
+    case WorldAction::Redo: w.project.Redo(); w.ClearSelection(); return true;
+    case WorldAction::Duplicate: {
+        auto ids=w.editSelection; std::vector<int> copies;
+        for(int id:ids) if(w.DuplicateItem(id)>=0) copies.push_back(w.editSelected);
+        w.ClearSelection(); for(int id:copies) {w.editSelection.push_back(id); w.editSelected=id;} return !copies.empty();
+    }
+    case WorldAction::Remove: {
+        auto ids=w.editSelection; w.project.Checkpoint();
+        for(int id:ids) if(int p=w.EditItem(id);p>=0) w.project.items[p].removed=true;
+        w.ClearSelection(); return true;
+    }
+    case WorldAction::Move: case WorldAction::Rotate: case WorldAction::Scale:
+        world_editor_ui::Mode()=(int)action-(int)WorldAction::Move;
+        viewport_navigation::State().editing=true; return true;
+    }
+    return false;
+}
+
+
 std::wstring SaveFileDialog(const std::wstring& def, const wchar_t* filter, const wchar_t* ext) { return SaveDialog(def, filter, ext); }
 
 // ------------------------------------------------------------------ dışa açık
@@ -2937,13 +3096,19 @@ void Rpf9ModelDraw(float h) {
     Rpf9Frame();
     if (S.mvAuto) { S.mvAuto = false; ModelFind(true); }
     if (S.world.pickNew && S.files) ModelOpenPicked();
-    float leftW = 330, rightW = 330, sp = ImGui::GetStyle().ItemSpacing.x;
-    ImGui::BeginChild("mleft", ImVec2(leftW, h), ImGuiChildFlags_Borders); DrawModelList(); ImGui::EndChild();
-    ImGui::SameLine();
-    float cw = ImGui::GetContentRegionAvail().x - rightW - sp;
-    ImGui::BeginChild("mcenter", ImVec2(cw, h), ImGuiChildFlags_Borders, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse); DrawModelView(); ImGui::EndChild();
-    ImGui::SameLine();
-    ImGui::BeginChild("mright", ImVec2(rightW, h), ImGuiChildFlags_Borders); DrawModelParts(); ImGui::EndChild();
+    auto& layout=panels::State().Get(panels::Workspace::Model);
+    auto widths=panels::Measure(layout,ImGui::GetContentRegionAvail().x);
+    if(!layout.focus) {
+        if(panels::BeginSide("mleft",widths.left,h,layout,true)) DrawModelList();
+        panels::EndSide(); panels::Gap(layout,true);
+    }
+    ImGui::BeginChild("mcenter",ImVec2(panels::CenterWidth(layout,widths.right),h),ImGuiChildFlags_Borders,ImGuiWindowFlags_NoScrollbar|ImGuiWindowFlags_NoScrollWithMouse);
+    DrawModelView(); ImGui::EndChild();
+    if(!layout.focus) {
+        panels::Gap(layout,false);
+        if(panels::BeginSide("mright",widths.right,h,layout,false)) DrawModelParts();
+        panels::EndSide();
+    }
     DrawSettings();
 }
 
@@ -3052,31 +3217,217 @@ static void DrawVehicleBrowser() {
     }
 }
 
+static bool ShowroomPhotoBudget(int width,int height) {
+    IDXGIDevice* device=nullptr; IDXGIAdapter* adapter=nullptr; IDXGIAdapter3* adapter3=nullptr;
+    DXGI_QUERY_VIDEO_MEMORY_INFO memory{};
+    bool known=g_dev && SUCCEEDED(g_dev->QueryInterface(__uuidof(IDXGIDevice),(void**)&device)) &&
+        SUCCEEDED(device->GetAdapter(&adapter)) &&
+        SUCCEEDED(adapter->QueryInterface(__uuidof(IDXGIAdapter3),(void**)&adapter3)) &&
+        SUCCEEDED(adapter3->QueryVideoMemoryInfo(0,DXGI_MEMORY_SEGMENT_GROUP_LOCAL,&memory)) && memory.Budget>0;
+    if(adapter3) adapter3->Release();
+    if(adapter) adapter->Release();
+    if(device) device->Release();
+    uint64_t pixels=(uint64_t)width*height;
+    // Allow smaller captures when the driver cannot report a budget.
+    if(!known) return pixels<=3840ull*2160;
+    uint64_t free=memory.Budget>memory.CurrentUsage?memory.Budget-memory.CurrentUsage:0;
+    return free>=pixels*64+(512ull<<20);
+}
+static void ShowroomPresetControls() {
+    auto& w=S.mv; auto& sh=w.showroom;
+    if(!ImGui::CollapsingHeader("Showroom presets")) return;
+    ImGui::TextWrapped("Save lighting, camera and surface overrides for this vehicle. Custom HDR files are not embedded.");
+    ImGui::BeginDisabled(S.mvParts.empty());
+    if(ImGui::Button("Save preset...")) {
+        auto path=SaveDialog(Wide(S.mvModel.name+".vwshow"),L"Showroom preset (*.vwshow)\0*.vwshow\0",L"vwshow");
+        if(!path.empty()) {
+            showroom_preset::Data d; d.model=V.source; d.lighting=V.lighting; d.quality=V.quality;
+            d.finish=sh.finish; d.shadow=sh.shadowQuality; d.floor=sh.floor; d.shadows=sh.shadows;
+            d.flakes=sh.flakes; d.colors=w.previewColorsEnabled;
+            d.intensity=V.intensity; d.rotation=V.rotation; d.exposure=V.exposure;
+            d.temperature=V.temperature; d.ao=sh.aoStrength; d.fov=V.fov;
+            d.reflection=sh.floorReflection; d.reflectionIntensity=sh.reflectionIntensity; d.reflectionRoughness=sh.reflectionRoughness;
+            d.dof=sh.depthOfField; d.focus=sh.focusScale; d.aperture=sh.aperture;
+            d.aoRadius=sh.aoRadius; d.aoQuality=sh.aoQuality; d.softness=sh.shadowSoftness;
+            d.samples=sh.photoSamples; d.boxes=sh.softboxes;
+            d.yaw=w.yaw; d.pitch=w.pitch; d.distance=w.orbitDist;
+            std::copy_n(w.target,3,d.target.begin());
+            for(size_t i=0;i<S.mvParts.size();++i) {
+                showroom_preset::Surface s; s.shader=S.mvParts[i].shader;
+                if(i<w.previewColors.size()) s.color=w.previewColors[i];
+                if(i<w.previewMaterials.size()) s.material=w.previewMaterials[i];
+                d.surfaces.push_back(s);
+            }
+            std::ofstream out{std::filesystem::path(path)};
+            V.presetStatus=showroom_preset::Write(out,d)?"Preset saved.":"Could not save preset.";
+        }
+    }
+    ImGui::SameLine();
+    if(ImGui::Button("Load preset...")) {
+        wchar_t file[32768]={}; OPENFILENAMEW dlg={}; dlg.lStructSize=sizeof dlg;
+        dlg.lpstrFilter=L"Showroom preset (*.vwshow)\0*.vwshow\0\0"; dlg.lpstrFile=file; dlg.nMaxFile=32768;
+        dlg.Flags=OFN_FILEMUSTEXIST|OFN_NOCHANGEDIR;
+        if(GetOpenFileNameW(&dlg)) {
+            std::ifstream in{std::filesystem::path(file)}; showroom_preset::Data d;
+            bool ok=showroom_preset::Read(in,d) && d.model==V.source && d.surfaces.size()==S.mvParts.size();
+            if(ok) for(size_t i=0;i<d.surfaces.size();++i) if(d.surfaces[i].shader!=S.mvParts[i].shader) { ok=false; break; }
+            if(ok) {
+                V.turntable=false; V.lighting=d.lighting; V.quality=V.appliedQuality=d.quality;
+                V.intensity=d.intensity; V.rotation=d.rotation; V.exposure=d.exposure; V.temperature=d.temperature;
+                V.fov=d.fov; V.height=-d.pitch*57.2957795f;
+                w.yaw=d.yaw; w.pitch=d.pitch; w.orbitDist=d.distance;
+                std::copy(d.target.begin(),d.target.end(),w.target);
+                sh.finish=d.finish; sh.shadowQuality=d.shadow; sh.floor=d.floor; sh.shadows=d.shadows;
+                sh.flakes=d.flakes; sh.aoStrength=d.ao; w.previewColorsEnabled=d.colors;
+                sh.floorReflection=d.reflection; sh.reflectionIntensity=d.reflectionIntensity; sh.reflectionRoughness=d.reflectionRoughness;
+                sh.depthOfField=d.dof; sh.focusScale=d.focus; sh.aperture=d.aperture; sh.aoRadius=d.aoRadius;
+                sh.aoQuality=d.aoQuality; sh.shadowSoftness=d.softness; sh.photoSamples=d.samples; sh.softboxes=d.boxes;
+                w.previewColors.clear(); for(auto& s:d.surfaces) w.previewColors.push_back(s.color);
+                w.previewMaterials.clear(); for(auto& s:d.surfaces) w.previewMaterials.push_back(s.material);
+                V.presetStatus="Preset loaded.";
+            } else V.presetStatus="Invalid preset or vehicle surface layout does not match.";
+        }
+    }
+    ImGui::EndDisabled();
+    if(!V.presetStatus.empty()) ImGui::TextWrapped("%s",V.presetStatus.c_str());
+}
 static void VehicleShowroomControls() {
     auto& w=S.mv; auto& sh=w.showroom;
+    if(!V.pendingPhoto.empty()) {
+        ImGui::Text("Accumulating %d / %d",sh.photoSample,sh.photoSamples);
+        if(ImGui::Button("Cancel capture")) { V.pendingPhoto.clear(); sh.captureWidth=sh.captureHeight=0;
+            sh.photoSample=0; sh.captureFailed=false; S.status="Capture cancelled."; }
+        return;
+    }
     ImGui::Checkbox("Showroom mode",&V.showroom);
 
     if(!V.showroom) { V.turntable=false; return; }
     ImGui::TextColored(C_DIM,"Presentation lighting is a preview.");
-    ImGui::Combo("Lighting",&V.lighting,"Native preview\0Studio\0Outdoor\0High Fidelity\0");
-    sh.lighting=V.lighting==0?4:V.lighting;
+    // Apply a quality preset only when it changes, leaving individual
+    // shadow and AO controls independently adjustable afterward.
+    if(V.appliedQuality!=V.quality) {
+        V.appliedQuality=V.quality;
+        const int shadows[]={1,2,3,4};
+        const float ao[]={0,.45f,.65f,.8f};
+        sh.shadowQuality=shadows[std::clamp(V.quality,0,3)];
+        sh.aoStrength=ao[std::clamp(V.quality,0,3)];
+    }
+    ShowroomPresetControls();
+    const int lightingIds[]={4,1,2,3,5,6,7,8,9};
+    sh.lighting=lightingIds[std::clamp(V.lighting,0,8)];
+    sh.exposure=V.exposure; sh.temperature=V.temperature;
+    sh.intensity=V.intensity; sh.rotation=V.rotation; sh.fov=V.fov;
+    if(ImGui::CollapsingHeader("Lighting and environment",ImGuiTreeNodeFlags_DefaultOpen)) {
+    ImGui::Combo("Lighting",&V.lighting,"Native preview\0Automotive studio\0Outdoor daylight\0High Fidelity\0White cyclorama\0Dark luxury\0Golden hour\0Overcast daylight\0Night showroom\0");
+    // Keep existing capture plans and native preview IDs compatible.
+    sh.lighting=lightingIds[std::clamp(V.lighting,0,8)];
     ImGui::SliderFloat("Environment intensity",&V.intensity,0.1f,3);
     ImGui::SliderFloat("Environment rotation",&V.rotation,-180,180,"%.0f deg");
+    ImGui::SliderFloat("Exposure",&V.exposure,-3,3,"%.2f EV");
+    ImGui::SliderFloat("White balance",&V.temperature,3500,10000,"%.0f K");
+    sh.exposure=V.exposure; sh.temperature=V.temperature;
     sh.intensity=V.intensity; sh.rotation=V.rotation;
     ImGui::Checkbox("Ground plane",&sh.floor); ImGui::Checkbox("Contact shadow",&sh.shadows);
+    ImGui::Checkbox("Planar floor reflection",&sh.floorReflection);
+    if(sh.floorReflection) {
+        ImGui::SliderFloat("Reflection intensity",&sh.reflectionIntensity,0,1,"%.2f");
+        ImGui::SliderFloat("Floor roughness",&sh.reflectionRoughness,0,1,"%.2f");
+    }
+    ImGui::SliderFloat("Ambient occlusion",&sh.aoStrength,0,1,"%.2f");
+    ImGui::SliderFloat("AO radius",&sh.aoRadius,.25f,4,"%.2f");
+    ImGui::Combo("AO quality",&sh.aoQuality,"Low\0Medium\0High\0");
+    ImGui::SliderFloat("Shadow softness",&sh.shadowSoftness,0,2,"%.2f");
+    ImGui::Combo("Geometry shadows",&sh.shadowQuality,"Off\0Low (512)\0Medium (1024)\0High (2048)\0Ultra (4096)\0");
+    if(ImGui::TreeNode("Studio softboxes")) {
+        const char* names[]={"Key","Fill","Rim"};
+        for(int i=0;i<3;i++) if(ImGui::TreeNode(names[i])) {
+            auto& b=sh.softboxes[i];
+            ImGui::SliderFloat("Azimuth",&b[0],-180,180,"%.0f deg");
+            ImGui::SliderFloat("Elevation",&b[1],-80,85,"%.0f deg");
+            ImGui::SliderFloat("Width",&b[2],.08f,2,"%.2f");
+            ImGui::SliderFloat("Power",&b[3],0,4,"%.2f");
+            ImGui::TreePop();
+        }
+        ImGui::TreePop();
+    }
+    }
+    if(ImGui::CollapsingHeader("Preview materials")) {
+    ImGui::Checkbox("Pick surface in viewport",&w.showroomPicking);
+    if(V.selectedSurface>=0 && (size_t)V.selectedSurface<S.mvParts.size()) {
+        size_t i=(size_t)V.selectedSurface;
+        if(w.previewColors.size()==S.mvParts.size()) {
+            ImGui::Text("Surface %zu  %s",i,S.mvParts[i].shader.c_str());
+            bool on=w.previewColors[i][3]>0;
+            if(ImGui::Checkbox("Override selected surface",&on)) w.previewColors[i][3]=on?1.f:0.f;
+            ImGui::ColorEdit3("Surface color",w.previewColors[i].data());
+            if(w.previewMaterials.size()!=S.mvParts.size()) w.previewMaterials.resize(S.mvParts.size(),0);
+            int& kind=w.previewMaterials[i];
+            if(ImGui::Combo("Presentation material",&kind,showroom_materials::Names,(int)showroom_materials::Kind::Count)) {
+                if(kind==1) w.previewColors[i][3]=1;
+                else w.previewColors[i][3]=0;
+            }
+            ImGui::TextWrapped("Assignments affect this surface only. Glass uses a preview blend; native mode stays unchanged.");
+            if(ImGui::Button("Frame selected surface")) {
+                float mn[3],mx[3];
+                if(w.SurfaceBounds(i,mn,mx)) w.FramePhoto(mn,mx,w.yaw*57.2957795f,w.pitch*57.2957795f,V.fov);
+                else S.status="Could not read surface bounds.";
+            }
+        }
+    }
+    if(ImGui::CollapsingHeader("Texture residency")) {
+        auto list=VehicleTextureResidency(false); int resident=0,pending=0,failed=0,capped=0;
+        for(const auto& t:list) { resident+=t.resident>0; pending+=t.pending; failed+=t.failed; capped+=t.native>4096; }
+        ImGui::Text("%d resident / %zu references",resident,list.size());
+        ImGui::Text("%d below photo quality, %d unavailable, %d capped",pending,failed,capped);
+        ImGui::Text("Texture cache %.0f MiB",atlas::GpuBytes()/1048576.0);
+        if(ImGui::TreeNode("Referenced textures")) {
+            for(const auto& t:list) ImGui::Text("%016llX  %d / %d%s",(unsigned long long)t.hash,t.resident,t.native,t.failed?" unavailable":"");
+            ImGui::TreePop();
+        }
+    }
+
+        ImGui::Combo("Paint finish",&sh.finish,"Gloss\0Satin\0Matte\0Metallic\0Pearlescent\0");
+        ImGui::Checkbox("Fine metallic flakes",&sh.flakes);
+        ImGui::TextWrapped("Presentation only. Finish applies to explicitly colored preview surfaces.");
+    }
+    if(ImGui::CollapsingHeader("Camera",ImGuiTreeNodeFlags_DefaultOpen)) {
+    ImGui::TextUnformatted("Hero shots");
+    if(ImGui::Button("Three-quarter A")) ShowroomShot(showroom_camera::Shot::ThreeQuarterA);
+    ImGui::SameLine(); if(ImGui::Button("Three-quarter B")) ShowroomShot(showroom_camera::Shot::ThreeQuarterB);
+    if(ImGui::Button("Profile shot")) ShowroomShot(showroom_camera::Shot::Side);
+    ImGui::SameLine(); if(ImGui::Button("Detail shot")) ShowroomShot(showroom_camera::Shot::Detail);
+    if(ImGui::IsItemHovered()) ImGui::SetTooltip("Frames the selected surface, or the whole vehicle when none is selected.");
+    ImGui::Checkbox("Depth of field",&sh.depthOfField);
+    if(sh.depthOfField) {
+        ImGui::SliderFloat("Focus distance / orbit distance",&sh.focusScale,.5f,2,"%.2f");
+        ImGui::SliderFloat("Aperture (f-stop)",&sh.aperture,1.4f,16,"%.1f");
+    }
     ImGui::Checkbox("Turntable",&V.turntable);
     ImGui::SliderFloat("Degrees / second",&V.turnSpeed,1,90);
-    ImGui::SliderFloat("Camera FOV",&V.fov,30,85,"%.0f deg"); sh.fov=V.fov;
+    ImGui::SliderFloat("Camera FOV",&V.fov,8,85,"%.0f deg"); sh.fov=V.fov;
+    const float focal[]={35,50,85,135};
+    ImGui::TextUnformatted("Focal length presets");
+    for(int i=0;i<4;i++) {
+        if(i) ImGui::SameLine();
+        char label[16]; snprintf(label,sizeof label,"%.0f mm",focal[i]);
+        if(ImGui::SmallButton(label)) { V.fov=2*atanf(12/focal[i])*57.2957795f; sh.fov=V.fov;
+            w.FramePhoto(S.mvMin,S.mvMax,w.yaw*57.2957795f,w.pitch*57.2957795f,V.fov); }
+    }
+    if(ImGui::IsItemHovered()) ImGui::SetTooltip("Vertical field of view using a 24 mm sensor height.");
+
     if(ImGui::Button("Front")) w.Frame(S.mvMin,S.mvMax,180,-10);
     ImGui::SameLine(); if(ImGui::Button("Rear")) w.Frame(S.mvMin,S.mvMax,0,-10);
     ImGui::SameLine(); if(ImGui::Button("Side")) w.Frame(S.mvMin,S.mvMax,90,-5);
     if(ImGui::Button("Three-quarter")) w.Frame(S.mvMin,S.mvMax,135,-18);
+    if(ImGui::Button("Fit to photo frame")) w.FramePhoto(S.mvMin,S.mvMax,w.yaw*57.2957795f,w.pitch*57.2957795f,V.fov);
     if(ImGui::IsItemHovered()) ImGui::SetTooltip("Viewer-axis presets; native forward direction is not verified.");
     if(ImGui::SliderFloat("Camera height",&V.height,-75,75,"%.0f deg")) w.pitch=-V.height*0.01745329252f;
     if(ImGui::SliderFloat("Camera distance",&V.distance,0.5f,3,"%.2f")) {
         float r=0; for(int a=0;a<3;++a) r+=powf(S.mvMax[a]-S.mvMin[a],2);
         w.orbitDist=std::max(.05f,sqrtf(r)*V.distance);
     }
+    }
+    if(ImGui::CollapsingHeader("HDR environment")) {
     if(ImGui::Button("Load HDR...") && !V.hdrJob.valid()) {
         wchar_t file[32768]={}; OPENFILENAMEW dlg={}; dlg.lStructSize=sizeof dlg;
         dlg.lpstrFilter=L"Radiance HDR (*.hdr)\0*.hdr\0\0"; dlg.lpstrFile=file; dlg.nMaxFile=32768;
@@ -3097,9 +3448,36 @@ static void VehicleShowroomControls() {
     }
     if(V.hdr) { ImGui::SameLine(); if(ImGui::Button("Unload HDR")) { w.ClearShowroomHdr(); V.hdr=false; V.hdrStatus.clear(); } }
     if(!V.hdrStatus.empty()) ImGui::TextWrapped("%s",V.hdrStatus.c_str());
-    if(ImGui::Button("Save clean PNG")) {
-        auto path=SaveDialog(Wide(S.mvModel.name+"_showroom.png"),L"PNG image (*.png)\0*.png\0",L"png");
-        if(!path.empty()) S.status=w.CapturePng(path)?"Saved showroom PNG":"Could not capture showroom";
+    }
+    if(ImGui::CollapsingHeader("Image quality and Photo Mode",ImGuiTreeNodeFlags_DefaultOpen)) {
+    const int samples[]={1,4,8,16};
+    int sampleChoice=sh.photoSamples==16?3:sh.photoSamples==8?2:sh.photoSamples==4?1:0;
+    if(ImGui::Combo("Photo accumulation",&sampleChoice,"1 sample\0 4 samples\0 8 samples\0 16 samples\0")) sh.photoSamples=samples[sampleChoice];
+    ImGui::Combo("Quality preset",&V.quality,"Performance (100%)\0High (125%)\0Ultra (150%)\0Maximum (200%)\0");
+    ImGui::Combo("Photo resolution",&V.photoSize,"1920 x 1080\0" "2560 x 1440\0" "3840 x 2160\0" "5120 x 2880\0" "7680 x 4320\0Custom\0");
+    if(V.photoSize==5) {
+        ImGui::InputInt("Width",&V.customWidth); ImGui::InputInt("Height",&V.customHeight);
+    }
+    const int widths[]={1920,2560,3840,5120,7680,V.customWidth};
+    const int heights[]={1080,1440,2160,2880,4320,V.customHeight};
+    int pw=widths[std::clamp(V.photoSize,0,5)], ph=heights[std::clamp(V.photoSize,0,5)];
+    // D3D11 texture dimensions and a conservative single-sample target budget.
+    bool valid=pw>=16 && ph>=16 && pw<=8192 && ph<=8192 && (uint64_t)pw*ph<=34000000ull;
+    if(!valid) ImGui::TextWrapped("Photo size exceeds the supported target budget.");
+    ImGui::BeginDisabled(!valid || !V.pendingPhoto.empty() || V.captureWriting);
+    if(ImGui::Button("Render clean PNG")) {
+        if(!ShowroomPhotoBudget(pw,ph)) S.status="Photo capture exceeds the available GPU memory budget or the budget could not be verified. Choose a smaller size.";
+        else {
+            auto path=SaveDialog(Wide(S.mvModel.name+"_showroom.png"),L"PNG image (*.png)\0*.png\0",L"png");
+            if(!path.empty()) { V.turntable=false; V.pendingPhoto=path; V.photoPreparing=true;
+                V.photoW=pw; V.photoH=ph; V.photoStarted=ImGui::GetTime();
+                sh.photoSample=0; sh.captureFailed=false; }
+        }
+    }
+    ImGui::EndDisabled();
+    double mib=(double)pw*ph*32.0/(1024*1024);
+    ImGui::TextWrapped("Estimated temporary buffers: %.0f MiB. Large captures may take time and memory.",mib);
+    if(mib>2048) ImGui::TextColored(C_DIM,"Large capture. Check available GPU memory first.");
     }
     if(w.showroomGpuMs>=0) ImGui::TextColored(C_DIM,"GPU preview %.2f ms",w.showroomGpuMs);
     else ImGui::TextColored(C_DIM,"GPU timing unavailable or pending");
@@ -3115,7 +3493,11 @@ static void VehicleCaptureRun() {
     static std::vector<std::string> names;
     static fs::path output;
     static size_t index=0;
-    static int phase=0, stable=0, timeout=0;
+    static int phase=0, stable=0, timeout=0, angle=0;
+    static bool ultra=false, qualityRun=false, photoRun=false, stressRun=false, lightingRun=false, colorRun=false, finishRun=false;
+    static bool turntableRun=false;
+    static bool refinement=false, dofTest=false, asyncTest=false, queuedCapture=false, soak=false, photo16=false, effects=false;
+    static int photoW=3840, photoH=2160;
     static std::vector<float> gpuSamples;
     static std::string source;
     static std::ofstream log;
@@ -3129,33 +3511,303 @@ static void VehicleCaptureRun() {
         std::string line;
         while(std::getline(plan,line)) {
             if(!line.empty() && line.back()=='\r') line.pop_back();
+            if(line=="#turntable") { turntableRun=true; continue; }
+            if(line=="#ultra") { ultra=true; continue; }
+            if(line=="#quality") { ultra=true; qualityRun=true; continue; }
+            if(line=="#lighting") { lightingRun=true; continue; }
+            if(line=="#colors") { colorRun=true; continue; }
+            if(line=="#finishes") { finishRun=true; continue; }
+            if(line=="#photo") { photoRun=true; continue; }
+            if(line=="#photo1080") { photoRun=true; photoW=1920; photoH=1080; continue; }
+            if(line=="#refinement") { refinement=photoRun=true; photoW=1920; photoH=1080; continue; }
+            if(line=="#dof") { refinement=dofTest=photoRun=true; photoW=1920; photoH=1080; continue; }
+            if(line=="#async") { refinement=asyncTest=photoRun=true; photoW=1920; photoH=1080; continue; }
+            if(line=="#soak") { soak=true; continue; }
+            if(line=="#effects") { effects=true; continue; }
+            if(line=="#photo4k16") { refinement=photoRun=photo16=true; photoW=3840; photoH=2160; continue; }
+            if(line=="#photo8k16") { refinement=photoRun=photo16=true; photoW=7680; photoH=4320; continue; }
+            if(line=="#refinementstress") { refinement=stressRun=true; continue; }
+            if(line=="#photo1440") { photoRun=true; photoW=2560; photoH=1440; continue; }
+            if(line=="#photo5k") { photoRun=true; photoW=5120; photoH=2880; continue; }
+            if(line=="#photo8k") { photoRun=true; photoW=7680; photoH=4320; continue; }
+            if(line=="#stress") { stressRun=true; continue; }
             if(!line.empty()) names.push_back(line);
         }
         output=base/L"vehicle-captures";
         std::error_code ec; fs::create_directories(output,ec);
-        log.open(output/L"results.csv"); log<<"vehicle,lighting,mean_gpu_ms,p99_gpu_ms,local_vram_bytes,result\n";
+        log.open(output/L"results.csv");
+        log<<(stressRun?"vehicle,mode,cpu_ms,gpu_ms,local_vram_bytes,result\n":"vehicle,lighting,mean_gpu_ms,p99_gpu_ms,local_vram_bytes,result\n");
     }
     if(finished || V.loading || !V.requested) return;
+    if(turntableRun) {
+        static bool opened=false, armed=false;
+        static int frame=0, settle=0;
+        static float distance=0;
+        static std::string path;
+        if(index>=names.size()) { finished=true; return; }
+        if(!opened) {
+            auto it=std::find_if(V.rows.begin(),V.rows.end(),[&](const auto& r){return r.name==names[index];});
+            if(it==V.rows.end()) { log<<names[index]<<",turntable,0,0,0,not found\n"; log.flush(); ++index; return; }
+            V.showroom=true; V.turntable=false; V.quality=3; V.lighting=3; V.fov=35; V.intensity=1; V.rotation=0; V.experimentalWheelFit=true;
+            OpenVehiclePreview({it->name,it->path,-1}); path=it->path; opened=true; return;
+        }
+        if(V.source!=path || V.bonesLoading || S.mv.empty() || atlas::state()==atlas::Scanning) return;
+        auto& sh=S.mv.showroom;
+        if(!frame && !settle && !armed) {
+            sh.floor=true; sh.shadows=true; sh.floorReflection=true; sh.depthOfField=false; sh.photoSamples=1;
+            auto& colors=S.mv.previewColors; colors.assign(S.mvParts.size(),{.035f,.15f,.65f,0});
+            for(size_t i=0;i<S.mvParts.size();++i) {
+                uint32_t shader=(uint32_t)strtoul(S.mvParts[i].shader.c_str(),nullptr,16);
+                if(vehicle_material::PaintFamily(shader) && !vehicle_material::ProtectPreview(shader)) colors[i][3]=1;
+            }
+            S.mv.previewColorsEnabled=true;
+            distance=0;
+            for(int i=0;i<48;++i) { S.mv.FramePhoto(S.mvMin,S.mvMax,135+i*7.5f,-18,35); distance=std::max(distance,S.mv.orbitDist); }
+        }
+        if(!armed) {
+            S.mv.FramePhoto(S.mvMin,S.mvMax,135+frame*7.5f,-18,35); S.mv.orbitDist=distance;
+            if(++settle<4) return;
+            sh.photoSample=0; sh.captureFailed=false; sh.captureWidth=960; sh.captureHeight=540; armed=true; return;
+        }
+        if(!sh.captureFailed && sh.photoSample<1) return;
+        char suffix[32]; snprintf(suffix,sizeof(suffix),"_turn_%03d.png",frame);
+        bool ok=!sh.captureFailed && S.mv.CapturePng((output/(names[index]+suffix)).wstring());
+        sh.captureWidth=sh.captureHeight=0; sh.photoSample=0; sh.captureFailed=false;
+        armed=false; settle=0;
+        if(!ok || ++frame>=48) {
+            log<<names[index]<<",turntable,0,0,"<<g_card.local<<","<<(ok?"saved 48 frames":"capture failed")<<"\n"; log.flush();
+            ++index; frame=0; opened=false;
+        }
+        return;
+    }
+    if(effects) {
+        static int effect=0, wait=0;
+        static bool opened=false, rendering=false;
+        static std::string path;
+        const char* labels[]={"reflection","ao","shadow","dof","softbox"};
+        if(index>=names.size()) { finished=true; return; }
+        if(!opened) {
+            auto it=std::find_if(V.rows.begin(),V.rows.end(),[&](const auto& r){return r.name==names[index];});
+            if(it==V.rows.end()) { ++index; return; }
+            V.showroom=true; V.turntable=false; V.quality=3; V.lighting=3; V.experimentalWheelFit=true;
+            OpenVehiclePreview({it->name,it->path,-1}); path=it->path; opened=true; return;
+        }
+        if(V.source!=path || V.bonesLoading || S.mv.empty() || atlas::state()==atlas::Scanning) return;
+        auto& sh=S.mv.showroom;
+        if(wait==0 && !rendering) {
+            auto& colors=S.mv.previewColors;
+            colors.assign(S.mvParts.size(),{.62f,.065f,.10f,0});
+            for(size_t i=0;i<S.mvParts.size();++i) {
+                uint32_t shader=(uint32_t)strtoul(S.mvParts[i].shader.c_str(),nullptr,16);
+                if(vehicle_material::PaintFamily(shader) && !vehicle_material::ProtectPreview(shader)) colors[i][3]=1;
+            }
+            S.mv.previewColorsEnabled=true;
+            sh.floor=true; sh.shadows=false; sh.floorReflection=effect/2==0 && effect%2;
+            sh.aoStrength=effect/2==1 && effect%2?.8f:0;
+            sh.shadowQuality=effect/2==2 && effect%2?4:0;
+            sh.depthOfField=effect/2==3 && effect%2;
+            sh.softboxes={{{-32,48,.85f,0},{169,34,.65f,0},{87,31,.85f,0}}};
+            if(effect/2==4 && effect%2) sh.softboxes[0][3]=1;
+            sh.photoSamples=1; sh.photoSample=0; sh.captureFailed=false;
+            S.mv.FramePhoto(S.mvMin,S.mvMax,135,-18,35); V.fov=35;
+        }
+        if(!rendering && ++wait>=60) {
+            sh.captureWidth=1920; sh.captureHeight=1080; rendering=true; return;
+        }
+        if(rendering && sh.photoSample>=1) {
+            auto file=output/(names[index]+"_"+labels[effect/2]+(effect%2?"_on.png":"_off.png"));
+            bool ok=S.mv.CapturePng(file.wstring());
+            log<<names[index]<<","<<labels[effect/2]<<(effect%2?"_on":"_off")<<",0,0,"<<g_card.local<<","<<(ok?"saved":"failed")<<"\n"; log.flush();
+            sh.captureWidth=sh.captureHeight=0; sh.photoSample=0;
+            rendering=false; wait=0;
+            if(++effect==10) { effect=0; ++index; opened=false; }
+        }
+        return;
+    }
+    if(soak) {
+        using Clock=std::chrono::steady_clock;
+        static Clock::time_point start{}, cycleStart{}, lastSample{};
+        static std::ofstream samples;
+        static std::ofstream diagnostics;
+        static int nextDiagnostic=0;
+        static size_t cycle=0;
+        static int step=0;
+        static std::string sourcePath;
+        auto now=Clock::now();
+        if(start==Clock::time_point{}) {
+            if(names.empty()) { finished=true; return; }
+            start=cycleStart=lastSample=now;
+            samples.open(output/L"soak-memory.csv");
+            diagnostics.open(output/L"soak-graphics.log");
+            samples<<"seconds,cycle,private_bytes,working_set_bytes,handles,local_vram_bytes,texture_gpu_bytes,model_bytes,show_target_bytes,staging_bytes,encoder_bytes,targets,cpu_ms,gpu_ms,step,staging_peak_bytes,encoder_peak_bytes\n";
+            log.close();
+        }
+        double elapsed=std::chrono::duration<double>(now-start).count();
+        double age=std::chrono::duration<double>(now-cycleStart).count();
+        if(std::chrono::duration<double>(now-lastSample).count()>=1) {
+            PROCESS_MEMORY_COUNTERS_EX pm={}; pm.cb=sizeof(pm); GetProcessMemoryInfo(GetCurrentProcess(),(PROCESS_MEMORY_COUNTERS*)&pm,sizeof(pm));
+            DWORD handles=0; GetProcessHandleCount(GetCurrentProcess(),&handles);
+            auto mem=S.mv.ShowroomMemory();
+            samples<<elapsed<<","<<cycle<<","<<pm.PrivateUsage<<","<<pm.WorkingSetSize<<","<<handles<<","<<g_card.local<<","<<atlas::GpuBytes()<<","<<mem.modelBytes<<","
+                   <<mem.targetBytes<<","<<mem.stagingBytes<<","<<mem.encoderBytes<<","<<mem.targets<<","
+                   <<S.mv.cpuMs<<","<<S.mv.showroomGpuMs<<","<<step<<","<<mem.stagingPeak<<","<<mem.encoderPeak<<"\n";
+            samples.flush(); lastSample=now;
+            if(elapsed>=nextDiagnostic) {
+                diagnostics<<"seconds="<<elapsed<<"\n"; S.mv.ShowroomDiagnostics(diagnostics);
+                diagnostics.flush(); nextDiagnostic=(int)elapsed+60;
+            }
+        }
+        if(elapsed>=3600 && step==0) { samples.flush(); finished=true; return; }
+        if(step==0) {
+            const auto& name=names[cycle%names.size()];
+            auto it=std::find_if(V.rows.begin(),V.rows.end(),[&](const auto& r){return r.name==name;});
+            if(it==V.rows.end()) { ++cycle; return; }
+            V.showroom=true; V.turntable=false; V.quality=(int)(cycle%4); V.lighting=3;
+            S.mv.showroom.floor=true; S.mv.showroom.floorReflection=true;
+            S.mv.showroom.depthOfField=cycle%2!=0; S.mv.showroom.photoSamples=4;
+            S.mv.showroom.photoSample=0; S.mv.showroom.captureFailed=false;
+            OpenVehiclePreview({it->name,it->path,-1});
+            sourcePath=it->path; cycleStart=now; step=1; return;
+        }
+        if(step==1) {
+            if(V.source!=sourcePath || V.bonesLoading || S.mv.empty() || atlas::state()==atlas::Scanning) return;
+            S.mv.FramePhoto(S.mvMin,S.mvMax,135,-18,35);
+            if(cycle%3==0) {
+                std::vector<float> hdr(preview_hdr::Width*preview_hdr::Height*preview_hdr::Levels*4);
+                for(size_t i=0;i<hdr.size();i+=4) {
+                    float v=.15f+((i/4)%preview_hdr::Width)/(float)preview_hdr::Width*(cycle%2?1.f:3.f);
+                    hdr[i]=v; hdr[i+1]=v*.9f; hdr[i+2]=v*.8f; hdr[i+3]=1;
+                }
+                S.mv.SetShowroomHdr(hdr);
+            } else S.mv.ClearShowroomHdr();
+            if(cycle%4==0 && g_hwnd) {
+                ShowWindow(g_hwnd,SW_RESTORE);
+                SetWindowPos(g_hwnd,nullptr,40,40,cycle%8?1280:1600,cycle%8?800:900,SWP_NOZORDER|SWP_NOACTIVATE);
+            }
+            step=2; return;
+        }
+        if(step==2 && age>=5) {
+            S.mv.showroom.captureWidth=1280; S.mv.showroom.captureHeight=720;
+            step=3; return;
+        }
+        if(step==3 && (S.mv.showroom.captureFailed || S.mv.showroom.photoSample>=4)) {
+            bool ok=!S.mv.showroom.captureFailed && S.mv.QueueCapture((output/(L"soak_"+std::to_wstring(cycle)+L".png")).wstring());
+            S.mv.showroom.captureWidth=S.mv.showroom.captureHeight=0;
+            S.mv.showroom.photoSample=0; S.mv.showroom.captureFailed=false;
+            if(ok) { step=4; return; }
+            samples<<"capture_failed\n"; step=5;
+        }
+        if(step==4) {
+            int result=S.mv.PollCapture();
+            if(!result) return;
+            if(result<0) samples<<"capture_failed\n";
+            step=5;
+        }
+        if(step==5 && age>=12) { ++cycle; step=0; }
+        return;
+    }
     if(index>=names.size()) { finished=true; return; }
     if(phase==0) {
         const auto& name=names[index];
+        if(photoRun && !ShowroomPhotoBudget(photoW,photoH)) {
+            log<<name<<",photo,0,0,"<<g_card.local<<",GPU budget unavailable\n"; log.flush(); ++index; return;
+        }
         auto it=std::find_if(V.rows.begin(),V.rows.end(),[&](const auto& r){return r.name==name;});
         if(it==V.rows.end()) { log<<name<<",,,not found\n"; log.flush(); ++index; return; }
         V.showroom=true; V.turntable=false; V.experimentalWheelFit=true;
-        V.lighting=0; V.intensity=1; V.rotation=0; V.fov=60;
+        V.lighting=qualityRun?3:0; V.intensity=1; V.rotation=0; V.fov=60;
+        if(qualityRun) V.quality=0;
+        if(photoRun) { V.quality=3; V.lighting=3; }
+        if(lightingRun) { V.quality=3; V.lighting=0; }
+        if(colorRun || finishRun) { V.quality=3; V.lighting=3; }
         S.mv.showroom.floor=true; S.mv.showroom.shadows=true;
+        S.mv.showroom.floorReflection=refinement;
+        S.mv.showroom.depthOfField=dofTest; S.mv.showroom.photoSamples=photo16?16:refinement?4:1;
+        S.mv.showroom.photoSample=0; S.mv.showroom.captureFailed=false;
         OpenVehiclePreview({it->name,it->path,-1});
-        source=it->path; stable=timeout=0; phase=1; return;
+        source=it->path; stable=timeout=0; phase=qualityRun?5:1; return;
     }
     if(++timeout>3600) {
         log<<names[index]<<",,,timeout\n"; log.flush();
         ++index; phase=0; return;
     }
     if(V.source!=source || V.bonesLoading || S.mv.empty() || atlas::state()==atlas::Scanning) { stable=0; return; }
-    if(stable==0) S.mv.Frame(S.mvMin,S.mvMax,135,-18);
+    if(stable==0) {
+        if(photo16) {
+            auto textures=VehicleTextureResidency(true); bool pending=false;
+            size_t resident=0, failed=0, capped=0;
+            for(const auto& t:textures) { pending|=t.pending; resident+=t.resident>0; failed+=t.failed; capped+=t.native>4096; }
+            if(pending) return;
+            std::ofstream report(output/(names[index]+"_residency.csv"));
+            report<<"hash,native,resident,requested,failed\n";
+            for(const auto& t:textures) report<<std::hex<<t.hash<<std::dec<<","<<t.native<<","<<t.resident<<","<<t.requested<<","<<t.failed<<"\n";
+        }
+        S.mv.Frame(S.mvMin,S.mvMax,angle==1?225:angle==2?90:135,angle==1?-10:angle==2?-5:-18);
+        if((ultra || photoRun || lightingRun || colorRun || finishRun) && (phase==1 || phase==5 || colorRun || finishRun)) {
+            // An explicit, identical presentation swatch for all three modes.
+            // Only the known paint shader family is selected. This is not a
+            // native paint-kit assignment.
+            auto& colors=S.mv.previewColors;
+            colors.assign(S.mvParts.size(),{.62f,.065f,.10f,0});
+            if(colorRun) {
+                const float swatches[5][3]={{.025f,.025f,.025f},{.95f,.95f,.95f},{.55f,.57f,.60f},{.62f,.065f,.10f},{.04f,.16f,.65f}};
+                int k=std::clamp(phase-1,0,4);
+                for(auto& c:colors) for(int j=0;j<3;++j) c[j]=swatches[k][j];
+                S.mv.showroom.finish=k==2?3:0;
+            }
+            if(finishRun) S.mv.showroom.finish=std::clamp(phase-1,0,4);
+            for(size_t i=0;i<S.mvParts.size();++i) {
+                uint32_t shader=(uint32_t)strtoul(S.mvParts[i].shader.c_str(),nullptr,16);
+                if(vehicle_material::PaintFamily(shader) && !vehicle_material::ProtectPreview(shader)) colors[i][3]=1;
+            }
+            S.mv.previewColorsEnabled=true;
+        }
+    }
+    if(stressRun) {
+        if(stable==0) {
+            V.showroom=index%3!=0; V.quality=(int)(index%4); V.lighting=index%2?3:1;
+            V.turntable=false; V.intensity=1; V.rotation=0;
+            S.mv.showroom.depthOfField=refinement && index%4==0;
+            S.mv.showroom.floorReflection=refinement && index%2==0;
+        }
+        if(++stable<12) return;
+        bool ok=true;
+        if(index%10==0) ok=S.mv.CapturePng((output/("stress_"+std::to_string(index)+".png")).wstring());
+        log<<names[index]<<",stress,"<<S.mv.cpuMs<<","<<S.mv.showroomGpuMs<<","<<g_card.local<<","<<(ok?"saved":"capture failed")<<"\n";
+        log.flush(); ++index; phase=0; stable=timeout=0; return;
+    }
+    if(photoRun && stable>=179) {
+        if(stable==179) {
+            S.mv.showroom.captureWidth=photoW; S.mv.showroom.captureHeight=photoH;
+            ++stable; return;
+        }
+        if(!queuedCapture && !S.mv.showroom.captureFailed && S.mv.showroom.photoSample<S.mv.showroom.photoSamples) return;
+        // DrawModelView renders the requested dimensions on the next frame.
+        const fs::path file=output/(names[index]+"_photo_"+std::to_string(photoW)+".png");
+        bool ok=false;
+        if(asyncTest && queuedCapture) {
+            int result=S.mv.PollCapture();
+            if(result==0) return;
+            ok=result>0; queuedCapture=false;
+        } else if(asyncTest && !S.mv.showroom.captureFailed) {
+            queuedCapture=S.mv.QueueCapture(file.wstring());
+            if(queuedCapture) {
+                S.mv.showroom.captureWidth=S.mv.showroom.captureHeight=0;
+                return;
+            }
+        } else if(!S.mv.showroom.captureFailed) ok=S.mv.CapturePng(file.wstring());
+        S.mv.showroom.captureWidth=S.mv.showroom.captureHeight=0;
+        S.mv.showroom.photoSample=0; S.mv.showroom.captureFailed=false;
+        log<<names[index]<<",photo"<<photoW<<",0,0,"<<g_card.local<<","<<(ok?"saved":"capture failed")<<"\n"; log.flush();
+        ++index; phase=0; stable=timeout=0; return;
+    }
     if(++stable<180) { if(stable>=60 && S.mv.showroomGpuMs>=0) gpuSamples.push_back(S.mv.showroomGpuMs); return; }
-    const char* mode=phase==1?"native":"studio";
-    const fs::path file=output/(names[index]+"_"+mode+".png");
+    const char* lightingNames[]={"native","studio","outdoor","high_fidelity","white","dark","golden","overcast","night"};
+    const char* colorNames[]={"black","white","silver","red","blue"};
+    const char* finishNames[]={"gloss","satin","matte","metallic","pearl"};
+    const char* mode=finishRun?finishNames[std::clamp(phase-1,0,4)]:colorRun?colorNames[std::clamp(phase-1,0,4)]:lightingRun?lightingNames[std::clamp(phase-1,0,8)]:qualityRun?(phase==5?"performance":phase==1?"high":phase==2?"ultra":"maximum"):(phase==1?"native":phase==2?"studio":"ultra");
+    const char* view=angle==1?"rear":angle==2?"side":"front";
+    const fs::path file=output/(names[index]+"_"+mode+(ultra?std::string("_")+view:"")+".png");
     bool ok=S.mv.CapturePng(file.wstring());
     std::sort(gpuSamples.begin(),gpuSamples.end());
     double mean=0; for(float v:gpuSamples) mean+=v;
@@ -3163,19 +3815,34 @@ static void VehicleCaptureRun() {
     float p99=gpuSamples.empty()?-1:gpuSamples[(gpuSamples.size()-1)*99/100];
     log<<names[index]<<","<<mode<<","<<mean<<","<<p99<<","<<g_card.local<<","<<(ok?"saved":"capture failed")<<"\n"; gpuSamples.clear();
     log.flush();
-    if(phase==1) { V.lighting=1; phase=2; stable=0; timeout=0; }
-    else { ++index; phase=0; stable=0; timeout=0; }
+    if(colorRun || finishRun) {
+        if(phase<5) ++phase;
+        else { ++index; phase=0; S.mv.showroom.finish=0; }
+        stable=timeout=0; return;
+    }
+    if(lightingRun) {
+        if(phase<9) { ++phase; V.lighting=phase-1; }
+        else { ++index; phase=0; }
+        stable=timeout=0; return;
+    }
+    if(qualityRun && phase==5) { V.quality=1; phase=1; stable=0; timeout=0; }
+    else if(phase==1) { if(qualityRun) V.quality=2; else V.lighting=1; phase=2; stable=0; timeout=0; }
+    else if(ultra && phase==2) { if(qualityRun) V.quality=3; else V.lighting=3; phase=3; stable=0; timeout=0; }
+    else if(ultra && angle<2) { ++angle; if(qualityRun) V.quality=0; else V.lighting=0; phase=qualityRun?5:1; stable=0; timeout=0; }
+    else { ++index; angle=0; phase=0; stable=0; timeout=0; }
 }
 void Rpf9VehiclesDraw(float h) {
     S.inWorld=S.inClothes=false; S.inModel=true;
     EnsureModelViewer(); Rpf9Frame();
     if(!V.selected.empty() && S.mvModel.path!=V.selected)
         for(auto& row:V.rows) if(row.path==V.selected) { ModelOpen({row.name,row.path,-1},"",true); break; }
-    float left=340, right=300, sp=ImGui::GetStyle().ItemSpacing.x;
-    ImGui::BeginChild("vehicle-browser",ImVec2(left,h),ImGuiChildFlags_Borders);
-    DrawVehicleBrowser(); ImGui::EndChild(); ImGui::SameLine();
-    float center=std::max(20.0f,ImGui::GetContentRegionAvail().x-right-sp);
-    ImGui::BeginChild("vehicle-view",ImVec2(center,h),ImGuiChildFlags_Borders,ImGuiWindowFlags_NoScrollbar|ImGuiWindowFlags_NoScrollWithMouse);
+    auto& layout=panels::State().Get(panels::Workspace::Vehicles);
+    auto widths=panels::Measure(layout,ImGui::GetContentRegionAvail().x);
+    if(!layout.focus) {
+        if(panels::BeginSide("vehicle-browser",widths.left,h,layout,true)) DrawVehicleBrowser();
+        panels::EndSide(); panels::Gap(layout,true);
+    }
+    ImGui::BeginChild("vehicle-view",ImVec2(panels::CenterWidth(layout,widths.right),h),ImGuiChildFlags_Borders,ImGuiWindowFlags_NoScrollbar|ImGuiWindowFlags_NoScrollWithMouse);
     if(!S.mv.empty()) {
         // These are viewer axes. Native vehicle forward direction is not inferred.
         if(ImGui::SmallButton("+X")) S.mv.Frame(S.mvMin,S.mvMax,0,0);
@@ -3186,9 +3853,98 @@ void Rpf9VehiclesDraw(float h) {
     }
     if(V.selected.empty()) ImGui::TextColored(C_DIM,"Select a vehicle from the browser.");
     else { S.mv.showroom.enabled=V.showroom; DrawModelView(true); S.mv.showroom.enabled=false; }
-    ImGui::EndChild(); ImGui::SameLine();
-    ImGui::BeginChild("vehicle-parts",ImVec2(right,h),ImGuiChildFlags_Borders);
+    if(S.mv.showroomPickPending) {
+        S.mv.showroomPickPending=false;
+        float nearest=1e30f; V.selectedSurface=-1;
+        auto& models=S.mv.models();
+        for(size_t i=0;i<S.mvExportParts.size();++i) {
+            if(!models.empty() && i<models[0].subs.size() && models[0].subs[i].hidden) continue;
+            const auto& m=S.mvExportParts[i];
+            if(showroom_pick::Mesh(S.mv.showroomPickOrigin,S.mv.showroomPickDir,m.pos,m.idx,nearest)) V.selectedSurface=(int)i;
+        }
+        if(S.mv.previewColors.size()!=S.mvParts.size()) S.mv.previewColors.assign(S.mvParts.size(),{.25f,.48f,.8f,0});
+    }
+
+    ImGui::EndChild();
+    if(!layout.focus) {
+    panels::Gap(layout,false);
+    if(panels::BeginSide("vehicle-parts",widths.right,h,layout,false)) {
+
     VehicleShowroomControls();
+    if(ImGui::CollapsingHeader("Vehicle colors",ImGuiTreeNodeFlags_DefaultOpen)) {
+        auto& w=S.mv;
+        if(w.previewColors.size()!=S.mvParts.size())
+            w.previewColors.assign(S.mvParts.size(),{0.25f,0.48f,0.8f,0});
+        bool original=!w.previewColorsEnabled;
+        if(ImGui::Checkbox("Show original appearance",&original)) w.previewColorsEnabled=!original;
+        ImGui::TextWrapped("Choose a material group and its color. Multiple groups can be colored together. Expand a group to edit individual surfaces.");
+        ImGui::BeginDisabled(original);
+        std::map<std::string,std::vector<size_t>> groups;
+        size_t protectedSurfaces=0;
+        for(size_t i=0;i<S.mvParts.size();++i) {
+            const auto& shader=S.mvParts[i].shader;
+            if(vehicle_material::ProtectPreview((uint32_t)strtoul(shader.c_str(),nullptr,16))) {
+                ++protectedSurfaces;
+                w.previewColors[i][3]=0;
+                continue;
+            }
+            groups[shader].push_back(i);
+        }
+        for(const auto& [shader,parts]:groups) {
+            ImGui::PushID(shader.c_str());
+            uint32_t hash=(uint32_t)strtoul(shader.c_str(),nullptr,16);
+            const char* role=vehicle_material::Role(hash);
+            if(!strcmp(role,"Unresolved")) role=vehicle_material::Family(hash);
+            bool enabled=false;
+            for(size_t i:parts) enabled |= w.previewColors[i][3]>0;
+            size_t representative=parts.front();
+            for(size_t i:parts) if(w.previewColors[i][3]>0) { representative=i; break; }
+            std::array<float,3> groupColor={w.previewColors[representative][0],
+                w.previewColors[representative][1],w.previewColors[representative][2]};
+            if(ImGui::Checkbox("##group-enabled",&enabled)) {
+                for(size_t i:parts) {
+                    w.previewColors[i][3]=enabled?1.f:0.f;
+                    if(enabled) for(int c=0;c<3;++c) w.previewColors[i][c]=groupColor[c];
+                }
+            }
+            ImGui::SameLine();
+            if(ImGui::ColorEdit3("##group-color",groupColor.data(),ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_NoLabel)) {
+                for(size_t i:parts) for(int c=0;c<3;++c) w.previewColors[i][c]=groupColor[c];
+            }
+            ImGui::SameLine();
+            std::string label=std::string(role)+" ("+std::to_string(parts.size())+" surfaces)";
+            if(ImGui::TreeNode(label.c_str())) {
+                ImGui::TextColored(C_DIM,"Shader %s",shader.c_str());
+                ImGui::TextWrapped("A group can contain different surfaces. Select individual surfaces below if needed.");
+                for(size_t i:parts) {
+                    ImGui::PushID((int)i);
+                    bool on=w.previewColors[i][3]>0;
+                    if(ImGui::Checkbox("##surface",&on)) w.previewColors[i][3]=on?1.f:0.f;
+                    ImGui::SameLine();
+                    ImGui::ColorEdit3("##surfacecolor",w.previewColors[i].data(),ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_NoLabel);
+                    ImGui::SameLine(); ImGui::Text("Surface %zu",i+1);
+                    ImGui::SameLine();
+                    if(ImGui::SmallButton("Locate")) {
+                        auto& models=w.models();
+                        if(!models.empty() && models[0].subs.size()==S.mvParts.size())
+                            for(size_t j=0;j<models[0].subs.size();++j) models[0].subs[j].hidden=j!=i;
+                    }
+                    ImGui::PopID();
+                }
+                ImGui::TreePop();
+            }
+            ImGui::PopID();
+        }
+        ImGui::EndDisabled();
+        if(protectedSurfaces) ImGui::TextColored(C_DIM,"%zu window/lens surfaces protected from color overrides.",protectedSurfaces);
+        if(ImGui::Button("Show all surfaces")) {
+            auto& models=w.models(); if(!models.empty()) for(auto& sub:models[0].subs) sub.hidden=false;
+        }
+        ImGui::SameLine();
+        if(ImGui::Button("Reset colors"))
+            for(auto& c:w.previewColors) c={0.25f,0.48f,0.8f,0};
+        ImGui::TextColored(C_DIM,"Preview only. Shader groups may include trim.");
+    }
     if(ImGui::Checkbox("Experimental Wheel Fit", &V.experimentalWheelFit) && !V.selected.empty()) ModelLoad(false);
     if(V.experimentalWheelFit) ImGui::TextWrapped("Estimated fit from physics bounds. Native attachment rotation and scale are unverified.");
     if(ImGui::CollapsingHeader("Native material inspection")) {
@@ -3228,11 +3984,16 @@ void Rpf9VehiclesDraw(float h) {
                 ImGui::TreePop();
             }
             if(ImGui::TreeNode("Texture bindings")) {
+                const auto atlasState=atlas::state();
+                if(atlasState==atlas::Scanning) ImGui::TextColored(C_DIM,"Scanning texture atlases...");
+                else if(atlasState==atlas::Failed) ImGui::TextWrapped("Texture index unavailable: %s",atlas::error().c_str());
+                else if(atlasState==atlas::Off) ImGui::TextColored(C_DIM,"Texture index not started.");
                 int n=0;
                 for(auto& b:m["bindings"].arr) {
                     ImGui::PushID(n++); auto h=strtoull(b["texture"].str().c_str(),nullptr,16);
                     ImGui::Text("%s  %s",b["slot"].str().c_str(),b["texture"].str().c_str());
                     if(atlas::Has(h)) { ImGui::SameLine(); if(ImGui::SmallButton("Inspect")) RequestTextureInspector(h,S.mvModel.path,m["shader"].str(),b["slot"].str()); }
+                    else if(atlasState==atlas::Ready) ImGui::TextColored(C_DIM,"No matching atlas entry or loaded alias");
                     ImGui::PopID();
                 }
                 ImGui::TreePop();
@@ -3328,7 +4089,10 @@ void Rpf9VehiclesDraw(float h) {
         }
     }
     DrawModelParts();
-    ImGui::EndChild(); DrawSettings();
+    }
+    panels::EndSide();
+    }
+    DrawSettings();
     VehicleCaptureRun();
 }
 
@@ -3450,13 +4214,13 @@ void Rpf9WorldDraw(float h) {
 void Rpf9Draw(float h) {
     S.inWorld = S.inModel = S.inClothes = false;
     Rpf9Frame();
-    float leftW = 400, rightW = 300, sp = ImGui::GetStyle().ItemSpacing.x;
-    ImGui::BeginChild("r9left", ImVec2(leftW, h), ImGuiChildFlags_Borders);
-    DrawLeft();
-    ImGui::EndChild();
-    ImGui::SameLine();
-    float cw = ImGui::GetContentRegionAvail().x - rightW - sp;
-    ImGui::BeginChild("r9center", ImVec2(cw, h), ImGuiChildFlags_Borders, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+    auto& layout=panels::State().Get(panels::Workspace::Archives);
+    auto widths=panels::Measure(layout,ImGui::GetContentRegionAvail().x);
+    if(!layout.focus) {
+        if(panels::BeginSide("r9left",widths.left,h,layout,true)) DrawLeft();
+        panels::EndSide(); panels::Gap(layout,true);
+    }
+    ImGui::BeginChild("r9center",ImVec2(panels::CenterWidth(layout,widths.right),h),ImGuiChildFlags_Borders,ImGuiWindowFlags_NoScrollbar|ImGuiWindowFlags_NoScrollWithMouse);
     if (ImGui::BeginTabBar("r9tabs")) {
         for (int i = 0; i < T_COUNT; i++) {
             ImGuiTabItemFlags f = S.forceTab == i ? ImGuiTabItemFlags_SetSelected : 0;
@@ -3473,10 +4237,11 @@ void Rpf9Draw(float h) {
         ImGui::EndTabBar();
     }
     ImGui::EndChild();
-    ImGui::SameLine();
-    ImGui::BeginChild("r9right", ImVec2(rightW, h), ImGuiChildFlags_Borders);
-    DrawRight();
-    ImGui::EndChild();
+    if(!layout.focus) {
+        panels::Gap(layout,false);
+        if(panels::BeginSide("r9right",widths.right,h,layout,false)) DrawRight();
+        panels::EndSide();
+    }
     DrawSettings();
     if (!S.world.empty()) PumpWorld();      // keeps streaming in the background
 }

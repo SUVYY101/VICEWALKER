@@ -1,4 +1,5 @@
 #include "clothes_data.h"
+#include "atlas.h"
 
 #include "texdict.h"
 
@@ -82,6 +83,20 @@ template <class T> static void Put(std::ofstream& o, const std::vector<T>& v) { 
 template <class T> static bool Get(std::ifstream& i, std::vector<T>& v) { uint64_t n = 0; if (!i.read((char*)&n, 8) || n > (1u << 28) / sizeof(T)) return false; v.resize((size_t)n); return n == 0 || (bool)i.read((char*)v.data(), n * sizeof(T)); }
 
 std::shared_ptr<Library> Load(rpf9::Archives& a, const world_index::Paths& p, std::atomic<int>* progress) {
+    // Clothes can be opened before the RPF browser loads its shared texture
+    // aliases. Resolve the game's duplicate texture names for this path too.
+    try {
+        const auto shared = a.Read("textures/#fab49ff13d01e721");
+        uint32_t count = 0;
+        if (shared.size() >= 8 && !memcmp(shared.data(), "EDUP", 4)) {
+            memcpy(&count, shared.data() + 4, 4);
+            if (count <= (shared.size() - 8) / 16) {
+                std::vector<uint64_t> pairs((size_t)count * 2);
+                memcpy(pairs.data(), shared.data() + 8, (size_t)count * 16);
+                atlas::SetSame(pairs.data(), count);
+            }
+        }
+    } catch (...) { /* the atlas may still contain the original names */ }
     auto lib = std::make_shared<Library>(); const std::string stamp = "clothes 4 " + world_index::Stamp(p); const fs::path file = fs::path(p.cache) / "clothes.bin";
     std::vector<uint64_t> hashes; std::vector<char> text; bool kept = false;
     if (std::ifstream in(file, std::ios::binary); in) {
@@ -174,7 +189,7 @@ static Tones TonesOf(uint32_t c) {
     FromHsv(h, s, 0.1f * v, t.low); FromHsv(h, 0.55f * s, 0.55f * v + 0.45f, t.high); return t;
 }
 struct Values {        // the parameters used here, with the game's default values
-    uint32_t thread[4] = {}, colour[8] = {}; float weight[4] = {1, 1, 1, 1}, scale[8] = {1, 1, 1, 1, 1, 1, 1, 1}, offset[8] = {}, turn[4] = {}; int32_t flags[4] = {8, 8, 8, 8}; uint64_t pattern[4] = {}, weave = 0;
+    uint32_t thread[4] = {}, colour[8] = {}; float weight[4] = {1, 1, 1, 1}, scale[8] = {1, 1, 1, 1, 1, 1, 1, 1}, offset[8] = {}, turn[4] = {}; int32_t flags[4] = {8, 8, 8, 8}; uint64_t pattern[4] = {}, weave = 0, print = 0; uint32_t printTint[6] = {}; float printWeight = 1, printScale[2] = {1,1}, printOffset[2] = {}, printTurn = 0;
     float weaveScale = 1, weaveOffset[2] = {}, weaveTurn = 0, power = 1, shade[2] = {}, wear[2] = {}, second = 0, shadeMiddle = 0.5f, wearMiddle = 0.5f;
     void Take(const Obj& o, int slot) {
         auto each = [&](uint32_t list, auto set) { for (auto& e : o.objs(list)) { const uint32_t s = (uint32_t)e.u(0xAADEB53E); if (s == 255 || (int)s == slot) set(e, (uint32_t)e.u(0xACEC22BE), (uint32_t)e.u(0x3DBCF2F4)); } };
@@ -182,15 +197,15 @@ struct Values {        // the parameters used here, with the game's default valu
         each(0x1652FCE8, [&](const Obj& e, uint32_t p, uint32_t i) {
             const float v = e.n(0xF4E53011);
             switch (p) {
-            case 0x568FD269: put(weight, 4, i, v); break; case 0x5BB20A63: put(scale, 8, i, v); break; case 0xB3643800: put(offset, 8, i, v); break; case 0x3C72FD1C: put(turn, 4, i, v); break;
+            case 0xB3DDEC4E: if (!i || i == 255) printWeight = v; break; case 0x79FFCE9A: put(printScale, 2, i, v); break; case 0x105B83FA: put(printOffset, 2, i, v); break; case 0x64D0DF37: if (!i || i == 255) printTurn = v; break; case 0x568FD269: put(weight, 4, i, v); break; case 0x5BB20A63: put(scale, 8, i, v); break; case 0xB3643800: put(offset, 8, i, v); break; case 0x3C72FD1C: put(turn, 4, i, v); break;
             case 0x01AE45D3: if (!i || i == 255) weaveScale = v; break; case 0x9DFE6ABF: put(weaveOffset, 2, i, v); break; case 0x8BBCE09B: if (!i || i == 255) weaveTurn = v; break;
             case 0xFB7F02D8: if (!i || i == 255) power = v; break; case 0x58645355: put(shade, 2, i, v); break; case 0x2830B00C: put(wear, 2, i, v); break;
             case 0x8DFFD2CD: if (!i || i == 255) second = v; break; case 0x8D9C4984: if (!i || i == 255) shadeMiddle = v; break; case 0x7D578005: if (!i || i == 255) wearMiddle = v; break;
             }
         });
-        each(0xFC24D9C5, [&](const Obj& e, uint32_t p, uint32_t i) { const uint32_t v = (uint32_t)e.u(0xF4E53011); if (p == 0xF574261B) put(thread, 4, i, v); else if (p == 0x587B7F6D) put(colour, 8, i, v); });
+        each(0xFC24D9C5, [&](const Obj& e, uint32_t p, uint32_t i) { const uint32_t v = (uint32_t)e.u(0xF4E53011); if (p == 0xF574261B) put(thread, 4, i, v); else if (p == 0x587B7F6D) put(colour, 8, i, v); else if (p == 0xDC2F61DA) put(printTint, 6, i, v); });
         each(0x9F6B5B03, [&](const Obj& e, uint32_t p, uint32_t i) { if (p == 0x59303DA7) put(flags, 4, i, (int32_t)e.u(0xF4E53011)); });
-        each(0x0F208402, [&](const Obj& e, uint32_t p, uint32_t i) { const uint64_t v = e.u(0xF4E53011); if (p == 0xD2B598E5) put(pattern, 4, i, v); else if (p == 0xC380E141) weave = v; });
+        each(0x0F208402, [&](const Obj& e, uint32_t p, uint32_t i) { const uint64_t v = e.u(0xF4E53011); if (p == 0xD2B598E5) put(pattern, 4, i, v); else if (p == 0xC380E141) weave = v; else if (p == 0xF4F6BFCC && (i == 0 || i == 255)) print = v; });
     }
 };
 // rows u' = a u + b v + c of: turned over (flags 1: v, 2: u), scaled, moved, turned about the middle
@@ -210,9 +225,9 @@ Cloth Cloths::Make(uint32_t preset) const {
         Values v; auto f = s < (int)fabrics.size() ? fabrics_.find(fabrics[s]) : fabrics_.end(); uint32_t w = s < (int)weaves.size() ? weaves[s] : 0;
         if (!w && f != fabrics_.end()) w = (uint32_t)f->second.u(0x03E52760);
         if (auto x = weaves_.find(w); x != weaves_.end()) v.Take(x->second, s);
-        if (f != fabrics_.end()) v.Take(f->second, s);
+        if (f != fabrics_.end()) v.Take(f->second, 0);
         v.Take(g, s);
-        ClothSlot& o = c.slot[s]; c.weave[s] = v.weave;
+        ClothSlot& o = c.slot[s]; c.weave[s] = v.weave; c.print[s] = v.print; Matrix(0, v.printScale[0], v.printScale[1], v.printOffset[0], v.printOffset[1], v.printTurn, o.printU, o.printV); o.printV[3] = v.printWeight; for (int k = 0; k < 6; k++) o.printTint[k] = TonesOf(v.printTint[k]);
         Matrix(0, v.weaveScale, v.weaveScale, v.weaveOffset[0], v.weaveOffset[1], v.weaveTurn, o.weaveU, o.weaveV); o.weaveU[3] = v.weave != 0;
         o.face = TonesOf(v.thread[0]); o.back = TonesOf(v.thread[2]);
         for (int i = 0; i < 4; i++) {
@@ -221,7 +236,7 @@ Cloth Cloths::Make(uint32_t preset) const {
         }
         o.shade[0] = v.power; o.shade[1] = v.shade[0] * v.shade[0]; o.shade[2] = v.wear[0] * v.wear[0]; o.shade[3] = 0;
         if (!s) {
-            c.all[0] = v.second; c.all[1] = (float)(g.u(0xC897AF02) & 1); c.all[2] = Linear(v.shadeMiddle); c.all[3] = v.wearMiddle;
+            c.all[0] = v.second; c.all[1] = 0; c.all[2] = Linear(v.shadeMiddle); c.all[3] = v.wearMiddle;
             const Tones& t = v.second > 0.5f && o.back.mid[3] > 0 ? o.back : o.face; for (int i = 0; i < 3; i++) c.swatch[i] = Srgb(t.mid[i]);
         }
     }

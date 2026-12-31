@@ -20,10 +20,12 @@
 #include "atlas.h"
 #include "clothes.h"
 #include "clothes_data.h"
+#include "clothes_capture_selection.h"
 #include "hair.h"
 #include "preview_hdr.h"
 #include "preview_shadow.h"
 #include "rig.h"
+#include "panel_layout_ui.h"
 
 
 namespace clothes {
@@ -58,7 +60,9 @@ const Category* CategoryOf(uint32_t h) { for (auto& c : kCategories) if (c.hash 
 bool Has(const std::string& s, const char* w) { return s.find(w) != std::string::npos; }
 // Models this tool leaves out: animals, children's sizes, and what is not clothing to look at
 bool LeftOut(const std::string& n, const std::string& type) {
-    if (n[0] == '#' || n.size() < 5 || (n[0] == 'c' && n[1] == 'r' && n[3] == '_')) return true;
+    if (n.size() < 5 || (n[0] == 'c' && n[1] == 'r' && n[3] == '_')) return true;
+    // A hash is a valid resource name even when its original spelling is unknown.
+    if (n[0] == '#') return false;
     if (type.size() == 3 && (type[1] == 'i' || type[1] == 'c')) return true;
     for (const char* w : {"lingerie", "pasties", "bondage", "gstring", "thong", "tanga", "genital", "nude", "stripper", "hiddenpoly"}) if (Has(n, w)) return true;
     return false;
@@ -72,7 +76,7 @@ std::string Short(std::string n) { if (n.size() > 5 && !n.compare(n.size() - 5, 
 
 // ------------------------------------------------------------ on the card
 struct Part {
-    ID3D11Buffer *vb = nullptr, *ib = nullptr; uint32_t count = 0; bool cloth = false, cut = false, lens = false; uint64_t colour = 0, normal = 0, mask = 0, ids = 0, spec = 0;
+    ID3D11Buffer *vb = nullptr, *ib = nullptr; uint32_t count = 0; bool cloth = false, cut = false, lens = false, vertexIds = false; uint64_t colour = 0, normal = 0, mask = 0, ids = 0, spec = 0, fabricSpec = 0;
     raw::Worn mesh;
     bool boundsReady = false; float lo[3] = {}, hi[3] = {};
 };
@@ -82,16 +86,16 @@ struct Piece {                       // something worn
     void Release() { strands.reset(); for (auto& p : parts) { Drop(p.vb); Drop(p.ib); } parts.clear(); }
 };
 struct Loaded { int id; std::vector<raw::Worn> parts; std::shared_ptr<Cloth> cloth; std::shared_ptr<hair::Strands> strands; std::vector<raw::Bone> bones; std::string error; };
-struct Item { uint32_t model, category; std::string name, type; std::vector<std::pair<uint32_t, uint32_t>> kits; };        // a model and its colour variants: kit and state
+struct Item { uint32_t model, category; std::string name, type; std::vector<std::pair<uint32_t, uint32_t>> kits, rawKits; };        // a model and its colour variants: kit and state
 
-struct Vertex { float p[3], n[3], uv[2], uv1[2]; };
+struct Vertex { float p[3], n[3], uv[2], uv1[2], green; };
 struct Frame { float m[4][4]; float eye[4], key[4]; float bake[4], preview[4], effects[4], floorInfo[4], lightColor[4], envInfo[4], shadowM[4][4]; };
 struct Material { ClothSlot slot[8]; float all[4]; float mode[4]; float what[4]; float back[4]; float tint[4], surface[4], extra[4]; };
 
 const char* kShaderPart1 = R"(
 struct Tones { float4 low, mid, high; };
 struct Pattern { float4 u, v; Tones face, back; };
-struct Slot { float4 weaveU, weaveV; Tones face, back; Pattern pattern[4]; float4 shade; };
+struct Slot { float4 weaveU, weaveV; Tones face, back; Pattern pattern[4]; float4 shade; float4 printU, printV; Tones printTint[6]; };
 cbuffer Frame : register(b0) { row_major float4x4 viewProj; float4 eye, key, bake, preview, effects, floorInfo, lightColor, envInfo; row_major float4x4 shadowM; };
 cbuffer Material : register(b1) { Slot slots[8]; float4 all; float4 mode; float4 what; float4 back; float4 tint, surface, extra; };
 Texture2D colourTex : register(t0); Texture2D normalTex : register(t1); Texture2D maskTex : register(t2); Texture2D idTex : register(t3);
@@ -99,14 +103,16 @@ Texture2D weaveTex[8] : register(t4); Texture2D patternTex[32] : register(t12); 
 Texture2D environmentTex : register(t45);
 Texture2D shadowTex : register(t46);
 Texture2D specTex : register(t47);
+Texture2D printTex[8] : register(t48);
+Texture2D fabricSpecTex : register(t56);
 SamplerState wrap : register(s0); SamplerState points : register(s1); SamplerState border : register(s2); SamplerState mirrored : register(s3);
-struct VI { float3 p : POSITION; float3 n : NORMAL; float2 uv : TEXCOORD0; float2 uv1 : TEXCOORD1; };
-struct VO { float4 p : SV_POSITION; float3 w : WORLD; float3 n : NORMAL; float2 uv : TEXCOORD0; float2 uv1 : TEXCOORD1; };
+struct VI { float3 p : POSITION; float3 n : NORMAL; float2 uv : TEXCOORD0; float2 uv1 : TEXCOORD1; float green : TEXCOORD2; };
+struct VO { float4 p : SV_POSITION; float3 w : WORLD; float3 n : NORMAL; float2 uv : TEXCOORD0; float2 uv1 : TEXCOORD1; float green : TEXCOORD2; };
 VO vs(VI i) {
     VO o; o.p = mul(float4(i.p, 1), viewProj); o.w = i.p;
     // The preview's layer ordering is camera dependent. Shadow depth must
     // represent the actual geometry in light space.
-    if (back.x > 0 && envInfo.z >= 0) { const float4 q = mul(float4(i.p + normalize(i.p - eye.xyz) * back.x, 1), viewProj); o.p.z = q.z / q.w * o.p.w; } o.n = i.n; o.uv = i.uv; o.uv1 = i.uv1;
+    if (back.x > 0 && envInfo.z >= 0) { const float4 q = mul(float4(i.p + normalize(i.p - eye.xyz) * back.x, 1), viewProj); o.p.z = q.z / q.w * o.p.w; } o.n = i.n; o.uv = i.uv; o.uv1 = i.uv1; o.green = i.green;
     if (bake.x > 0.5) { const float2 at = i.uv - bake.yz; o.p = float4(at.x * 2 - 1, 1 - at.y * 2, 0.5, 1); }
     return o;
 }
@@ -156,24 +162,31 @@ float4 PatternAt(int slot, int i, float2 uv, float2 dx, float2 dy, int flags) {
         if (flags & 0xB0) c = patternTex[k].SampleGrad(border, uv, dx, dy); else if (flags & 0x40) c = patternTex[k].SampleGrad(mirrored, uv, dx, dy); else c = patternTex[k].SampleGrad(wrap, uv, dx, dy); } }
     return c;
 }
+)";
+const char* kShaderCloth = R"(
 // One face of the cloth (docs/TECHNICAL.md, "Clothes"): the yarn's colour by the height of the weave, then four patterns or one print
-float3 Face(Slot s, bool back, float h, float4 p[4]) {
+float3 Face(Slot s, bool back, float h, float4 p[4], float4 pr) {
     Tones yarn = s.face; if (back) yarn = s.back;
     float3 c = lerp(h.xxx, Ramp(yarn, h), yarn.mid.a);
     Tones t[4]; [unroll] for (int k = 0; k < 4; k++) { t[k] = s.pattern[k].face; if (back) t[k] = s.pattern[k].back; }
-    if (all.y > 0.5) {
-        const float3 r = p[0].rgb; float3 q;
-        if (t[0].mid.a > 0) {
-            const float g = h < 0.5 ? 2 * h * r.g : 1 - 2 * (1 - h) * (1 - r.g);
-            q = lerp(r, Ramp(t[0], g), t[0].mid.a); q = lerp(q, Ramp(t[1], g), t[1].mid.a * r.r); q = lerp(q, Ramp(t[2], g), t[2].mid.a * r.b);
-        } else { const float3 l = ToLinear(r); q = h < 0.5 ? 2 * h * l : 1 - 2 * (1 - h) * (1 - l); }
-        return lerp(c, q, saturate(p[0].a * s.pattern[0].v.w));
-    }
+
+
+    // The full-colour graphic is a separate texture from the four red-channel tint masks.
+    int printIndex = back && s.printTint[3].mid.a > 0 ? 3 : 0;
+    float3 q = ToLinear(pr.rgb);
+    if (s.printTint[printIndex].mid.a > 0) {
+        float g = h < 0.5 ? 2 * h * pr.g : 1 - 2 * (1 - h) * (1 - pr.g);
+        q = lerp(pr.rgb, Ramp(s.printTint[printIndex], g), s.printTint[printIndex].mid.a);
+        q = lerp(q, Ramp(s.printTint[printIndex+1], g), saturate(s.printTint[printIndex+1].mid.a * pr.r));
+        q = lerp(q, Ramp(s.printTint[printIndex+2], g), saturate(s.printTint[printIndex+2].mid.a * pr.b));
+    } else q = h < 0.5 ? 2 * h * q : 1 - 2 * (1 - h) * (1 - q);
+    c = lerp(c, q, saturate(pr.a * s.printV.w));
     [unroll] for (int i = 0; i < 4; i++) c = lerp(c, Ramp(t[i], h), saturate(p[i].r * s.pattern[i].v.w * t[i].mid.a));
     return c;
 }
-float3 Cloth(float2 uv, float2 uv1, float2 dx, float2 dy) {
-    const int id = what.x > 0.5 ? min(7, (int)(idTex.Sample(points, uv).r * 63)) : 0; const Slot s = slots[id];
+float3 Cloth(float2 uv, float2 uv1, float2 dx, float2 dy, float green) {
+    const int id = what.x > 1.5 ? min(7, max(0, (int)floor((green * 255 + 0.5) / 4))) :
+        what.x > 0.5 ? min(7, (int)(idTex.Sample(points, uv).r * 63 + 0.001)) : 0; const Slot s = slots[id];
     float h = 0.5;
     if (s.weaveU.w > 0.5) {
         const float2 at = float2(dot(s.weaveU.xyz, float3(uv1, 1)), dot(s.weaveV.xyz, float3(uv1, 1))), gx = float2(dot(s.weaveU.xy, dx), dot(s.weaveV.xy, dx)), gy = float2(dot(s.weaveU.xy, dy), dot(s.weaveV.xy, dy));
@@ -184,12 +197,18 @@ float3 Cloth(float2 uv, float2 uv1, float2 dx, float2 dy) {
         const Pattern q = s.pattern[i]; const int flags = (int)q.u.w; p[i] = 0;
         const float2 at = float2(dot(q.u.xyz, float3(uv1, 1)), dot(q.v.xyz, float3(uv1, 1))), gx = float2(dot(q.u.xy, dx), dot(q.v.xy, dx)), gy = float2(dot(q.u.xy, dy), dot(q.v.xy, dy));
         [branch] if (q.v.w > 0) p[i] = PatternAt(id, i, at, gx, gy, flags);
-        if ((flags & 4) && all.y < 0.5) p[i].r = 1 - p[i].r;
+        if (flags & 4) p[i].r = 1 - p[i].r;
     }
-    float3 c = Face(s, false, h, p);
-    const float3 m = what.y > 0.5 ? maskTex.Sample(wrap, uv).rgb : float3(0, 0.5, 0.5);
-    if (s.back.mid.a > 0 && all.x > 0) c = lerp(c, Face(s, true, h, p), saturate(m.r * all.x));
-    if (what.y > 0.5) {
+    float4 pr = 0;
+    const float2 puv = float2(dot(s.printU.xyz, float3(uv1,1)), dot(s.printV.xyz, float3(uv1,1)));
+    const float2 pdx = float2(dot(s.printU.xy,dx), dot(s.printV.xy,dx)), pdy = float2(dot(s.printU.xy,dy), dot(s.printV.xy,dy));
+    [unroll] for (int k = 0; k < 8; k++) { [branch] if (k == id && s.printV.w > 0) pr = printTex[k].SampleGrad(wrap, puv, pdx, pdy); }
+    float3 c = Face(s, false, h, p, pr);
+    // The first specular texture supplies the colour-set blend and
+    // curvature channels. speculartex2 contains different surface data.
+    const float3 m = extra.w > 0.5 ? fabricSpecTex.Sample(wrap, uv).rgb : float3(0, 0.5, 0.5);
+    if (s.back.mid.a > 0 && all.x > 0) c = lerp(c, Face(s, true, h, p, pr), saturate(m.r * all.x));
+    if (extra.w > 0.5) {
         if (s.shade.y > 0) {
             float g = m.g < 0.5 ? 0.5 * pow(max(2 * m.g, 1e-5), s.shade.x) : 1 - 0.5 * pow(max(2 - 2 * m.g, 1e-5), s.shade.x); g = ToLinear(g.xxx).x;
             const float3 q = c < all.z ? c * g / max(all.z, 1e-4) : 1 - (1 - g) * (1 - c) / max(1 - all.z, 1e-4); c = lerp(c, q, s.shade.y);
@@ -212,7 +231,7 @@ PO ps(VO i, bool front : SV_IsFrontFace) {
     float3 c = 0.55; float alpha = 1;
     const float2 dx = ddx(i.uv1), dy = ddy(i.uv1);
     if (mode.x > 0.5) {
-        c = Cloth(i.uv, i.uv1, dx, dy);
+        c = Cloth(i.uv, i.uv1, dx, dy, i.green);
     }
     else if (what.z > 0.5) { const float4 t = colourTex.Sample(wrap, i.uv); c = ToLinear(t.rgb); alpha = t.a;
         // coded for a table of tints (PS_DeferredPedTextured_*_Tint): green is the place in it, red and blue how much of the second and third tint
@@ -426,7 +445,7 @@ float4 compositePS(float4 pos : SV_POSITION) : SV_TARGET {
 )";
 
 bool Compile(const char* entry, const char* target, ID3DBlob** out, std::string& error) {
-    static const std::string shader = std::string(kShaderPart1) + kShaderPart2;
+    static const std::string shader = std::string(kShaderPart1) + kShaderCloth + kShaderPart2;
     ID3DBlob* e = nullptr; const HRESULT hr = D3DCompile(shader.data(), shader.size(), nullptr, nullptr, nullptr, entry, target, D3DCOMPILE_OPTIMIZATION_LEVEL2, 0, out, &e);
     if (FAILED(hr) && e) error.assign((const char*)e->GetBufferPointer(), e->GetBufferSize()); Drop(e); return SUCCEEDED(hr);
 }
@@ -445,7 +464,7 @@ struct App {
     std::string person, loadingPerson, requestedPerson; std::shared_ptr<Kits> own; std::future<std::shared_ptr<Kits>> ownLoading; std::vector<int> outfits; int outfit = -1; std::string type; bool man = false;
     std::vector<Piece> worn; int nextId = 1; std::vector<std::future<Loaded>> jobs; std::deque<std::function<Loaded()>> queue;
     // the list
-    char find[128] = ""; char findPerson[96] = ""; uint32_t category = 0; bool every = false, hideFaceless = true, showPersonHashes = false; int item = -1; std::vector<int> shown; std::string shownFor; int hover = -1;
+    char find[128] = ""; char findPerson[96] = ""; uint32_t category = 0; bool every = false, hideFaceless = true, showPersonHashes = false, showClothesHashes = true, showUnresolvedKits = false; int item = -1, researchItem = -1, researchKit = 0; std::vector<int> shown; std::string shownFor; int hover = -1;
     std::map<uint32_t, ID3D11ShaderResourceView*> tints;
     // what the command line asked for
     std::string wantPerson = "player_story000_00", wantWear; int wantOutfit = -1; std::wstring wantSave; bool camSet = false;
@@ -519,8 +538,9 @@ void MakePipeline() {
     if(CompilePost("compositePS","ps_5_0",&cp,A.shaderError)) g_dev->CreatePixelShader(cp->GetBufferPointer(),cp->GetBufferSize(),nullptr,&A.compositePs);
     Drop(cp);
     const D3D11_INPUT_ELEMENT_DESC il[] = {{"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0}, {"NORMAL", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 12, D3D11_INPUT_PER_VERTEX_DATA, 0},
-        {"TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 24, D3D11_INPUT_PER_VERTEX_DATA, 0}, {"TEXCOORD", 1, DXGI_FORMAT_R32G32_FLOAT, 0, 32, D3D11_INPUT_PER_VERTEX_DATA, 0}};
-    g_dev->CreateInputLayout(il, 4, v->GetBufferPointer(), v->GetBufferSize(), &A.layout); Drop(v); Drop(p);
+        {"TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 24, D3D11_INPUT_PER_VERTEX_DATA, 0}, {"TEXCOORD", 1, DXGI_FORMAT_R32G32_FLOAT, 0, 32, D3D11_INPUT_PER_VERTEX_DATA, 0},
+        {"TEXCOORD", 2, DXGI_FORMAT_R32_FLOAT, 0, 40, D3D11_INPUT_PER_VERTEX_DATA, 0}};
+    g_dev->CreateInputLayout(il, 5, v->GetBufferPointer(), v->GetBufferSize(), &A.layout); Drop(v); Drop(p);
     D3D11_BUFFER_DESC bd = {}; bd.Usage = D3D11_USAGE_DYNAMIC; bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER; bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
     bd.ByteWidth = sizeof(Frame); g_dev->CreateBuffer(&bd, nullptr, &A.frame); bd.ByteWidth = sizeof(Material); g_dev->CreateBuffer(&bd, nullptr, &A.material);
     const D3D11_TEXTURE_ADDRESS_MODE how[] = {D3D11_TEXTURE_ADDRESS_WRAP, D3D11_TEXTURE_ADDRESS_WRAP, D3D11_TEXTURE_ADDRESS_BORDER, D3D11_TEXTURE_ADDRESS_MIRROR};
@@ -568,10 +588,10 @@ void Fill(Piece& p, Loaded& l) {
     p.ready = true; p.error = l.error; p.cloth = l.cloth; p.bones = std::move(l.bones); p.Release(); if (l.strands && !l.strands->points.empty()) p.strands = l.strands;
     for (auto& m : l.parts) {
         if (const char* path = getenv("TTPF_CLOTHES_MATERIAL_LOG")) {
-            if (p.place == Glasses || p.place == Wrist) {
+            if (p.place == Glasses || p.place == Wrist || p.place == Bottom || p.place == UnderBottom || p.place == Outer) {
                 if (FILE* log = fopen(path, "a")) {
                     fprintf(log, "%s shader=%08x vertices=%zu", p.name.c_str(), m.shader, m.pos.size()/3);
-                    for (auto& [slot, hash] : m.tex) fprintf(log, " %08x=%016llx", slot, (unsigned long long)hash);
+                    for (auto& [slot, hash] : m.tex) fprintf(log, " %08x=%016llx:%s", slot, (unsigned long long)hash, atlas::Has(hash) ? "found" : "missing"); fprintf(log, " kit=%08x preset=%08x colour=%016llx:%s", p.kit, p.preset, (unsigned long long)p.colour, atlas::Has(p.colour) ? "found" : "missing");
                     fprintf(log, "\n"); fclose(log);
                 }
             }
@@ -579,14 +599,25 @@ void Fill(Piece& p, Loaded& l) {
         if (p.place == Place::Wrist && m.shader == 0x1F747353) continue;       // the glass over a watch's face
         if (m.idx.size() < 12) continue;                 // a stand-in for strands
         Part x; const size_t n = m.pos.size() / 3; std::vector<Vertex> v(n);
-        for (size_t k = 0; k < n; k++) { memcpy(v[k].p, &m.pos[k * 3], 12); memcpy(v[k].n, &m.nrm[k * 3], 12); memcpy(v[k].uv, &m.uv[k * 2], 8); memcpy(v[k].uv1, &m.uv1[k * 2], 8); }
+        for (size_t k = 0; k < n; k++) { memcpy(v[k].p, &m.pos[k * 3], 12); memcpy(v[k].n, &m.nrm[k * 3], 12); memcpy(v[k].uv, &m.uv[k * 2], 8); memcpy(v[k].uv1, &m.uv1[k * 2], 8); v[k].green = m.colourGreen.empty() ? 0 : m.colourGreen[k]; }
+        x.vertexIds = !m.colourGreen.empty();
         D3D11_BUFFER_DESC bd = {}; bd.Usage = D3D11_USAGE_IMMUTABLE; bd.BindFlags = D3D11_BIND_VERTEX_BUFFER; bd.ByteWidth = (UINT)(n * sizeof(Vertex)); D3D11_SUBRESOURCE_DATA sd = {v.data()}; g_dev->CreateBuffer(&bd, &sd, &x.vb);
         bd.BindFlags = D3D11_BIND_INDEX_BUFFER; bd.ByteWidth = (UINT)(m.idx.size() * 4); sd.pSysMem = m.idx.data(); g_dev->CreateBuffer(&bd, &sd, &x.ib); x.count = (uint32_t)m.idx.size();
         auto tex = [&](uint32_t name) { auto t = m.tex.find(name); return t != m.tex.end() && atlas::Has(t->second) ? t->second : 0ull; };
         constexpr uint64_t PLAIN = 0x2E67967223889F9Dull;       // the kits' "no colour of its own"
         const uint64_t own = p.colour != PLAIN && atlas::Has(p.colour) ? p.colour : 0;
-        x.cloth = m.tex.count(0x8ADB8480) != 0; x.normal = atlas::Has(p.normal) ? p.normal : tex(0x1E77BF4C);
+        // Some multi-UV garments have a fabric preset but no material-ID
+        // texture. They use slot zero of the preset for their prints.
+        const bool fabricShader = m.shader == 0xD5ED50F4 || m.shader == 0x39DDB9CA ||
+            m.shader == 0x73055D06 || m.shader == 0xEA8D09D0 ||
+            m.shader == 0xC78A3E26 || m.shader == 0x6F3C7994 ||
+            m.shader == 0x6BBCFEDA || m.shader == 0x1DF84FEF ||
+            m.shader == 0x1C43A65B || m.shader == 0x10CDEB80 ||
+            m.shader == 0x9880A0C9 || m.shader == 0xFF74D1AD;
+        x.cloth = m.tex.count(0x8ADB8480) != 0 || (fabricShader && p.cloth && p.cloth->found);
+        x.normal = atlas::Has(p.normal) ? p.normal : tex(0x1E77BF4C);
         if (x.cloth) { x.ids = tex(0x8ADB8480); x.mask = tex(0x739E3D0D); if (!x.mask) x.mask = own; } else { x.colour = own ? own : tex(0xC8E8C282); }
+        if (x.cloth) x.fabricSpec = tex(0xC6F46E79);
         // ped_standard_muv_alpha is used by the inspected lens geometry.
         // Its mask alpha interpretation remains a preview approximation.
         x.lens = p.place == Glasses && x.cloth && m.shader == 0x1C43A65B && tex(0x739E3D0D);
@@ -698,6 +729,7 @@ void MakeItems() {
         }
     }
     for (auto& [k, i] : by) if (!LeftOut(i.name, i.type)) {
+        i.rawKits = i.kits;
         // one of each colour: many kits differ only in their tags
         std::set<std::tuple<uint32_t, uint64_t, uint32_t, uint32_t>> seen; std::vector<std::pair<uint32_t, uint32_t>> kits; bool any = false; for (auto& n : i.kits) any |= PresetOf(*all.Find(n.first)) != 0;
         for (auto& n : i.kits) { const Kit* x = all.Find(n.first); const uint32_t preset = PresetOf(*x); if (any && !preset) continue; uint8_t t[3]; TintOf(*x, t); if (Grows(i.category)) { if (seen.insert({Inherited(*x, &Kit::shave), Inherited(*x, &Kit::mix), Inherited(*x, &Kit::own), Inherited(*x, &Kit::gloss)}).second) kits.push_back(n); continue; } if (seen.insert({preset, LookOf(all, all, *x, n.second).colour, PaletteOf(*x), t[0] | t[1] << 8 | t[2] << 16}).second) kits.push_back(n); }
@@ -708,6 +740,7 @@ void MakeItems() {
     }
     auto order = [](uint32_t c) { return (int)(CategoryOf(c) - kCategories); };
     std::sort(A.items.begin(), A.items.end(), [&](const Item& a, const Item& b) { return a.category != b.category ? order(a.category) < order(b.category) : a.name < b.name; });
+
 }
 
 // ------------------------------------------------------------ drawing
@@ -726,20 +759,23 @@ ID3D11ShaderResourceView* TintTable(uint32_t name) {
 }
 constexpr int kFine = 256;              // the size of the textures for the small pictures
 bool Bind(const Piece& p, const Part& x, bool lit, bool brief = false) {
+    // Diagnostic capture only. Leave the normal print binding enabled by default.
+    static const bool omitPrint = getenv("TTPF_CAPTURE_OMIT_PRINT") != nullptr;
     bool all = true; atlas::SetPriority(brief ? 50.0f : 1.0f, brief ? 125.0f : 1e9f);
     auto get = [&](uint64_t h) -> ID3D11ShaderResourceView* { if (!h) return nullptr; bool failed = false; auto* v = brief ? atlas::GetFrom(h, kFine, &failed) : atlas::GetWhole(h, &failed); if (!v && !failed) { all = false; v = atlas::Get(h); } return v; };
-    ID3D11ShaderResourceView* t[45] = {}; t[0] = get(x.colour); t[1] = get(x.normal); t[2] = get(x.mask); t[3] = get(x.ids);
+    ID3D11ShaderResourceView* t[56] = {}; t[0] = get(x.colour); t[1] = get(x.normal); t[2] = get(x.mask); t[3] = get(x.ids);
+    ID3D11ShaderResourceView* fabricSpec = get(x.fabricSpec);
     D3D11_MAPPED_SUBRESOURCE m; if (FAILED(g_ctx->Map(A.material, 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) return false;
     Material& c = *(Material*)m.pData; memset(&c, 0, sizeof c);
     const bool cloth = x.cloth && p.cloth && p.cloth->found;
     if (cloth) {
         memcpy(c.slot, p.cloth->slot, sizeof c.slot); memcpy(c.all, p.cloth->all, sizeof c.all);
         for (int s = 0; s < 8; s++) {
-            t[4 + s] = get(p.cloth->weave[s]); if (!t[4 + s]) c.slot[s].weaveU[3] = 0;
+            t[48 + s] = omitPrint ? nullptr : get(p.cloth->print[s]); if (!t[48 + s]) c.slot[s].printV[3] = 0; t[4 + s] = get(p.cloth->weave[s]); if (!t[4 + s]) c.slot[s].weaveU[3] = 0;
             for (int i = 0; i < 4; i++) { if (p.cloth->slot[s].pattern[i].face.mid[3] > 0 || p.cloth->slot[s].pattern[i].back.mid[3] > 0 || (!i && c.all[1] > 0)) t[12 + s * 4 + i] = get(p.cloth->pattern[s][i]); if (!t[12 + s * 4 + i]) c.slot[s].pattern[i].v[3] = 0; }
         }
     }
-    c.mode[0] = cloth; c.mode[1] = x.cut && t[0]; c.mode[2] = t[1] != nullptr; c.mode[3] = lit; c.what[0] = t[3] != nullptr; c.what[1] = t[2] != nullptr; c.what[2] = t[0] != nullptr; c.what[3] = p.place == Body || p.place == Face;
+    c.mode[0] = cloth; c.mode[1] = x.cut && t[0]; c.mode[2] = t[1] != nullptr; c.mode[3] = lit; c.what[0] = x.vertexIds ? 2 : t[3] != nullptr ? 1 : 0; c.what[1] = t[2] != nullptr; c.what[2] = t[0] != nullptr; c.what[3] = p.place == Body || p.place == Face;
     const bool jewelry = p.place == Fingers || p.place == Wrist || p.place == Ears || p.place == Neck;
     ID3D11ShaderResourceView* spec = nullptr;
     if (x.spec && !A.legacy && A.packedPreview && A.metalPreview) {
@@ -748,6 +784,7 @@ bool Bind(const Piece& p, const Part& x, bool lit, bool brief = false) {
         if (!spec && !failed && !none) all = false;
     }
     c.extra[0] = spec != nullptr;
+    c.extra[3] = fabricSpec != nullptr;
     c.extra[1] = x.lens && !A.legacy && A.lensPreview && A.transmission && A.readDepth;
     c.extra[2] = (float)A.materialView;
     c.surface[0] = A.metalPreview && jewelry ? A.metalStrength : 0;
@@ -758,7 +795,7 @@ bool Bind(const Piece& p, const Part& x, bool lit, bool brief = false) {
         (p.place == Body || p.category == 0x378AD10C ? 1.0f : 0.0f);
     c.back[0] = Behind(p); c.back[2] = p.place == Body || p.place == Face || p.palette == UNTINTED || (x.colour && atlas::Srgb(x.colour)) ? 0.0f : p.palette ? 2.0f : 1.0f;
     if (c.back[2] > 1) if (auto* v = TintTable(p.palette)) { t[44] = v; c.back[2] = 3; for (int i = 0; i < 3; i++) c.tint[i] = p.tint[i] == 255 ? -1.0f : (p.tint[i] + 0.5f) / 256; }
-    c.back[1] = p.place != Body ? 0.0f : p.name.find("_mr") != std::string::npos || A.man ? 1.0f : 2.0f; g_ctx->Unmap(A.material, 0); g_ctx->PSSetShaderResources(0, 45, t); g_ctx->PSSetShaderResources(47,1,&spec); return all;
+    c.back[1] = p.place != Body ? 0.0f : p.name.find("_mr") != std::string::npos || A.man ? 1.0f : 2.0f; g_ctx->Unmap(A.material, 0); g_ctx->PSSetShaderResources(0, 45, t); g_ctx->PSSetShaderResources(47,1,&spec); g_ctx->PSSetShaderResources(48,8,t+48); g_ctx->PSSetShaderResources(56,1,&fabricSpec); return all;
 }
 void Common(const Frame& f) {
     D3D11_MAPPED_SUBRESOURCE m; if (SUCCEEDED(g_ctx->Map(A.frame, 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) { memcpy(m.pData, &f, sizeof f); g_ctx->Unmap(A.frame, 0); }
@@ -768,7 +805,7 @@ void Common(const Frame& f) {
     g_ctx->GSSetShader(nullptr, nullptr, 0); g_ctx->HSSetShader(nullptr, nullptr, 0); g_ctx->DSSetShader(nullptr, nullptr, 0); const float b[4] = {}; g_ctx->OMSetBlendState(f.floorInfo[3] > 0 ? A.coverage : nullptr, b, ~0u);
 }
 void DrawPart(const Part& x) { const UINT stride = sizeof(Vertex), off = 0; g_ctx->IASetVertexBuffers(0, 1, &x.vb, &stride, &off); g_ctx->IASetIndexBuffer(x.ib, DXGI_FORMAT_R32_UINT, 0); g_ctx->DrawIndexed(x.count, 0, 0); }
-void Unbind() { ID3D11ShaderResourceView* none[48] = {}; g_ctx->PSSetShaderResources(0, 48, none); }
+void Unbind() { ID3D11ShaderResourceView* none[56] = {}; g_ctx->PSSetShaderResources(0, 56, none); }
 
 struct View { float yaw, pitch, dist, target[3]; };
 void Matrices(const View& A, int w, int h, Frame& f, float halfFov = 0.3f) {
@@ -1076,7 +1113,7 @@ bool FromJpeg(std::vector<uint8_t>& in, std::vector<uint8_t>& rgba) {
 uint64_t KeyOf(const Id& id) { const Item& x = A.items[id.item]; uint64_t h = 0xCBF29CE484222325ull; auto add = [&](const void* p, size_t n) { for (size_t i = 0; i < n; i++) h = (h ^ ((const uint8_t*)p)[i]) * 0x100000001B3ull; }; add(x.name.data(), x.name.size()); add(&x.category, 4); add(&x.kits[id.kit].first, 4); add(&x.kits[id.kit].second, 4); if (id.dye) add(&id.dye, 4); if (id.head) add(&id.head, 4); return h; }
 void OpenPictures() {
     if (P.opened) return; P.opened = true; namespace fs = std::filesystem; const fs::path path = fs::path(A.paths.cache) / "clothes_pictures.bin"; P.file = path.wstring(); std::error_code ec;
-    std::string stamp = "clothes pictures 7 " + world_index::Stamp(A.paths); stamp.resize(256); uint64_t at = 256; const uint64_t size = fs::exists(path, ec) ? fs::file_size(path, ec) : 0; bool good = false;
+    std::string stamp = "clothes pictures 9 " + world_index::Stamp(A.paths); stamp.resize(256); uint64_t at = 256; const uint64_t size = fs::exists(path, ec) ? fs::file_size(path, ec) : 0; bool good = false;
     if (size >= 256) { std::ifstream in(path, std::ios::binary); std::string s(256, 0); in.read(s.data(), 256); good = in && s == stamp; Record r; while (good && at + sizeof r <= size) { in.seekg(at); in.read((char*)&r, sizeof r); if (!in || r.mark != kMark || at + sizeof r + r.size > size) break; P.kept[r.key] = {at + sizeof r, r.size}; at += sizeof r + r.size; } }
     if (!good) { std::ofstream o(path, std::ios::binary | std::ios::trunc); o.write(stamp.data(), 256); } else if (at < size) fs::resize_file(path, at, ec);        // the last one was not written to its end
 }
@@ -1323,9 +1360,13 @@ void DrawList() {
     ImGui::SeparatorText("Clothes"); ImGui::SetNextItemWidth(-1); ImGui::InputTextWithHint("##find", "search, e.g. jacketdenim", A.find, sizeof A.find);
     ImGui::SetNextItemWidth(-1); const Category* c = CategoryOf(A.category);
     if (ImGui::BeginCombo("##cat", c ? c->label : "Everything", ImGuiComboFlags_HeightLargest)) { if (ImGui::Selectable("Everything", !A.category)) A.category = 0; for (auto& k : kCategories) if (k.listed && ImGui::Selectable(k.label, A.category == k.hash)) A.category = k.hash; ImGui::EndCombo(); }
-    ImGui::Checkbox("Every build", &A.every); if (ImGui::IsItemHovered()) ImGui::SetTooltip("Also shows what is made for other bodies (women, men, larger sizes).\nIt will not sit right on this one.");
-    const std::string key = std::string(A.find) + "|" + std::to_string(A.category) + (A.every ? "|1|" : "|0|") + A.type;
-    if (key != A.shownFor) { A.shownFor = key; A.shown.clear(); P.rest = 0; for (int i = 0; i < (int)A.items.size(); i++) { const Item& x = A.items[i]; if ((A.category && x.category != A.category) || (!A.every && !A.type.empty() && !x.type.empty() && x.type != A.type) || (A.find[0] && !Has(x.name, A.find))) continue; A.shown.push_back(i); } }
+    ImGui::Checkbox("Every build", &A.every); if (ImGui::IsItemHovered()) ImGui::SetTooltip("Also show clothing made for other body builds.");
+    ImGui::SameLine();
+    ImGui::Checkbox("Show unresolved hashes", &A.showClothesHashes); if (ImGui::IsItemHovered()) ImGui::SetTooltip("Include resources whose original names are unknown.");
+    ImGui::Checkbox("Show unresolved kits", &A.showUnresolvedKits);
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Inspect all indexed kit records for a selected model, including filtered and duplicate configurations.");
+    const std::string key = std::string(A.find) + "|" + std::to_string(A.category) + (A.every ? "|1|" : "|0|") + (A.showClothesHashes ? "hash|" : "") + A.type;
+    if (key != A.shownFor) { A.shownFor = key; A.shown.clear(); P.rest = 0; for (int i = 0; i < (int)A.items.size(); i++) { const Item& x = A.items[i]; if ((!A.showClothesHashes && !x.name.empty() && x.name[0] == '#') || (A.category && x.category != A.category) || (!A.every && !A.type.empty() && !x.type.empty() && x.type != A.type) || (A.find[0] && !Has(x.name, A.find))) continue; A.shown.push_back(i); } }
     ImGui::SameLine(); ImGui::TextColored(C_DIM, "%d models", (int)A.shown.size());
     // Reserve the scrollbar gutter even when the list just fits. Otherwise
     // its appearance changes the column count and row height on the next frame.
@@ -1456,6 +1497,137 @@ void PreviewOptions() {
     ImGui::BeginDisabled(!A.ground); ImGui::Checkbox("Contact shadow", &A.contact); ImGui::EndDisabled();
 }
 
+void ResearchKits(const Item& item) {
+    if (!A.showUnresolvedKits || !A.lib || !A.cloths) return;
+    ImGui::SeparatorText("Kit research");
+    ImGui::TextWrapped("Raw indexed records, including records excluded from the colour picker. Missing resources are not substituted here.");
+    if (item.rawKits.empty()) return;
+    if (A.researchItem != A.item) { A.researchItem = A.item; A.researchKit = 0; }
+    A.researchKit = std::clamp(A.researchKit, 0, (int)item.rawKits.size() - 1);
+    for (int i = 0; i < (int)item.rawKits.size(); ++i) {
+        const auto [id, state] = item.rawKits[i]; char label[64];
+        snprintf(label, sizeof label, "%08X  state %08X", id, state);
+        if (ImGui::Selectable(label, A.researchKit == i)) A.researchKit = i;
+    }
+    const auto [id, state] = item.rawKits[A.researchKit];
+    const Kits& all = A.lib->all; const Kit* k = all.Find(id); if (!k) return;
+    const Look l = LookOf(all, all, *k, state);
+    ImGui::Text("Effective preset %08X  palette %08X", PresetOf(*k), PaletteOf(*k));
+    uint8_t tint[3]; TintOf(*k, tint);
+    ImGui::Text("Effective tint rows %u / %u / %u", tint[0], tint[1], tint[2]);
+    ImGui::Text("Model %016llX", (unsigned long long)l.model);
+    if (ImGui::TreeNode("Palette samples")) {
+        const auto table = A.cloths->tints.find(PaletteOf(*k));
+        if (table == A.cloths->tints.end() || table->second.size() < 256 * 64 * 4)
+            ImGui::TextDisabled("Palette table unavailable");
+        else for (int channel = 0; channel < 3; ++channel) {
+            ImGui::PushID(channel);
+            ImGui::Text("Channel %d, row %u", channel, tint[channel]);
+            for (int col = 0; col < 64; ++col) {
+                const auto* rgba = &table->second[((size_t)tint[channel] * 64 + col) * 4];
+                ImGui::PushID(col);
+                ImGui::ColorButton("##sample", ImVec4(rgba[0]/255.f,rgba[1]/255.f,rgba[2]/255.f,rgba[3]/255.f),
+                    ImGuiColorEditFlags_NoTooltip, ImVec2(12, 12));
+                ImGui::PopID();
+                if (col % 16 != 15) ImGui::SameLine();
+            }
+            ImGui::PopID();
+        }
+        ImGui::TreePop();
+    }
+    if (ImGui::TreeNode("Current character outfit references")) {
+        bool found = false;
+        if (A.own) for (const auto& outfit : A.own->outfits)
+            for (const auto& part : outfit.parts) if (part.first == id) {
+                found = true; ImGui::Text("Outfit %08X, state %08X", outfit.name, part.second);
+            }
+        if (!found) ImGui::TextDisabled("No direct reference in the current character file");
+        ImGui::TreePop();
+    }
+    if (ImGui::TreeNode("Worn drawable shader bindings")) {
+        bool found = false;
+        for (const auto& p : A.worn) if (p.kit == id && p.state == state) {
+            found = true;
+            for (size_t j = 0; j < p.parts.size(); ++j) {
+                ImGui::PushID((int)j); const auto& m = p.parts[j].mesh;
+                ImGui::Text("Part %zu, shader %08X", j, m.shader);
+                for (const auto& [slot, hash] : m.tex) {
+                    ImGui::PushID((int)slot); char binding[16], shader[16];
+                    snprintf(binding,sizeof binding,"%08X",slot); snprintf(shader,sizeof shader,"%08X",m.shader);
+                    ImGui::Text("%s: %016llX",binding,(unsigned long long)hash);
+                    if (!atlas::Has(hash)) ImGui::TextColored(C_WARN,"Unresolved");
+                    else if (ImGui::SmallButton("Inspect binding")) RequestTextureInspector(hash,item.name,shader,binding);
+                    ImGui::PopID();
+                }
+                ImGui::PopID();
+            }
+        }
+        if (!found) ImGui::TextDisabled("Preview this kit to inspect its decoded drawable");
+        ImGui::TreePop();
+    }
+    if (ImGui::Button("Preview this kit")) Wear(item.rawKits[A.researchKit], false);
+    if (ImGui::TreeNode("Parent chain and raw overrides")) {
+        const Kit* cur = k;
+        for (int depth = 0; cur && depth < 8; ++depth) {
+            ImGui::PushID(depth);
+            ImGui::Text("%08X -> %08X", cur->name, cur->parent);
+            ImGui::Text("Preset %08X  palette %08X", cur->preset, cur->palette);
+            ImGui::Text("Tint %u / %u / %u", cur->tint[0], cur->tint[1], cur->tint[2]);
+            for (uint32_t j = 0; j < cur->count; ++j) {
+                const Look& v = all.looks[cur->first + j];
+                ImGui::Text("State %08X", v.state);
+                ImGui::Text("Model %016llX", (unsigned long long)v.model);
+                ImGui::Text("Colour %016llX", (unsigned long long)v.colour);
+                ImGui::Text("Normal %016llX", (unsigned long long)v.normal);
+            }
+            ImGui::PopID();
+            if (!cur->parent || cur->parent == cur->name) break;
+            cur = all.Find(cur->parent);
+            if (!cur) ImGui::TextColored(C_WARN, "Parent not indexed");
+        }
+        ImGui::TreePop();
+    }
+    auto texture = [&](const char* label, uint64_t hash) {
+        if (!hash) { ImGui::TextDisabled("%s: none", label); return; }
+        const std::string where = atlas::Where(hash);
+        ImGui::Text("%s %016llX", label, (unsigned long long)hash);
+        if (where.empty()) ImGui::TextColored(C_WARN, "Unresolved in texture index");
+        else {
+            ImGui::TextWrapped("%s", where.c_str());
+            ImGui::PushID(label);
+            if (ImGui::SmallButton("Inspect texture")) RequestTextureInspector(hash, item.name, "", label);
+            ImGui::PopID();
+        }
+    };
+    if (ImGui::TreeNode("Resolved look and garment layers")) {
+        texture("Colour", l.colour); texture("Normal", l.normal);
+        const uint32_t preset = PresetOf(*k);
+        if (preset) {
+            const Cloth cloth = A.cloths->Make(preset);
+            if (!cloth.found) ImGui::TextColored(C_WARN, "Preset not found");
+            else for (int s = 0; s < 8; ++s) {
+                ImGui::PushID(s);
+                if (ImGui::TreeNode("slot", "Slot %d", s)) {
+                    texture("Weave", cloth.weave[s]); texture("Print", cloth.print[s]);
+                    const auto& slot = cloth.slot[s];
+                    ImGui::Text("Face mid RGB %.3f %.3f %.3f", slot.face.mid[0], slot.face.mid[1], slot.face.mid[2]);
+                    ImGui::Text("Print UV %.3f %.3f %.3f / %.3f %.3f %.3f", slot.printU[0],slot.printU[1],slot.printU[2],slot.printV[0],slot.printV[1],slot.printV[2]);
+                    for (int j = 0; j < 4; ++j) {
+                        ImGui::PushID(j); const auto& p = slot.pattern[j];
+                        texture("Mask", cloth.pattern[s][j]);
+                        ImGui::Text("UV %.3f %.3f %.3f / %.3f %.3f %.3f",p.u[0],p.u[1],p.u[2],p.v[0],p.v[1],p.v[2]);
+                        ImGui::Text("Weight %.3f flags %.0f, tint %.3f %.3f %.3f",p.v[3],p.u[3],p.face.mid[0],p.face.mid[1],p.face.mid[2]);
+                        ImGui::PopID();
+                    }
+                    ImGui::TreePop();
+                }
+                ImGui::PopID();
+            }
+        }
+        ImGui::TreePop();
+    }
+}
+
 void DrawWorn() {
     PreviewOptions();
     if (!A.lib) return; ImGui::SeparatorText("Worn"); int away = -1; A.hover = -1; bool cover = false;
@@ -1484,10 +1656,22 @@ void DrawWorn() {
     ImGui::Spacing(); if (ImGui::Button("Save the outfit...")) AskSave(Everything(false), "outfit"); ImGui::SameLine(); if (ImGui::Button("With the character...")) AskSave(Everything(true), PersonLabel(A.person));
     if (!A.status.empty()) { ImGui::Spacing(); ImGui::PushTextWrapPos(0); ImGui::TextColored(C_ACC, "%s", A.status.c_str()); ImGui::PopTextWrapPos(); }
     if (A.item >= 0 && A.item < (int)A.items.size()) {
-        const Item& x = A.items[A.item]; ImGui::Spacing(); ImGui::SeparatorText("Colours"); ImGui::TextWrapped("%s", Short(x.name).c_str()); ImGui::TextColored(C_DIM, "%s, %d", CategoryOf(x.category)->label, (int)x.kits.size());
+        const Item& x = A.items[A.item]; ResearchKits(x); ImGui::Spacing(); ImGui::SeparatorText("Colours"); ImGui::TextWrapped("%s", Short(x.name).c_str()); ImGui::TextColored(C_DIM, "%s, %d", CategoryOf(x.category)->label, (int)x.kits.size());
         const float gap = 5, room = ImGui::GetContentRegionAvail().x; const int across = std::max(3, (int)((room + gap) / (92 + gap))); const float side = floorf((room - gap * (across - 1)) / across); int kit = 0; for (int i = 0; i < (int)x.kits.size(); i++) for (auto& p : A.worn) if (p.kit == x.kits[i].first && p.state == x.kits[i].second && p.name == x.name) kit = i;
         // rows of pictures, only those in sight
-        auto grid = [&](int count, auto&& one) { ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(gap, gap)); ImGuiListClipper clip; clip.Begin((count + across - 1) / across, side + gap); while (clip.Step()) for (int i = clip.DisplayStart * across; i < std::min(count, clip.DisplayEnd * across); i++) { if (i % across) ImGui::SameLine(); ImGui::PushID(i); one(i); ImGui::PopID(); } ImGui::PopStyleVar(); };
+        auto grid = [&](int count, auto&& one) {
+            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(gap, gap));
+            ImGuiListClipper clip; clip.Begin((count + across - 1) / across, side + gap);
+            while (clip.Step()) for (int row = clip.DisplayStart; row < clip.DisplayEnd; row++) {
+                const ImVec2 start = ImGui::GetCursorScreenPos();
+                for (int i = row * across; i < std::min(count, (row + 1) * across); i++) {
+                    ImGui::SetCursorScreenPos(ImVec2(start.x + (i % across) * (side + gap), start.y));
+                    ImGui::PushID(i); one(i); ImGui::PopID();
+                }
+                ImGui::SetCursorScreenPos(start); ImGui::Dummy(ImVec2(0, side));
+            }
+            ImGui::PopStyleVar();
+        };
         auto worn = [&](int i) { for (auto& p : A.worn) if (p.kit == x.kits[i].first && p.state == x.kits[i].second && p.name == x.name) return true; return false; };
         const uint32_t head = rpf9::Joaat(A.person);
         if (Grows(x.category) && A.hair) {          // the colours the game's people have their hair in
@@ -1541,7 +1725,39 @@ void Step() {
             const Kits& o = *A.own; for (int i = 0; i < (int)o.outfits.size(); i++) if (o.outfits[i].person) A.outfits.push_back(i);
             if (A.outfits.empty()) for (int i = 0; i < (int)o.outfits.size(); i++) if (o.outfits[i].parts.size() > 5) A.outfits.push_back(i);
             if (A.outfits.empty()) A.status = "No outfits in this one's file."; else WearOutfit(std::clamp(A.wantOutfit, 0, (int)A.outfits.size() - 1));
-            for (size_t f = 0, e; f < A.wantWear.size(); f = e + 1) { e = std::min(A.wantWear.find(',', f), A.wantWear.size()); std::string n = A.wantWear.substr(f, e - f); size_t v = 0; std::string dye; if (auto c = n.find('#'); c != std::string::npos) { dye = n.substr(c + 1); v = atoi(dye.c_str()); n.resize(c); } for (int i = 0; i < (int)A.items.size(); i++) if (Short(A.items[i].name) == n) { A.item = i; Wear(A.items[i].kits[v % A.items[i].kits.size()], false); if (Grows(A.items[i].category) && A.hair && A.hair->tables.Find(rpf9::Joaat(dye))) A.dyes[A.items[i].category] = rpf9::Joaat(dye); break; } }
+            for (size_t f = 0, e; f < A.wantWear.size(); f = e + 1) {
+                e = std::min(A.wantWear.find(',', f), A.wantWear.size());
+                std::string n = A.wantWear.substr(f, e - f), dye;
+                uint32_t exact = 0;
+                const bool byKit = ParseCaptureKit(n, exact);
+                size_t v = 0;
+                if (!byKit) if (auto c = n.find('#'); c != std::string::npos) {
+                    dye = n.substr(c + 1); v = atoi(dye.c_str()); n.resize(c);
+                }
+                for (int i = 0; i < (int)A.items.size(); ++i) if (Short(A.items[i].name) == n) {
+                    A.item = i;
+                    if (byKit) {
+                        const auto& raw = A.items[i].rawKits;
+                        auto it = std::find_if(raw.begin(), raw.end(), [exact](const auto& k) { return k.first == exact; });
+                        if (it != raw.end()) {
+                            if (const char* path = getenv("TTPF_CAPTURE_KIT_LOG")) {
+                                const auto& visible = A.items[i].kits;
+                                const auto pos = std::find(visible.begin(), visible.end(), *it);
+                                std::ofstream log(path, std::ios::app);
+                                log << n << " kit=" << std::hex << it->first << " state=" << it->second
+                                    << std::dec << " visible_index=" << (pos == visible.end() ? -1 : int(pos - visible.begin())) << "\n";
+                            }
+                            Wear(*it, false);
+                        }
+                        else A.status = "Requested capture kit was not found for this garment.";
+                    } else {
+                        Wear(A.items[i].kits[v % A.items[i].kits.size()], false);
+                        if (Grows(A.items[i].category) && A.hair && A.hair->tables.Find(rpf9::Joaat(dye)))
+                            A.dyes[A.items[i].category] = rpf9::Joaat(dye);
+                    }
+                    break;
+                }
+            }
             A.wantWear.clear(); A.wantOutfit = -1;
         } catch (std::exception& e) {
             A.status = std::string("Could not read the character: ") + e.what();
@@ -1560,10 +1776,20 @@ void FinishSaving() {
 void Draw(float height, const std::shared_ptr<NativeMeshes>& meshes, const world_index::Paths& paths) {
     if (!meshes) { ImGui::BeginChild("cnone", ImVec2(0, height), ImGuiChildFlags_Borders); ImGui::TextWrapped("The game's files are not open. RPF9 > Settings says where they are."); ImGui::EndChild(); return; }
     if (A.meshes != meshes) { A.meshes = meshes; A.paths = paths; } MakePipeline(); Step();
-    const float left = 430, right = 400, sp = ImGui::GetStyle().ItemSpacing.x;
-    ImGui::BeginChild("cleft", ImVec2(left, height), ImGuiChildFlags_Borders); DrawList(); ImGui::EndChild(); ImGui::SameLine();
-    ImGui::BeginChild("ccenter", ImVec2(ImGui::GetContentRegionAvail().x - right - sp, height), ImGuiChildFlags_Borders, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse); DrawView(); ImGui::EndChild(); ImGui::SameLine();
-    ImGui::BeginChild("cright", ImVec2(right, height), ImGuiChildFlags_Borders); DrawWorn(); ImGui::EndChild(); FinishSaving();
+    auto& layout=panels::State().Get(panels::Workspace::Clothes);
+    auto widths=panels::Measure(layout,ImGui::GetContentRegionAvail().x);
+    if(!layout.focus) {
+        if(panels::BeginSide("cleft",widths.left,height,layout,true)) DrawList();
+        panels::EndSide(); panels::Gap(layout,true);
+    }
+    ImGui::BeginChild("ccenter",ImVec2(panels::CenterWidth(layout,widths.right),height),ImGuiChildFlags_Borders,ImGuiWindowFlags_NoScrollbar|ImGuiWindowFlags_NoScrollWithMouse);
+    DrawView(); ImGui::EndChild();
+    if(!layout.focus) {
+        panels::Gap(layout,false);
+        if(panels::BeginSide("cright",widths.right,height,layout,false)) DrawWorn();
+        panels::EndSide();
+    }
+    FinishSaving();
 }
 void CommandLine(const std::wstring& person, const std::wstring& outfit, const std::wstring& wear, const std::wstring& cam, const std::wstring& save) {
     if (!person.empty()) A.wantPerson = person == L"lucia" ? "player_story000_00" : person == L"jason" ? "player_story000_01" : Narrow(person); if (!outfit.empty()) A.wantOutfit = _wtoi(outfit.c_str()) - 1; A.wantWear = Narrow(wear); A.wantSave = save;

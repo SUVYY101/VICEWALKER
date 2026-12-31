@@ -2,6 +2,36 @@
 
 Development by suvyy.
 
+## Turntable capture
+
+- Added deterministic showroom turntable frame capture and GIF encoding. See [Toros animation](docs/TURNTABLE_CAPTURE.md).
+
+## Showroom RC3 candidate
+
+- Refined preview glass, lens and interior materials, floor reflection filtering and contact shading.
+- Added hero framing, persistent showroom defaults and capture allocation high-water diagnostics.
+- Added matched RC2/RC3 and effect-toggle captures. See [RC3 validation](docs/SHOWROOM_RC3.md) for results and limitations.
+
+## Showroom refinement candidate
+
+- Added explicit per-surface presentation materials, independent softboxes, planar floor reflections, adjustable depth-aware AO and soft shadows.
+- Added stationary photo accumulation, depth of field, surface framing, texture residency diagnostics and asynchronous PNG capture.
+- Release passed 16 regression suites and a 100-selection stress run. See [matched comparisons and limitations](docs/SHOWROOM_REFINEMENT.md).
+
+## Showroom production candidate
+
+- Added directional geometry shadows and depth-based ambient occlusion to the presentation path.
+- Added surface picking, local showroom presets, camera focal-length controls and Maximum quality as the default.
+- Added quality presets with independent shadow and occlusion settings, plus clean high-resolution PNG capture.
+- Validated 16 regression suites, six vehicle comparisons and 100 vehicle switches. Captured and checked 4K and 8K output.
+- See the [guide](docs/SHOWROOM_PRODUCTION.md), [quality comparison](docs/images/showroom-production/comparisons/quality-comparison.png), [benchmarks](docs/SHOWROOM_BENCHMARK.md) and [limitations](docs/SHOWROOM_LIMITATIONS.md).
+
+## Ultra showroom candidate
+
+- Added showroom BRDF integration, studio environment presets, preview paint finishes, exposure and white balance, render scaling and clean photo output.
+- Release build passed 16 regression suites. See [showroom validation and limitations](docs/ULTRA_SHOWROOM.md) and the [matched comparison](docs/images/ultra-showroom-comparison.png).
+- Native paint assignment and advanced shadow and reflection effects remain unresolved.
+
 ## Texture and Material Inspector
 
 - Added subresource and channel inspection, HDR preview exposure, PNG and DX10 DDS export, and material binding navigation.

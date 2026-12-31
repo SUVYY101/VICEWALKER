@@ -53,6 +53,9 @@ int main() {
     if(FinestLevel({{0,0,200,1},{0,1,0,0}},0)!=-1) return 5;
     if(FinestLevel({{0,2,100,0},{0,1,100,0}},0)!=1) return 6;
     using namespace vehicle_material;
+    if (!ProtectPreview(0x886E660C) || !ProtectPreview(0x389206D1) ||
+        !ProtectPreview(0x4AA38282,2) || ProtectPreview(0x4AA38282,0) ||
+        ProtectPreview(0x03B27476,1)) return 37;
     if (!PaintFamily(0x4AA38282) || PaintFamily(0x03B27476) || PaintFamily(0xFA9CC069)) return 31;
     if (PaintFamily(0xBD71BDBF) || PaintFamily(0xA60379A6)) return 32;
     if (!EstimatedSlot(0,true) || EstimatedSlot(1,true) || EstimatedSlot(0,false) || EstimatedSlot(255,true)) return 33;

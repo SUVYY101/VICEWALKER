@@ -68,6 +68,21 @@ inline void Tick(WorldView& w) {
         auto entries=w.BeginTransform(LinkLod()); w.ApplyTransform(entries,editor::Delta({}, {0,0,1},dz,0));
     }
 }
+inline void NewProject(WorldView& w) {
+    w.projectPath.clear();
+    ++w.projectSession; w.project.Checkpoint(); w.project.items.clear(); w.project.collisions.clear();
+    w.project.assets.clear(); w.project.archetypes.clear(); w.project.interiors.clear(); w.project.maps.clear();
+    w.isolatedInterior.clear(); w.isolatedRoom.clear(); w.previewInteriorLight=false; w.ClearSelection();
+}
+inline bool SaveProject(WorldView& w,const std::filesystem::path& file) {
+    std::error_code ec; bool exists=std::filesystem::exists(file,ec),ok=!ec && file.extension()==L".lwproj";
+    if(exists && ok) { try { std::ifstream f(file,std::ios::binary); std::string t((std::istreambuf_iterator<char>(f)),{}); editor::Project::Parse(t); } catch(...) {ok=false;} }
+    if(!ok) {w.projectError="Destination is not a valid project file"; return false;}
+    w.projectError.clear();
+    bool saved=recovery_ui::ProjectRecovery::Backup(file,w.projectError) && w.project.Save(file,w.projectError);
+    if(saved) w.projectPath=file;
+    return saved;
+}
 inline void Controls(WorldView& w) {
     static char path[512]="world.lwproj",search[96]="";
     static std::vector<WorldView::TransformEntry> fieldEntries;
@@ -77,14 +92,11 @@ inline void Controls(WorldView& w) {
     auto file=std::filesystem::u8path(path); bool valid=file.extension()==L".lwproj";
     ImGui::SameLine(); ImGui::BeginDisabled(!valid);
     if(ImGui::Button("Save project")) {
-        std::error_code ec; bool exists=std::filesystem::exists(file,ec),ok=!ec;
-        if(exists) { try { std::ifstream f(file,std::ios::binary); std::string t((std::istreambuf_iterator<char>(f)),{}); editor::Project::Parse(t); } catch(...) { ok=false; } }
-        if(!ok) w.projectError="Destination is not a valid project file";
-        else { w.projectError.clear(); if(recovery_ui::ProjectRecovery::Backup(file,w.projectError)) w.project.Save(file,w.projectError); }
+        SaveProject(w,file);
     }
     ImGui::SameLine(); if(ImGui::Button("Open project")) w.OpenProject(file);
     ImGui::EndDisabled();
-    ImGui::SameLine(); if(ImGui::Button("New project")) { ++w.projectSession; w.project.Checkpoint(); w.project.items.clear(); w.project.collisions.clear(); w.project.assets.clear(); w.project.archetypes.clear(); w.project.interiors.clear(); w.project.maps.clear(); w.isolatedInterior.clear(); w.isolatedRoom.clear(); w.previewInteriorLight=false; w.ClearSelection(); }
+    ImGui::SameLine(); if(ImGui::Button("New project")) NewProject(w);
     ImGui::BeginDisabled(w.project.undo.empty());
     if(ImGui::Button("Undo")) { w.project.Undo(); w.ClearSelection(); } ImGui::EndDisabled();
     ImGui::SameLine(); ImGui::BeginDisabled(w.project.redo.empty());

@@ -46,6 +46,7 @@ struct Slot {
     int native = 0, side = 0, next = 0;       // longer sides: the largest there is (0: not known yet), on the GPU, being decoded
     bool busy = false;                        // a worker has it, or its pixels wait for the upload
     int tried = 0;                            // largest side asked of a worker
+    uint64_t photoFrame=0;
     double seen = 0;                          // when it was last asked for (seconds)
 };
 struct Job { uint64_t hash; int side; };
@@ -568,6 +569,22 @@ ID3D11ShaderResourceView* GetWhole(uint64_t hash, bool* failed) {
     auto it = slots.find(Kept(hash));
     return it != slots.end() && it->second.side < it->second.native ? nullptr : v;
 }
+Residency RequestPhoto(uint64_t hash, bool request) {
+    Residency r; r.hash=hash;
+    if(!hash) return r;
+    bool failed=false; if(request) Find(hash,&failed,nullptr,false);
+    std::lock_guard<std::mutex> l(mu);
+    auto id=Kept(hash); auto e=index.find(id);
+    if(st==Failed || (st==Ready && e==index.end())) { r.failed=true; return r; }
+    if(st!=Ready) { r.pending=true; return r; }
+    r.native=std::max(e->second.w,e->second.h); r.requested=std::min(r.native,4096);
+    auto it=slots.find(id);
+    if(it==slots.end()) { r.pending=true; return r; }
+    Slot& s=it->second; if(request) s.photoFrame=frame; r.resident=s.side;
+    r.failed=s.st==Slot::Bad || (s.srv && !s.busy && s.tried>=r.requested && s.side<r.requested);
+    r.pending=!r.failed && (!s.srv || s.side<r.requested);
+    return r;
+}
 
 ID3D11ShaderResourceView* Metal(uint64_t hash, bool* failed, bool* none) {
     *failed = *none = false;
@@ -645,7 +662,11 @@ void Poll() {
         if (s.st == Slot::Decoded) { ready.push_back({at, &s}); traffic.again += !s.srv && s.lastUse == frame - 1 && gone.erase(hash); continue; }
         if (s.busy || s.st == Slot::Bad) continue;
         int side = kSmallSide;
-        if (s.whole) side = kMaxSide;
+        if (s.photoFrame && s.photoFrame+2>=frame) {
+            auto e=index.find(hash);
+            side=e==index.end()?kMaxSide:std::min(4096,std::max(e->second.w,e->second.h));
+        }
+        else if (s.whole) side = kMaxSide;
         else if (s.srv) {
             if (s.prioFrame + 30 < frame) continue;
             const float want = s.pixels * spare;
@@ -657,7 +678,8 @@ void Poll() {
             if (gpuBytes > kHard) continue;
             side = want <= 128 ? 128 : want <= 256 ? 256 : want <= 512 || gpuBytes > kBudget ? 512 : kMaxSide;        // (over the budget: a quarter of the memory)
         }
-        if (s.srv && (s.side >= side || s.side >= s.native || s.tried >= side)) continue;
+        bool photo=s.photoFrame && s.photoFrame+2>=frame;
+        if (s.srv && (s.side >= side || (!photo && s.side >= s.native) || s.tried >= side)) continue;
         todo.push_back({at, {hash, side}});
     }
     std::sort(todo.begin(), todo.end(), [](auto& a, auto& b) { return a.first > b.first; });
