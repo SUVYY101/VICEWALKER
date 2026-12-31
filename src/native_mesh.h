@@ -34,7 +34,7 @@ private:
 
 // The geometry alone, for the archive browser
 namespace raw {
-struct Part { int lod, model, geometry; std::vector<float> pos, nrm, uv; std::vector<uint32_t> idx; uint64_t diffuse = 0; };      // nrm, uv: empty without; model: numbered in its lod
+struct Part { int lod, model, geometry; std::vector<float> pos, nrm, uv; std::vector<uint32_t> idx; uint64_t diffuse = 0, normal = 0, metal = 0; uint32_t shader = 0; std::map<uint32_t,uint64_t> textures; };      // nrm, uv: empty without; model: numbered in its lod
 struct Model { bool named = false; uint32_t hash = 0; std::vector<Part> parts; };
 std::vector<Model> Models(const rpf9::Resource& r, int version, int lod, bool looks);      // lod -1: all; looks: with normals, uv and the colour texture's id. Resource types 2, 3, 4
 int Lods(const rpf9::Resource& r, int version);
@@ -57,6 +57,11 @@ struct Worn { std::vector<float> pos, nrm, uv, uv1; std::vector<uint32_t> idx; u
 // a bone: its place in its parent, or, without one, in the bone `attach` of another skeleton
 struct Bone { uint32_t hash = 0, attach = 0; int parent = -1; std::string name; float local[16]; };
 std::vector<Bone> Bones(const rpf9::Resource& r, size_t drawable);                                     // of all its skeletons
+struct WheelPart { Part part; uint32_t bone = 0; };
+// Rigid, skin-weighted wheel triangles from a related drawable, fitted to the
+// target's corresponding bind bones. Unsupported or ambiguous triangles are omitted.
+std::vector<WheelPart> FitWheelParts(const rpf9::Resource& source, int sourceVersion,
+                                    const rpf9::Resource& target, int targetVersion, std::string& diagnostic);
 std::vector<Worn> Wearable(const rpf9::Resource& r, std::vector<Bone>* bones = nullptr);
 }
 

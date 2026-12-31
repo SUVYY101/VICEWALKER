@@ -18,9 +18,12 @@ inline int FinestLevel(const std::vector<LevelCount>& levels, int drawable) {
     return best;
 }
 struct Part { const std::vector<float>* positions; const std::vector<uint32_t>* indices; };
-inline std::vector<uint8_t> Thumbnail(const std::vector<Part>& parts) {
+inline std::vector<uint8_t> Thumbnail(const std::vector<Part>& parts, float yaw=0) {
     struct Point { float x,y,z; };
-    auto project=[](float x,float y,float z) -> Point {
+    auto project=[yaw](float x,float y,float z) -> Point {
+        const float c=std::cos(yaw), s=std::sin(yaw);
+        const float rx=c*x-s*y, ry=s*x+c*y;
+        x=rx; y=ry;
         return {0.7071068f*(x-y), 0.36f*(x+y)-0.866f*z, 0.612f*(x+y)+0.5f*z};
     };
     float lx=1e30f,ly=1e30f,hx=-1e30f,hy=-1e30f;

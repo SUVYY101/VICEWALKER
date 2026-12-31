@@ -13,6 +13,7 @@
 
 #include "hashes.h"
 #include "native_mesh.h"
+#include "wheel_fit.h"
 #include "packed_tangent.h"
 #include "ttpf.h"
 
@@ -928,13 +929,108 @@ std::vector<raw::Model> raw::Models(const Resource& r, int version, int lod, boo
                 raw::Part p{level, (int)k, ref.index}; if (looks) {
                     if (const Stream* n = g.get(NORMAL); n && n->k >= 3) for (size_t i = 0; i < n->n; i++) p.nrm.insert(p.nrm.end(), &n->v[i * n->k], &n->v[i * n->k] + 3);
                     if (const Stream* u = g.get(UV0); u && u->k >= 2) for (size_t i = 0; i < u->n; i++) p.uv.insert(p.uv.end(), &u->v[i * u->k], &u->v[i * u->k] + 2);
-                    try { const Shader s(r, d, ref.model, ref.index); if (auto it = s.tex.find(DIFFUSE); it != s.tex.end()) p.diffuse = it->second; } catch (std::exception&) {}
+                    try {
+                        const Shader s(r, d, ref.model, ref.index);
+                        p.shader=s.hash; p.textures=s.tex;
+                        if (auto it=s.tex.find(DIFFUSE); it!=s.tex.end()) p.diffuse=it->second;
+                        if (auto it=s.tex.find(NORMAL_MAP); it!=s.tex.end()) p.normal=it->second;
+                        if (auto it=s.tex.find(METAL_MAP); it!=s.tex.end()) p.metal=it->second;
+                    } catch (std::exception&) {}
                 } p.pos = std::move(g.pos); p.idx = std::move(g.idx); m.parts.push_back(std::move(p));
             }
         }
         out.push_back(std::move(m));
     }
     return out;
+}
+std::vector<raw::WheelPart> raw::FitWheelParts(const Resource& source, int sv, const Resource& target, int tv, std::string& diagnostic) {
+    using namespace DirectX;
+    auto drawable = [](const Resource& r, int v) -> size_t {
+        if (v == 2) return 0;
+        if (v == 3) return r.deref(0x18);
+        return None; // Multi-drawable association is not established.
+    };
+    std::vector<WheelPart> result;
+    size_t sd = drawable(source, sv), td = drawable(target, tv);
+    if (sd == None || td == None) { diagnostic="Unsupported drawable container"; return result; }
+    auto sb = Bones(source, sd), tb = Bones(target, td);
+    std::vector<XMFLOAT4X4> sg, tg;
+    if (!wheel_fit::Globals(sb, sg) || !wheel_fit::Globals(tb, tg)) {
+        diagnostic="Invalid or unsupported bone hierarchy ("+std::to_string(sb.size())+"/"+std::to_string(tb.size())+")"; return result;
+    }
+    std::map<uint32_t, XMFLOAT4X4> transforms;
+    for (size_t i = 0; i < sb.size(); ++i) {
+        if (!wheel_fit::IsWheel(sb[i].name)) continue;
+        auto t = std::find_if(tb.begin(), tb.end(), [&](const Bone& b) {
+            return b.hash == sb[i].hash && b.name == sb[i].name;
+        });
+        XMFLOAT4X4 delta;
+        if (t != tb.end() && wheel_fit::Delta(sg[i], tg[t - tb.begin()], delta))
+            transforms.emplace(sb[i].hash, delta);
+    }
+    if (transforms.empty()) { diagnostic="No matching wheel bind bones"; return result; }
+    auto levels = NativeMeshes::Impl::Levels(source, sd);
+    if (levels.empty()) return result;
+    // The source's finest available level must carry explicit skin weights.
+    size_t skinned=0;
+    for (auto& ref : levels.begin()->second) {
+        Geometry g(source, ref.geometry);
+        size_t palette = source.deref(ref.model + 0x28);
+        if (palette == None) continue;
+        size_t count = source.u16(ref.model + 0x14);
+        std::vector<uint32_t> hashes(count);
+        for (size_t i = 0; i < count; ++i) hashes[i] = source.u32(palette + 4 * i);
+        std::vector<uint16_t> joints; std::vector<uint8_t> weights;
+        g.Skin(count, joints, weights);
+        if (joints.size() != g.size() * 8 || weights.size() != joints.size()) continue;
+        ++skinned;
+        auto vertexBone = [&](uint32_t v) -> uint32_t {
+            uint32_t bone = 0;
+            for (size_t k = 0; k < 8; ++k) {
+                size_t at = v * 8 + k;
+                if (!weights[at]) continue;
+                if (joints[at] >= count) return 0;
+                uint32_t h = hashes[joints[at]];
+                if (!h || (bone && bone != h)) return 0;
+                bone = h;
+            }
+            return transforms.count(bone) ? bone : 0;
+        };
+        const Stream* normal = g.get(NORMAL);
+        const Stream* uv = g.get(UV0);
+        std::map<uint32_t, size_t> groups;
+        for (size_t at = 0; at + 2 < g.idx.size(); at += 3) {
+            uint32_t bone = vertexBone(g.idx[at]);
+            if (!bone || vertexBone(g.idx[at+1]) != bone || vertexBone(g.idx[at+2]) != bone) continue;
+            if (!groups.count(bone)) {
+                WheelPart p; p.bone = bone; p.part.lod = 0;
+                try {
+                    Shader s(source, sd, ref.model, ref.index);
+                    if (auto it = s.tex.find(DIFFUSE); it != s.tex.end()) p.part.diffuse = it->second;
+                } catch (const std::exception&) {}
+                groups[bone] = result.size(); result.push_back(std::move(p));
+            }
+            auto& p = result[groups[bone]].part;
+            auto m = XMLoadFloat4x4(&transforms.at(bone));
+            auto n = XMMatrixTranspose(XMMatrixInverse(nullptr, m));
+            for (int k = 0; k < 3; ++k) {
+                uint32_t v = g.idx[at+k]; XMFLOAT3 pos, nr;
+                XMStoreFloat3(&pos, XMVector3TransformCoord(XMLoadFloat3(reinterpret_cast<const XMFLOAT3*>(&g.pos[v*3])), m));
+                p.pos.insert(p.pos.end(), {pos.x,pos.y,pos.z});
+                if (normal && normal->k >= 3) {
+                    const float* f = &normal->v[v * normal->k];
+                    XMStoreFloat3(&nr, XMVector3Normalize(XMVector3TransformNormal(XMLoadFloat3(reinterpret_cast<const XMFLOAT3*>(f)), n)));
+                    p.nrm.insert(p.nrm.end(), {nr.x,nr.y,nr.z});
+                }
+                if (uv && uv->k >= 2) {
+                    const float* f = &uv->v[v * uv->k]; p.uv.insert(p.uv.end(), {f[0],f[1]});
+                }
+                p.idx.push_back((uint32_t)p.idx.size());
+            }
+        }
+    }
+    diagnostic="Matched bones: "+std::to_string(transforms.size())+", skinned geometries: "+std::to_string(skinned)+", fitted parts: "+std::to_string(result.size());
+    return result;
 }
 std::vector<raw::VehicleLevel> raw::InspectVehicle(const Resource& r, int version) {
     std::vector<VehicleLevel> out;

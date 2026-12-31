@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -15,6 +16,7 @@
 #include "crypt.h"
 #include "texdict.h"
 #include "vehicle_preview.h"
+#include "wheel_fit.h"
 
 namespace fs = std::filesystem;
 using J = json::Value; using tree::HexOf; using tree::Commas;
@@ -190,7 +192,9 @@ Reply Service::VehicleThumb(const J& a) {
     const std::string path = a["path"].str();
     if (path.empty()) throw std::runtime_error("No vehicle path");
     // Cache only derived geometry thumbnails, keyed by the local archive stamp.
-    const std::string key = "vehicle-thumb-v1|" + world_index::Stamp(paths_) + "|" + path;
+    const int yaw = ((a["yaw"].i32() % 360) + 360) % 360;
+    const std::string key = "vehicle-thumb-v1|" + world_index::Stamp(paths_) + "|" + path +
+        (yaw ? "|yaw=" + std::to_string(yaw) : "");
     uint64_t hash = 14695981039346656037ull;
     for (unsigned char c : key) hash = (hash ^ c) * 1099511628211ull;
     char name[40]; snprintf(name, sizeof name, "%016llx.rgba", (unsigned long long)hash);
@@ -212,7 +216,7 @@ Reply Service::VehicleThumb(const J& a) {
         for (auto& p : model.parts) if (p.lod == 0) parts.push_back({&p.pos, &p.idx});
         if (!parts.empty()) break;
     }
-    r.bin = vehicle_preview::Thumbnail(parts);
+    r.bin = vehicle_preview::Thumbnail(parts, yaw * 0.017453292519943295f);
     if (r.bin.size() != bytes) throw std::runtime_error("No supported geometry for thumbnail");
     std::error_code ec; fs::create_directories(file.parent_path(), ec);
     if (!ec) { std::ofstream out(file, std::ios::binary); out.write((const char*)r.bin.data(), r.bin.size()); }
@@ -308,6 +312,34 @@ Reply Service::VehicleInfo(const J& a) {
         {"rimAt",attachments(recipe.rimAt)},{"tyreAt",attachments(recipe.tyreAt)},
         {"front",Num(recipe.front)},{"rear",Num(recipe.rear)},{"middle",Num(recipe.middle)},
         {"unresolved",Num((double)recipe.unresolved)},{"bounds",bounds}});
+    auto inspectWheel = [&](const char* key) -> J {
+        const std::string path=wheel[key].str();
+        if (path.empty()) return Obj({{"error",Str("Resource not resolved")}});
+        try {
+            rpf9::Entry e;
+            auto bytes=meshes_->files().Read(path,&e);
+            rpf9::Resource res(std::move(bytes),e.system);
+            auto levels=raw::InspectVehicle(res,e.version);
+            J rows=Arr();
+            for (auto& l:levels) rows.arr.push_back(Obj({{"lod",Num(l.lod)},
+                {"triangles",Num((double)l.triangles)},{"unreadable",Num((double)l.unreadable)}}));
+            // Geometry bounds are in the resource's own model space.
+            auto models=raw::Models(res,e.version,0,false);
+            float lo[3]={1e30f,1e30f,1e30f}, hi[3]={-1e30f,-1e30f,-1e30f};
+            size_t vertices=0;
+            for (auto& model:models) for (auto& p:model.parts)
+                for (size_t i=0;i<p.pos.size();++i) {
+                    float v=p.pos[i]; if (!std::isfinite(v)) continue;
+                    int axis=(int)(i%3); lo[axis]=std::min(lo[axis],v); hi[axis]=std::max(hi[axis],v);
+                    if (!axis) ++vertices;
+                }
+            J low=Arr(), high=Arr();
+            if (vertices) for (int i=0;i<3;++i) { low.arr.push_back(Num(lo[i])); high.arr.push_back(Num(hi[i])); }
+            return Obj({{"levels",rows},{"vertices",Num((double)vertices)},{"min",low},{"max",high}});
+        } catch (const std::exception& ex) { return Obj({{"error",Str(ex.what())}}); }
+    };
+    wheel.obj.push_back({"rimResource",inspectWheel("rimPath")});
+    wheel.obj.push_back({"tyreResource",inspectWheel("tyrePath")});
     Reply out; out.head=Obj({{"bones",bones},{"levels",levels},{"candidates",candidates},{"preferred",Str(preferred)},{"version",Num(e.version)},{"wheel",wheel}}); return out;
 }
 
@@ -327,6 +359,103 @@ Reply Service::Find(const J& a) {
         std::stable_sort(found.begin(), found.end(), [&](auto& x, auto& y) { const auto p = key(x), q = key(y); return p != q ? p < q : x.name < y.name; }); more = found.size() > 300; for (size_t i = 0; i < found.size() && i < 300; i++) put(found[i]);
     }
     Reply r; r.head = Obj({{"rows", rows}, {"more", Yes(more)}}); return r;
+}
+void Service::AddEstimatedWheels(Reply& reply, const std::string& source, const std::string& target) {
+    try {
+        rpf9::Entry se,te;
+        auto sb=meshes_->files().Read(source,&se), tb=meshes_->files().Read(target,&te);
+        rpf9::Resource sr(std::move(sb),se.system), tr(std::move(tb),te.system);
+        auto recipe=meshes_->special().Recipe(source);
+        if (!recipe.found) throw std::runtime_error("No vehicle recipe");
+        auto bounds=raw::WheelBounds(sr,se.version);
+        size_t drawable=te.version==2 ? 0 : te.version==3 ? tr.deref(0x18) : rpf9::Resource::None;
+        if (drawable==rpf9::Resource::None) throw std::runtime_error("Unsupported vehicle container");
+        auto bones=raw::Bones(tr,drawable);
+        std::vector<DirectX::XMFLOAT4X4> globals;
+        if (!wheel_fit::Globals(bones,globals)) throw std::runtime_error("Unsupported bone hierarchy");
+        auto resolve=[&](uint64_t id) -> std::string {
+            if (!id) return {};
+            const std::string prefix="levels/levels/americas/vehicles/vehicles_wheels/";
+            std::vector<std::string> paths;
+            if (const char* n=names().Find(id)) paths.push_back(prefix+n+"_hi");
+            char h[24]; snprintf(h,sizeof h,"#%016llx",(unsigned long long)_byteswap_uint64(id));
+            paths.push_back(prefix+h);
+            for (auto& p:paths) try { if (IsModel(meshes_->files().Resolve(p).version)) return p; }
+                catch (const std::exception&) {}
+            return {};
+        };
+        auto rim=resolve(recipe.rim), tyre=resolve(recipe.tyre);
+        if (rim.empty() || tyre.empty()) throw std::runtime_error("Rim or tire resource unresolved");
+        auto read=[&](const std::string& path) {
+            rpf9::Entry e; auto b=meshes_->files().Read(path,&e);
+            rpf9::Resource res(std::move(b),e.system);
+            return raw::Models(res,e.version,0,true);
+        };
+        auto rims=read(rim), tires=read(tyre);
+        auto dimensions=[](const std::vector<raw::Model>& models, float center[3], float& radius, float& halfWidth) {
+            float lo[3]={1e30f,1e30f,1e30f}, hi[3]={-1e30f,-1e30f,-1e30f};
+            for (auto& m:models) for (auto& p:m.parts) for (size_t i=0;i<p.pos.size();++i) {
+                if (!std::isfinite(p.pos[i])) throw std::runtime_error("Nonfinite wheel geometry");
+                int a=(int)(i%3); lo[a]=std::min(lo[a],p.pos[i]); hi[a]=std::max(hi[a],p.pos[i]);
+            }
+            for (int i=0;i<3;++i) {
+                if (hi[i]<=lo[i]) throw std::runtime_error("Empty wheel bounds");
+                center[i]=(lo[i]+hi[i])*.5f;
+            }
+            radius=std::max(hi[1]-lo[1],hi[2]-lo[2])*.5f;
+            halfWidth=(hi[0]-lo[0])*.5f;
+        };
+        float rc[3],tc[3],rr,rw,rad,width;
+        dimensions(rims,rc,rr,rw); dimensions(tires,tc,rad,width);
+        // Decode through the normal material pipeline, including its per-part
+        // texture, vertex colour and shader constants.
+        auto rimMesh=meshes_->Mesh({rim,-1,0,"",true,false});
+        auto tireMesh=meshes_->Mesh({tyre,-1,0,"",true,false});
+        J added=Arr(); std::vector<uint8_t> binary;
+        auto attached=[](const std::vector<special::WheelAttachment>& list,uint32_t hash) {
+            return std::any_of(list.begin(),list.end(),[&](auto& a){return a.bone==hash;});
+        };
+        for (auto& bound:bounds) for (size_t i=0;i<bones.size();++i) {
+            if (bones[i].hash!=bound.bone || !wheel_fit::IsWheel(bones[i].name) ||
+                !attached(recipe.rimAt,bound.bone) || !attached(recipe.tyreAt,bound.bone)) continue;
+            float c[3]={globals[i]._41,globals[i]._42,globals[i]._43};
+            bool mirror=bones[i].name[6]=='r';
+            auto append=[&](const Reply& mesh,const float origin[3],const char* kind) {
+                size_t offset=0;
+                for (auto info:mesh.head["parts"].arr) {
+                    size_t n=(size_t)info["vertices"].i64(), t=(size_t)info["triangles"].i64();
+                    size_t bytes=(size_t)info["bytes"].i64();
+                    if (!n || !t || bytes<n*24+t*12 || offset>mesh.bin.size() || bytes>mesh.bin.size()-offset)
+                        throw std::runtime_error("Unsupported wheel material mesh layout");
+                    raw::Part p{}; p.pos.resize(n*3); p.nrm.resize(n*3); p.idx.resize(t*3);
+                    memcpy(p.pos.data(),mesh.bin.data()+offset,n*12);
+                    memcpy(p.nrm.data(),mesh.bin.data()+offset+n*12,n*12);
+                    memcpy(p.idx.data(),mesh.bin.data()+offset+bytes-t*12,t*12);
+                    if (!wheel_fit::Estimate(p,c,origin,bound.radius/rad,bound.halfWidth/width,mirror))
+                        throw std::runtime_error("Invalid estimated wheel scale");
+                    info.obj.push_back({"wheelComponent",Str(kind)});
+                    info.obj.push_back({"estimated",Yes(true)});
+                    size_t start=binary.size();
+                    binary.insert(binary.end(),mesh.bin.begin()+offset,mesh.bin.begin()+offset+bytes);
+                    memcpy(binary.data()+start,p.pos.data(),n*12);
+                    memcpy(binary.data()+start+n*12,p.nrm.data(),n*12);
+                    memcpy(binary.data()+start+bytes-t*12,p.idx.data(),t*12);
+                    added.arr.push_back(std::move(info));
+                    offset+=bytes;
+                }
+            };
+            append(rimMesh,rc,"rim"); append(tireMesh,tc,"tire");
+        }
+        if (added.arr.empty()) throw std::runtime_error("No matching wheel bounds and attachment bones");
+        bool foundParts=false;
+        for (auto& [key,value]:reply.head.obj) if (key=="parts") {
+            for (auto& p:added.arr) value.arr.push_back(std::move(p));
+            foundParts=true; break;
+        }
+        if (!foundParts) throw std::runtime_error("Missing model parts");
+        reply.bin.insert(reply.bin.end(),binary.begin(),binary.end());
+        reply.head.obj.push_back({"wheelFitParts",Num((double)added.arr.size())});
+    } catch (const std::exception& e) { reply.head.obj.push_back({"wheelFitError",Str(e.what())}); }
 }
 Reply Service::Model(const J& a) {
     const std::string path = a["path"].str(), given = a["sign"].str();
@@ -359,6 +488,11 @@ Reply Service::Model(const J& a) {
         json::Write(s, sign);
     }
     NativeMeshes::Want w{path, a["drawable"].i32(-1), a["lod"].i32(), sign, true, a["standins"].boolean()}; Reply r = meshes_->Mesh(w); J texts = Arr();
+    // Separate native resources are fitted only on explicit opt-in.
+    const std::string wheelSource = a["wheelSource"].str();
+    if (a["vehiclePreview"].boolean() && a["experimentalWheelFit"].boolean() &&
+        !wheelSource.empty() && r.head["lod"].i32() == 0)
+        AddEstimatedWheels(r,wheelSource,path);
     if (kit) for (size_t i = 0; i < kit->sets.size(); i++) texts.arr.push_back(Str("Colour set " + std::to_string(i + 1))); else for (auto& s : samples) { std::string t; for (auto& b : s.arr) t += (t.empty() && &b == &s.arr[0] ? "" : " | ") + b[0].str(); texts.arr.push_back(Str(t)); }
     r.head.obj.push_back({"texts", texts}); r.head.obj.push_back({"sample", Num(sample)}); return r;
 }

@@ -2,6 +2,24 @@
 
 Development by suvyy.
 
+## 73. Unreleased — Experimental wheel fit
+
+Update by suvyy.
+
+- Added an opt-in Experimental Wheel Fit in Vehicles. It places separate rim and tire meshes at estimated wheel-bone centers using fragment-bound dimensions.
+- Retained separate component texture bindings and exposed fit failures in the wheel inspector. The default remains off.
+- Live viewer testing revealed pale tires. Added a preview-only dark tire fallback for estimated assemblies.
+- Tested Toros, Akane, Dominator and Sanchez with local read-only archives. Windows Release and all eight regression suites passed. See [wheel assembly research](docs/VEHICLE_WHEEL_ASSEMBLY.md) for limitations.
+
+## 72. Unreleased — Wheel assembly research
+
+Update by suvyy.
+
+- Added read-only rim and tire resource inspection with local bounds and LOD counts.
+- Added a conservative bind-transform fitting path for explicitly wheel-weighted geometry.
+- Tested Toros and Akane. Their separate wheel resources resolved, but neither base drawable supplied eligible skinned wheel geometry. Native recipe placement remains unverified.
+- Built Windows Release and passed all eight regression suites. See [wheel assembly research](docs/VEHICLE_WHEEL_ASSEMBLY.md).
+
 ## 71. Unreleased — Vehicle dependency research
 
 Update by suvyy.

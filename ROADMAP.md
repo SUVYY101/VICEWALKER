@@ -2,6 +2,11 @@
 
 Development by suvyy.
 
+## Phase 73 — Experimental wheel fit
+
+- Completed an optional, default-off physics-bound fit for resolved rim and tire resources.
+- Verify active recipe alternatives, attachment transforms and independent native scale fields before enabling verified assembly.
+
 ## Completed
 
 1. ✅ World editor — Selection, transforms, project persistence and undo/redo.
@@ -18,6 +23,10 @@ Development by suvyy.
 12. ✅ Character preview fidelity — Filtered mesh shadows, jewelry reflection approximation and three preview presets.
 
 ## Remaining
+
+Phase 72 wheel follow-up — Verify active recipe selection, native wheel
+scale and attachment transforms before enabling separate rim and tire fitting.
+Validate Toros and Akane from multiple angles against physics bounds.
 
 1. ⬜ Extend read-only native resource indexing and verify additional fields against authorized fixtures.
 2. ⬜ Improve full-world performance and profile more camera positions and authored interiors.

@@ -35,6 +35,7 @@ private:
     std::string Type(const Place& p); const rpf9::Names& names(); const rpf9::Archives::Catalogue& everything(); const decode::Names& words();
     Reply Shared(), Water(), Roots(), Tiles(), Children(const json::Value& a), Search(const json::Value& a), Preview(const json::Value& a), Texture(const json::Value& a), Mesh(const json::Value& a), Find(const json::Value& a), Model(const json::Value& a);
     Reply Vehicles(), VehicleThumb(const json::Value& a), VehicleInfo(const json::Value& a);
+    void AddEstimatedWheels(Reply& reply, const std::string& source, const std::string& target);
 
     std::shared_ptr<NativeMeshes> meshes_; world_index::Paths paths_; std::wstring data_;
     std::mutex nodesM_; std::deque<Place> nodes_; int keptId_ = -1; Bytes kept_;

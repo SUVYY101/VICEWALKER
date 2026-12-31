@@ -173,12 +173,12 @@ struct VehicleBrowser {
     struct Bone { std::string name, hash; int parent; };
     std::vector<Bone> bones;
     json::Value inspection;
-    std::string boneError; bool bonesLoading=false;
-    bool requested=false, loading=false, thumbBusy=false, showHashes=false;
+    std::string boneError, wheelFitError; int wheelFitParts=0; bool bonesLoading=false;
+    bool requested=false, loading=false, thumbBusy=false, showHashes=false, experimentalWheelFit=false;
     int category=0;
     void Clear() {
         for(auto& t:thumbs) t.second.tex.Release();
-        thumbs.clear(); rows.clear(); bones.clear(); inspection={}; boneError.clear(); bonesLoading=false; error.clear(); selected.clear(); source.clear(); search[0]=0;
+        thumbs.clear(); rows.clear(); bones.clear(); inspection={}; boneError.clear(); wheelFitError.clear(); wheelFitParts=0; bonesLoading=false; error.clear(); selected.clear(); source.clear(); search[0]=0;
         requested=loading=thumbBusy=false;
     }
 } V;
@@ -1563,6 +1563,17 @@ static std::vector<WorldPart> ParseParts(Reply& r) {
         // not know (scripts newer than the exe), and reading on would turn the mesh into garbage
         if (pi["bytes"].i64() && (size_t)pi["bytes"].i64() != off - start)
             throw std::runtime_error("mesh layout mismatch: rebuild the viewer");
+        // Experimental fitted tires can lack a usable colour binding. Keep this
+        // preview-only fallback confined to the separately assembled tire.
+        if (pi["wheelComponent"].str() == "tire" && pi["estimated"].boolean()) {
+            if (!p.hasUV) { p.hasUV = true; p.uv.assign(nv * 2, 0); }
+            p.weights.resize(nv * 4);
+            for (size_t v = 0; v < nv; ++v) {
+                p.weights[v * 4] = 0;
+                for (size_t c = 1; c < 4; ++c) p.weights[v * 4 + c] = 65;
+            }
+            p.plain = true; p.paint = false; p.vehicle.clear();
+        }
         parts.push_back(std::move(p));
     }
     return parts;
@@ -1971,11 +1982,15 @@ static void ModelLoad(bool reframe) {
     int g = ++S.mvGen;
     S.mvLoading++; S.mvErr.clear();
     std::string args = "\"path\":" + json::Quote(S.mvModel.path) + ",\"drawable\":" + std::to_string(S.mvModel.drawable) + ",\"lod\":" + std::to_string(S.mvLod) +
-                       (S.mvSign.empty() ? "" : ",\"sign\":" + json::Quote(S.mvSign)) + ",\"sample\":" + std::to_string(S.mvSample) + ",\"text\":" + json::Quote(S.mvText) + (S.mvStandins ? ",\"standins\":true" : "") + (S.mvVehicle ? ",\"vehiclePreview\":true" : "");
+                       (S.mvSign.empty() ? "" : ",\"sign\":" + json::Quote(S.mvSign)) + ",\"sample\":" + std::to_string(S.mvSample) + ",\"text\":" + json::Quote(S.mvText) + (S.mvStandins ? ",\"standins\":true" : "") + (S.mvVehicle ? ",\"vehiclePreview\":true,\"wheelSource\":" + json::Quote(V.source) + (V.experimentalWheelFit ? ",\"experimentalWheelFit\":true" : "") : "");
     Ask("model_mesh", args, [g, reframe](Reply& r) {
         S.mvLoading--;
         if (g != S.mvGen) return;
         S.mvGeometryPreview = r.head["geometryPreview"].boolean();
+        if (S.mvVehicle) {
+            V.wheelFitParts=r.head["wheelFitParts"].i32();
+            V.wheelFitError=r.head["wheelFitError"].str();
+        }
         S.mvExportParts.clear(); S.mvParts.clear(); S.mvLods.clear(); S.mvDrawables.clear(); S.mvTexts.clear(); S.mvVerts = S.mvTris = 0;
         std::vector<WorldPart> parts;
         try { if (r.ok) parts = ParseParts(r); else S.mvErr = r.error; } catch (std::exception& e) { S.mvErr = e.what(); }
@@ -3039,6 +3054,8 @@ void Rpf9VehiclesDraw(float h) {
     else DrawModelView(true);
     ImGui::EndChild(); ImGui::SameLine();
     ImGui::BeginChild("vehicle-parts",ImVec2(right,h),ImGuiChildFlags_Borders);
+    if(ImGui::Checkbox("Experimental Wheel Fit", &V.experimentalWheelFit) && !V.selected.empty()) ModelLoad(false);
+    if(V.experimentalWheelFit) ImGui::TextWrapped("Estimated fit from physics bounds. Native attachment rotation and scale are unverified.");
     if(ImGui::CollapsingHeader("Wheel dependencies")) {
         const auto& w=V.inspection["wheel"];
         if(V.bonesLoading) ImGui::TextColored(C_DIM,"Reading vehicle metadata...");
@@ -3048,13 +3065,23 @@ void Rpf9VehiclesDraw(float h) {
             ImGui::TextWrapped("%s",w["rimPath"].str().empty()?"Resource not resolved":w["rimPath"].str().c_str());
             ImGui::TextWrapped("Tyre: %s",w["tyre"].str().c_str());
             ImGui::TextWrapped("%s",w["tyrePath"].str().empty()?"Resource not resolved":w["tyrePath"].str().c_str());
+            for (const char* key : {"rimResource","tyreResource"}) {
+                const auto& resource=w[key];
+                if (!resource["error"].str().empty()) ImGui::TextWrapped("%s",resource["error"].str().c_str());
+                else if (resource["min"].size()==3 && resource["max"].size()==3)
+                    ImGui::Text("%s bounds: %.3f x %.3f x %.3f",key,
+                        resource["max"][0].num()-resource["min"][0].num(),
+                        resource["max"][1].num()-resource["min"][1].num(),
+                        resource["max"][2].num()-resource["min"][2].num());
+            }
             ImGui::Text("Rim attachments: %zu",w["rimAt"].arr.size());
             ImGui::Text("Tyre attachments: %zu",w["tyreAt"].arr.size());
             if(w["unresolved"].i32()) ImGui::TextColored(C_DIM,"%d unresolved references",w["unresolved"].i32());
         }
         for(const auto& b:w["bounds"].arr)
             ImGui::Text("Bone %s  R %.3f  half W %.3f",b["bone"].str().c_str(),(double)b["radius"].n,(double)b["halfWidth"].n);
-        ImGui::TextWrapped("Recipe inspection only. Wheel placement is not yet enabled.");
+        ImGui::Text("Estimated wheel parts: %d",V.wheelFitParts);
+        if (!V.wheelFitError.empty()) ImGui::TextWrapped("Wheel fit: %s",V.wheelFitError.c_str());
     }
     if(ImGui::CollapsingHeader("Resource inspection")) {
         if(V.bonesLoading) ImGui::TextColored(C_DIM,"Inspecting resource...");

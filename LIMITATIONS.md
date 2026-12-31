@@ -2,6 +2,23 @@
 
 Development by suvyy.
 
+## Phase 73 — Experimental wheel fit
+
+The optional fit estimates placement from bone centers and physics bounds.
+It selects the first matching recipe references, which may differ from the
+active configuration. Native turn flags, offsets, scaling, brake assembly
+and full wheel material interpretation remain unverified. The diagnostic
+images are geometry-only renders, not native runtime screenshots.
+Estimated tires use a dark preview colour fallback. Native tire shading remains unverified.
+
+## Phase 72 — Wheel assembly
+
+Toros and Akane rim and tire resources resolve, but their separate native
+placements and scales remain unverified. The new rigid-weight fitting path
+produced zero wheel parts for these two vehicles. Brake material separation
+and active configuration selection remain open. See
+[wheel research](docs/VEHICLE_WHEEL_ASSEMBLY.md).
+
 ## Phase 70 — Vehicle assembly
 
 Body paint now appears on tested Akane and Toros previews. Wheel assembly, glass, liveries, native paint finish parameters and complete texture bindings remain incomplete or unverified. The texture atlas index covers supported local TTPF stores. See [vehicle viewer notes](docs/VEHICLE_VIEWER.md).
