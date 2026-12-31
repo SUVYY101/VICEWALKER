@@ -94,7 +94,7 @@ static Picture Pixels(const std::vector<uint8_t>& raw, int w, int h, int dxgi) {
     }
     using ttpf::Codec; const Codec c = dxgi <= 72 ? Codec::BC1 : dxgi <= 75 ? Codec::BC2 : dxgi <= 78 ? Codec::BC3 : dxgi <= 81 ? Codec::BC4 : dxgi <= 84 ? Codec::BC5 : dxgi <= 96 ? Codec::BC6H : Codec::BC7;
     if (!ttpf::CodecSupported(c)) throw std::runtime_error("this build has no decoder for the format");
-    ttpf::DecodeBC(c, raw.data(), raw.size(), w, h, o.data(), false, dxgi == 96); if (c == Codec::BC5) for (size_t i = 0; i < n; i++) o[i * 4 + 2] = 0; return p;
+    ttpf::DecodeBC(c, raw.data(), raw.size(), w, h, o.data(), false, dxgi == 96, dxgi == 81 || dxgi == 84); if (c == Codec::BC5) for (size_t i = 0; i < n; i++) o[i * 4 + 2] = 0; return p;
 }
 Picture Show(const std::vector<uint8_t>& d, const Texture& t) { return Pixels(Read(d, t), t.width, t.height, t.dxgi); }
 

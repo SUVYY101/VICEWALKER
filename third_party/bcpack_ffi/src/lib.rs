@@ -4,6 +4,33 @@
 use bcpack::format::Mode;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
+/// Decode BC6H into native RGB half-float bits, preserving HDR range.
+#[no_mangle]
+pub extern "C" fn bcpack_bc6h_half(
+    blocks: *const u8, len: usize, bw: usize, bh: usize, w: usize, h: usize,
+    signed: i32, out: *mut u16, out_len: usize,
+) -> i32 {
+    let result = catch_unwind(AssertUnwindSafe(|| -> Option<()> {
+        if blocks.is_null() || out.is_null() || bw.checked_mul(bh)?.checked_mul(16)? > len
+            || w.checked_mul(h)?.checked_mul(3)? > out_len
+            || w > bw.checked_mul(4)? || h > bh.checked_mul(4)? { return None; }
+        let src = unsafe { std::slice::from_raw_parts(blocks, len) };
+        let dst = unsafe { std::slice::from_raw_parts_mut(out, out_len) };
+        for y in 0..bh { for x in 0..bw {
+            let at = (y * bw + x) * 16;
+            let pixels = bcpack::pixels::bc6h_block_half(src[at..at+16].try_into().ok()?, signed != 0);
+            for py in 0..4 { for px in 0..4 {
+                if x*4+px < w && y*4+py < h {
+                    let d = ((y*4+py)*w+x*4+px)*3;
+                    dst[d..d+3].copy_from_slice(&pixels[py*4+px]);
+                }
+            }}
+        }}
+        Some(())
+    }));
+    if matches!(result, Ok(Some(()))) { 0 } else { -1 }
+}
+
 fn write_err(err: *mut u8, err_len: usize, msg: &str) {
     if err.is_null() || err_len == 0 {
         return;

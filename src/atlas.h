@@ -5,10 +5,12 @@
 #pragma once
 #include <cstdint>
 #include <string>
+#include <vector>
 
 struct ID3D11ShaderResourceView;
 
 namespace atlas {
+bool Locate(uint64_t hash,std::wstring& path,int& index);
 
 enum State { Off, Scanning, Ready, Failed };
 
@@ -22,6 +24,9 @@ std::string error();
 // textures the game keeps once although they have several names: pairs of (id asked for, id in an atlas)
 void SetSame(const uint64_t* pairs, size_t count);
 
+// CPU-only thumbnail decode for offline preview workers. Empty on missing/invalid data.
+struct Thumb { int width=0,height=0; std::vector<uint8_t> rgba; };
+Thumb ReadThumb(uint64_t hash);
 bool Has(uint64_t hash);                      // in the index (only meaningful when Ready)
 bool Srgb(uint64_t hash);                     // stored as colours to be seen (sRGB), not as plain values
 std::string Where(uint64_t hash);             // "vehicles\ttdb_vehicles.ttpf #402 (2048x2048 BC7)" or ""

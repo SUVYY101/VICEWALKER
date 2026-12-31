@@ -135,7 +135,7 @@ private:
 
 // ---- yardımcılar ----
 std::vector<uint8_t> Inflate(const uint8_t* src, size_t n);
-void DecodeBC(Codec c, const uint8_t* blocks, size_t nbytes, int w, int h, uint8_t* outRGBA, bool normalZ = true, bool bc6hSigned = false);
+void DecodeBC(Codec c, const uint8_t* blocks, size_t nbytes, int w, int h, uint8_t* outRGBA, bool normalZ = true, bool bc6hSigned = false, bool signedChannels = false);
 bool HaveBCPack();
 std::string FullPattern(const std::string& base, int bw, int bh);
 bool ValidPattern(const std::string& p, int bw, int bh);

@@ -13,6 +13,7 @@
 
 #include "hashes.h"
 #include "native_mesh.h"
+#include "vehicle_material.h"
 #include "wheel_fit.h"
 #include "packed_tangent.h"
 #include "ttpf.h"
@@ -450,7 +451,7 @@ struct NativeMeshes::Impl {
     }
 
     Reply Mesh(const Want& w);
-    struct Extra { bool marsh = false; int set = 0; };
+    struct Extra { bool marsh = false, vehicle = false; int set = 0; std::shared_ptr<const special::VehicleMaterials> materials; };
     bool MakePart(Geometry& g, const Shader& s, const std::string& path, const Extra& extra, size_t drawable, std::map<uint64_t, Palette>& palettes, Part& part, std::vector<uint8_t>& blob);
 };
 
@@ -502,7 +503,9 @@ Reply NativeMeshes::Impl::Mesh(const Want& ask) {
         std::lock_guard<std::mutex> l(plantsM); auto it = plants.find(x); if (it == plants.end()) throw NotHere("no pictures of this plant");
         path = it->second.first; which = it->second.second; want = 99; card = true;
     }
-    json::Value sign; Extra extra; if (!ask.sign.empty()) { sign = json::Parse(ask.sign); extra.set = sign.i32(); } int hidden = 0; size_t boards = 0;
+    json::Value sign; Extra extra; extra.vehicle=ask.vehicle;
+    if(ask.vehicle) extra.materials=special.Materials(path);
+    if (!ask.sign.empty()) { sign = json::Parse(ask.sign); extra.set = sign.i32(); } int hidden = 0; size_t boards = 0;
     if (std::string other = InsteadOf(path); !other.empty()) path = other;
     const Member m = Get(path); const Resource& r = *m.r;
     Reply out; out.ok = true; Part head; json::Value parts = Arr();
@@ -569,6 +572,58 @@ bool NativeMeshes::Impl::MakePart(Geometry& g, const Shader& s, const std::strin
     std::vector<uint8_t> weights, tint, tintOff;
     const Stream *colour0 = g.get(COLOUR0), *colour1 = g.get(COLOUR1);
 
+    if(extra.vehicle && extra.materials) {
+        auto object=[](){ json::Value j; j.type=json::Value::Object; return j; };
+        auto hex32=[](uint32_t h){ char b[12]; snprintf(b,sizeof b,"%08x",h); return Text(b); };
+        json::Value info=object(), bindings=Arr(), channels=object();
+        info.obj.push_back({"status",Text(extra.materials->status)});
+        info.obj.push_back({"variation",hex32(extra.materials->variation)});
+        info.obj.push_back({"shader",hex32(shader)});
+        info.obj.push_back({"family",Text(vehicle_material::Family(shader))});
+        info.obj.push_back({"configuration",Text("Primary / secondary mapping unverified")});
+        for(auto& [slot,texture]:s.tex) {
+            json::Value b=object(); b.obj.push_back({"slot",hex32(slot)}); b.obj.push_back({"texture",Hex(texture)});
+            bindings.arr.push_back(std::move(b));
+        }
+        info.obj.push_back({"bindings",std::move(bindings)});
+        json::Value constants=Arr();
+        for(const auto& c:s.consts) {
+            json::Value item=object(), words=Arr();
+            item.obj.push_back({"hash",hex32(c.name)});
+            for(int i=0;i<c.size;++i) {
+                uint32_t bits=r.u32(c.at+4*i); words.arr.push_back(hex32(bits));
+            }
+            item.obj.push_back({"raw",std::move(words)}); constants.arr.push_back(std::move(item));
+        }
+        info.obj.push_back({"constants",std::move(constants)});
+        auto inspect=[&](const char* label,const Stream* stream) {
+            json::Value ids=Arr(); std::map<int,size_t> counts;
+            // Raw alpha values are reported independently for each stream.
+            // Their interpretation is shader-dependent.
+            if(stream && stream->k>=4) for(size_t i=0;i<n;i++) ++counts[Byte(stream->at(i,3))];
+            for(auto& [id,count]:counts) {
+                json::Value item=object(); item.obj.push_back({"id",Num(id)}); item.obj.push_back({"vertices",Num((double)count)});
+                json::Value tables=Arr();
+                for(size_t t=0;t<extra.materials->tables.size();++t) {
+                    const auto& table=extra.materials->tables[t]; if((size_t)id>=table.size()) continue;
+                    const auto& m=table[id]; json::Value entry=object();
+                    entry.obj.push_back({"table",Num((double)t)}); entry.obj.push_back({"hash",hex32(m.hash)});
+                    entry.obj.push_back({"resolved",Yes(m.found)});
+                    if(m.found) entry.obj.push_back({"kind",Num(m.kind)});
+                    if(m.colourKnown) entry.obj.push_back({"colour",hex32(m.colour)});
+                    if(m.finishKnown) entry.obj.push_back({"finish",Num(m.finish)});
+                    if(m.cabinKnown) entry.obj.push_back({"cabin",Yes(m.cabin)});
+                    tables.arr.push_back(std::move(entry));
+                }
+                item.obj.push_back({"tables",std::move(tables)}); ids.arr.push_back(std::move(item));
+            }
+            channels.obj.push_back({label,std::move(ids)});
+        };
+        inspect("COLOR0 alpha",colour0); inspect("COLOR1 alpha",colour1);
+        info.obj.push_back({"channels",std::move(channels)});
+        part.set("nativeMaterial",std::move(info));
+    }
+
     if (shader == CABLE) {
         const Stream* uv1 = g.get(UV1);
         if (!hasUV || !uv1 || !colour0) return false;
@@ -618,7 +673,7 @@ bool NativeMeshes::Impl::MakePart(Geometry& g, const Shader& s, const std::strin
         if (const Stream* glyph = g.get(UV2)) { uvs = glyph; hasUV = true; part.set("uv", Yes(true)); }
         if (hasUV) { part.set("sdf", Hex(id(SDF_MASK))); if (!has(DIFFUSE) && has(PAINT_BASE)) tex[DIFFUSE] = id(PAINT_BASE); }
     }
-    if (In(shader, VEHICLE_SHADERS)) {                                           // masks everywhere, the colour slot too: the kit has its colours
+    if (!extra.vehicle && In(shader, VEHICLE_SHADERS)) {                         // legacy world-prop paint path; vehicle IDs are not interchangeable
         static const uint32_t MAPS[] = {0x346394EA, 0x4D56D7FE, 0xD37026CB, 0xB9F4BDAC}; std::vector<uint64_t> maps; for (uint32_t t : MAPS) maps.push_back(id(t));
         const special::Kit* kit = special.Vehicle(path);
         if (kit && !kit->sets.empty() && !kit->mats.empty() && g.triangles()) {

@@ -6,7 +6,7 @@
 // BC decoding is deliberately unavailable. Tests cover metadata and uncompressed pixels.
 namespace ttpf {
 bool CodecSupported(Codec) { return false; }
-void DecodeBC(Codec,const uint8_t*,size_t,int,int,uint8_t*,bool,bool) {throw std::runtime_error("not tested");}
+void DecodeBC(Codec,const uint8_t*,size_t,int,int,uint8_t*,bool,bool,bool) {throw std::runtime_error("not tested");}
 }
 static void check(bool ok,const char* message) {if(!ok) throw std::runtime_error(message);}
 static void pixels() {

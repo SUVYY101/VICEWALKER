@@ -139,13 +139,12 @@ std::vector<uint8_t> Inflate(const uint8_t* src, size_t n) {
     if (n < 2 || (src[0] & 0x0F) != 8) throw std::runtime_error("not a zlib header");
     BitIn in{src, n};
     std::vector<uint8_t> out; out.reserve(n * 4);
-    static Huff fixedL, fixedD; static bool fixedInit = false;
-    if (!fixedInit) {
+    struct FixedTables { Huff literal, distance; FixedTables() {
         uint8_t l[288]; for (int i = 0; i < 288; i++) l[i] = i < 144 ? 8 : i < 256 ? 9 : i < 280 ? 7 : 8;
-        BuildHuff(fixedL, l, 288);
-        uint8_t d[30]; memset(d, 5, 30); BuildHuff(fixedD, d, 30);
-        fixedInit = true;
-    }
+        BuildHuff(literal, l, 288);
+        uint8_t d[30]; memset(d, 5, 30); BuildHuff(distance, d, 30);
+    }};
+    static const FixedTables fixed;
     Huff dl, dd;
     int last = 0;
     while (!last) {
@@ -160,7 +159,7 @@ std::vector<uint8_t> Inflate(const uint8_t* src, size_t n) {
             continue;
         }
         const Huff* L; const Huff* D;
-        if (type == 1) { L = &fixedL; D = &fixedD; }
+        if (type == 1) { L = &fixed.literal; D = &fixed.distance; }
         else if (type == 2) {
             int hlit = (int)in.bits(5) + 257, hdist = (int)in.bits(5) + 1, hclen = (int)in.bits(4) + 4;
             uint8_t cl[19] = {};
@@ -213,14 +212,18 @@ static void BC1Block(const uint8_t* b, uint8_t* px, bool allowAlpha) {
     for (int i = 0; i < 16; i++) { int s = ((idx >> (2 * i)) & 3) * 4; for (int c = 0; c < 4; c++) px[i * 4 + c] = (uint8_t)p[s + c]; }
 }
 // ch: hedef kanal; gray: true ise RGB'nin hepsine yaz
-static void BC4Block(const uint8_t* b, uint8_t* px, int ch, bool gray) {
+static void BC4Block(const uint8_t* b, uint8_t* px, int ch, bool gray, bool signedChannels = false) {
     int a0 = b[0], a1 = b[1], pal[8];
+    if (signedChannels) {
+        a0 = std::max(-127, (int)(int8_t)b[0]); a1 = std::max(-127, (int)(int8_t)b[1]);
+    }
     pal[0] = a0; pal[1] = a1;
     if (a0 > a1) for (int i = 1; i <= 6; i++) pal[1 + i] = ((7 - i) * a0 + i * a1) / 7;
-    else { for (int i = 1; i <= 4; i++) pal[1 + i] = ((5 - i) * a0 + i * a1) / 5; pal[6] = 0; pal[7] = 255; }
+    else { for (int i = 1; i <= 4; i++) pal[1 + i] = ((5 - i) * a0 + i * a1) / 5; pal[6] = signedChannels ? -127 : 0; pal[7] = signedChannels ? 127 : 255; }
     uint64_t bits = 0; for (int i = 0; i < 6; i++) bits |= (uint64_t)b[2 + i] << (8 * i);
     for (int i = 0; i < 16; i++) {
-        uint8_t v = (uint8_t)pal[(bits >> (3 * i)) & 7];
+        int value = pal[(bits >> (3 * i)) & 7];
+        uint8_t v = (uint8_t)(signedChannels ? ((value + 127) * 255 + 127) / 254 : value);
         if (gray) { px[i * 4] = px[i * 4 + 1] = px[i * 4 + 2] = v; px[i * 4 + 3] = 255; }
         else px[i * 4 + ch] = v;
     }
@@ -230,8 +233,8 @@ static void BC2Block(const uint8_t* b, uint8_t* px) {      // 4 bit alpha per te
     BC1Block(b + 8, px, false);
     for (int i = 0; i < 16; i++) px[i * 4 + 3] = (uint8_t)(((b[i / 2] >> (i & 1 ? 4 : 0)) & 15) * 17);
 }
-static void BC5Block(const uint8_t* b, uint8_t* px, bool normalZ) {
-    BC4Block(b, px, 0, false); BC4Block(b + 8, px, 1, false);
+static void BC5Block(const uint8_t* b, uint8_t* px, bool normalZ, bool signedChannels) {
+    BC4Block(b, px, 0, false, signedChannels); BC4Block(b + 8, px, 1, false, signedChannels);
     for (int i = 0; i < 16; i++) {
         if (normalZ) {
             float x = px[i * 4] / 127.5f - 1, y = px[i * 4 + 1] / 127.5f - 1;
@@ -309,7 +312,7 @@ static void BC7Block(const uint8_t* b, uint8_t* px) {
     }
 }
 
-void DecodeBC(Codec c, const uint8_t* blocks, size_t nbytes, int w, int h, uint8_t* out, bool normalZ, bool bc6hSigned) {
+void DecodeBC(Codec c, const uint8_t* blocks, size_t nbytes, int w, int h, uint8_t* out, bool normalZ, bool bc6hSigned, bool signedChannels) {
     int bw = (w + 3) / 4, bh = (h + 3) / 4, bb = BlockBytes(c);
 #ifdef TTPF_HAVE_BCPACK
     if (c == Codec::BC6H) {   // bcpack-rs: ton eşlemeli HDR önizleme
@@ -329,8 +332,8 @@ void DecodeBC(Codec c, const uint8_t* blocks, size_t nbytes, int w, int h, uint8
         case Codec::BC1: BC1Block(b, px, true); break;
         case Codec::BC3: BC3Block(b, px); break;
         case Codec::BC2: BC2Block(b, px); break;
-        case Codec::BC4: BC4Block(b, px, 0, true); break;
-        case Codec::BC5: BC5Block(b, px, normalZ); break;
+        case Codec::BC4: BC4Block(b, px, 0, true, signedChannels); break;
+        case Codec::BC5: BC5Block(b, px, normalZ, signedChannels); break;
         case Codec::BC7: BC7Block(b, px); break;
         default: memset(px, 0, 64); break;
         }
@@ -467,14 +470,18 @@ FindResult FindPattern(const std::vector<uint8_t>& raw, Codec c, int w, int h, c
 static std::mutex g_learnMutex;
 static std::map<std::string, std::string> g_learned;
 std::string LearnKey(const Texture& t, int bb, int bw, int bh) {
-    return std::string(t.bTop == 0 ? "z" : "s") + "|" + std::to_string(bb) + "|" + std::to_string(bw) + "x" + std::to_string(bh);
+    // A layout found for one texture is not evidence for every texture of
+    // the same dimensions. Scope experimental overrides to the texture.
+    return "v2|" + std::to_string(t.hash) + "|" + std::to_string(t.bTop)
+        + "|" + std::to_string(bb) + "|" + std::to_string(bw) + "x" + std::to_string(bh);
 }
 void LearnSet(const std::string& k, const std::string& p) { std::lock_guard<std::mutex> l(g_learnMutex); g_learned[k] = p; }
 std::string LearnGet(const std::string& k) { std::lock_guard<std::mutex> l(g_learnMutex); auto it = g_learned.find(k); return it == g_learned.end() ? "" : it->second; }
 void LearnLoad(const std::wstring& file) {
     std::ifstream f(file); std::string k, v;
     std::lock_guard<std::mutex> l(g_learnMutex);
-    while (f >> k >> v) g_learned[k] = v;
+    // Legacy keys applied globally and cannot be attributed to a texture. Ignore them.
+    while (f >> k >> v) if (k.rfind("v2|", 0) == 0) g_learned[k] = v;
 }
 void LearnSave(const std::wstring& file) {
     std::ofstream f(file); std::lock_guard<std::mutex> l(g_learnMutex);
@@ -641,7 +648,8 @@ Bytes Archive::ReadChunk(int idx) {
         auto comp = ReadRaw(c.offset, (size_t)(c.csize - std::min<uint64_t>(c.unk, c.csize)));
         data = std::make_shared<std::vector<uint8_t>>(c.flags == 0x20 ? Inflate(comp.data(), comp.size()) : comp);
     }
-    c.usize = (int64_t)data->size();
+    // Chunk descriptors are shared by preview and thumbnail workers.
+    // Do not mutate metadata during decode.
     Store().Put({this, idx}, data);
     return data;
 }
@@ -785,7 +793,7 @@ Decoded Archive::DecodeMip(const Texture& t, int level, const DecodeOptions& o) 
     if (o.blocksOnly) { d.blocks = std::move(blocks); return d; }
     d.rgba.resize((size_t)m.w * m.h * 4);
     if (c == Codec::Raw) RawToRGBA(t.dxgi, blocks.data(), (size_t)m.w * m.h, d.rgba.data());
-    else DecodeBC(c, blocks.data(), blocks.size(), m.w, m.h, d.rgba.data(), o.normalZ, t.dxgi == 96);
+    else DecodeBC(c, blocks.data(), blocks.size(), m.w, m.h, d.rgba.data(), o.normalZ, t.dxgi == 96, t.dxgi == 81 || t.dxgi == 84);
     d.blocks = std::move(blocks);
     return d;
 }

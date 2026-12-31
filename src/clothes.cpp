@@ -1327,15 +1327,25 @@ void DrawList() {
     const std::string key = std::string(A.find) + "|" + std::to_string(A.category) + (A.every ? "|1|" : "|0|") + A.type;
     if (key != A.shownFor) { A.shownFor = key; A.shown.clear(); P.rest = 0; for (int i = 0; i < (int)A.items.size(); i++) { const Item& x = A.items[i]; if ((A.category && x.category != A.category) || (!A.every && !A.type.empty() && !x.type.empty() && x.type != A.type) || (A.find[0] && !Has(x.name, A.find))) continue; A.shown.push_back(i); } }
     ImGui::SameLine(); ImGui::TextColored(C_DIM, "%d models", (int)A.shown.size());
-    if (ImGui::BeginChild("list", ImVec2(0, 0), ImGuiChildFlags_None)) {
+    // Reserve the scrollbar gutter even when the list just fits. Otherwise
+    // its appearance changes the column count and row height on the next frame.
+    if (ImGui::BeginChild("list", ImVec2(0, 0), ImGuiChildFlags_None, ImGuiWindowFlags_AlwaysVerticalScrollbar)) {
         OpenPictures(); MakePictures(); P.wanted.clear(); P.missing = 0; const float gap = 6, room = ImGui::GetContentRegionAvail().x; const int across = std::max(2, (int)((room + gap) / (120 + gap))), count = (int)A.shown.size(), rows = (count + across - 1) / across; const float side = floorf((room - gap * (across - 1)) / across);
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(gap, gap)); ImGuiListClipper clip; clip.Begin(rows, side + gap); int first = count, last = 0; ImDrawList* dl = ImGui::GetWindowDrawList();
-        while (clip.Step()) for (int i = clip.DisplayStart * across; i < std::min(count, clip.DisplayEnd * across); i++) {
-            first = std::min(first, i); last = std::max(last, i + 1); const int at = A.shown[i]; const Item& x = A.items[at]; ImGui::PushID(i); if (i % across) ImGui::SameLine(); bool on = false; for (auto& p : A.worn) on |= p.name == x.name;
+        while (clip.Step()) for (int row = clip.DisplayStart; row < clip.DisplayEnd; ++row) {
+          const ImVec2 rowStart = ImGui::GetCursorScreenPos();
+          for (int i = row * across; i < std::min(count, (row + 1) * across); i++) {
+            ImGui::SetCursorScreenPos(ImVec2(rowStart.x + (i % across) * (side + gap), rowStart.y));
+            first = std::min(first, i); last = std::max(last, i + 1); const int at = A.shown[i]; const Item& x = A.items[at]; ImGui::PushID(i); bool on = false; for (auto& p : A.worn) on |= p.name == x.name;
             const ImVec2 a = ImGui::GetCursorScreenPos(), b(a.x + side, a.y + side); bool over; if (Cell(at, side, on, A.item == at, false, &over)) { A.item = at; Wear(x.kits[0], ImGui::GetIO().KeyCtrl); }
             if (x.kits.size() > 1) { const std::string n = std::to_string(x.kits.size()); const ImVec2 z = ImGui::CalcTextSize(n.c_str()); dl->AddRectFilled(ImVec2(b.x - z.x - 12, b.y - z.y - 6), ImVec2(b.x - 3, b.y - 3), IM_COL32(20, 23, 28, 190), 4); dl->AddText(ImVec2(b.x - z.x - 7.5f, b.y - z.y - 4.5f), IM_COL32(225, 230, 238, 255), n.c_str()); }
             if (over) ImGui::SetTooltip("%s\n%s, %d colour%s\nclick: put on (Ctrl: over what is worn)", Short(x.name).c_str(), CategoryOf(x.category)->label, (int)x.kits.size(), x.kits.size() == 1 ? "" : "s");
             ImGui::PopID();
+          }
+          // Advance exactly one row, independent of SameLine wrapping and
+          // the last row's number of cells, as required by the clipper.
+          ImGui::SetCursorScreenPos(rowStart);
+          ImGui::Dummy(ImVec2(0, side));
         }
         const int seen = P.missing; static int was = -1; if (!!seen != was) { was = !!seen; Told(seen ? "wanted" : "all"); } if (first < last && P.wanted.size() < 10) { for (int i = last; i < std::min(count, last + across * 8); i++) PictureOf(A.shown[i]); for (int i = first - 1; i >= std::max(0, first - across * 3); i--) PictureOf(A.shown[i]); } P.missing = seen;      // the rows next to them
         // then the rest of the list, a few at a time, so that later all is there at once (hair takes far longer: only what is looked at)
@@ -1453,6 +1463,21 @@ void DrawWorn() {
         Piece& p = A.worn[i]; if (p.place == Body || p.place == Face) continue; ImGui::PushID(p.id);
         if (ImGui::Checkbox("##v", &p.visible)) cover = true; ImGui::SameLine(); if (ImGui::SmallButton("x")) away = i; if (ImGui::IsItemHovered()) ImGui::SetTooltip("Take off"); ImGui::SameLine(); if (ImGui::SmallButton("Save")) AskSave({p.id}, Short(p.name)); if (ImGui::IsItemHovered()) ImGui::SetTooltip("Save this one as a model (GLB)"); ImGui::SameLine();
         const Category* c = CategoryOf(p.category); if (!p.error.empty()) ImGui::TextColored(C_WARN, "%s: %s", Short(p.name).c_str(), p.error.c_str()); else { ImGui::Selectable(Short(p.name).c_str()); if (ImGui::IsItemClicked()) for (int k = 0; k < (int)A.items.size(); k++) if (A.items[k].name == p.name) A.item = k; }
+        if(ImGui::BeginPopupContextItem("bindings")) {
+            ImGui::TextUnformatted("Texture bindings");
+            for(size_t j=0;j<p.parts.size();j++) {
+                auto& part=p.parts[j]; ImGui::PushID((int)j);
+                for(auto& [slot,hash]:part.mesh.tex) {
+                    ImGui::PushID((int)slot);
+                    char label[80]; snprintf(label,sizeof label,"%08X  %016llX",slot,(unsigned long long)hash);
+                    char shader[16],binding[16]; snprintf(shader,sizeof shader,"%08X",part.mesh.shader); snprintf(binding,sizeof binding,"%08X",slot);
+                    if(ImGui::MenuItem(label,nullptr,false,atlas::Has(hash))) RequestTextureInspector(hash,p.path,shader,binding);
+                    ImGui::PopID();
+                }
+                ImGui::PopID();
+            }
+            ImGui::EndPopup();
+        }
         if (ImGui::IsItemHovered()) { A.hover = p.id; ImGui::SetTooltip("%s\n%s", c ? c->label : "", p.path.c_str()); } ImGui::PopID();
     }
     if (away >= 0) { Remove(away); cover = true; } if (cover) { for (size_t i = A.worn.size(); i--;) if (!A.worn[i].visible && (A.worn[i].place == Top || A.worn[i].place == Bottom || A.worn[i].place == Full || A.worn[i].place == UnderTop || A.worn[i].place == UnderBottom)) Remove(i); Cover(); }

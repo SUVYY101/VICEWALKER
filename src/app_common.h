@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 extern std::vector<std::wstring> g_projectDrops;
+bool RequestTextureInspector(uint64_t hash,const std::string& model="",const std::string& shader="",const std::string& slot="");
 
 #include "imgui.h"
 

@@ -34,6 +34,8 @@
 #include "pres.h"
 #include "world_index.h"
 #include "ttpf.h"
+#include "texture_inspector.h"
+#include "atlas.h"
 #include "app_common.h"
 #include "clothes.h"
 #include "rt_shadow.h"
@@ -184,6 +186,15 @@ struct App {
     // önizleme
     Decoded img; bool hasImg = false; std::string err; GpuTex tex;
     int mipSel = 0, codecSel = 0, swzSel = 0; char customPat[64] = "";
+    int sliceSel = 0, colorView = 0; bool cubeCross=false;
+    float exposure = 0;
+    std::vector<uint16_t> hdr;
+    struct PreviewJob { Archive* ar=nullptr; int index=0, mip=0, generation=0; DecodeOptions options; bool cross=false; };
+    std::mutex previewMutex; std::condition_variable previewCv;
+    PreviewJob pendingPreview; bool previewQuit=false, previewReady=false, previewFit=false;
+    int previewGeneration=0;
+    Decoded previewResult; std::vector<uint16_t> previewHdr; std::string previewError;
+    std::thread previewWorker;
     bool chans[4] = {true, true, true, true}; int bg = 0;
     float zoom = 1, panX = 0, panY = 0; int rot = 0; bool flip = false; bool fitNext = false;
     bool texDirty = false;
@@ -207,6 +218,32 @@ struct App {
     ImFont* mono = nullptr;
 };
 static App A;
+static std::wstring inspectorGpuReport;
+static std::vector<int> inspectorGpuIds;
+static int inspectorGpuStep=0;
+static UINT64 InspectorGpuMemory() {
+    if(!g_dev) return 0;
+    IDXGIDevice* d=nullptr; IDXGIAdapter* a=nullptr; IDXGIAdapter3* a3=nullptr;
+    UINT64 usage=0;
+    if(SUCCEEDED(g_dev->QueryInterface(IID_PPV_ARGS(&d)))) {
+        if(SUCCEEDED(d->GetAdapter(&a)) && SUCCEEDED(a->QueryInterface(IID_PPV_ARGS(&a3)))) {
+            DXGI_QUERY_VIDEO_MEMORY_INFO info{};
+            if(SUCCEEDED(a3->QueryVideoMemoryInfo(0,DXGI_MEMORY_SEGMENT_GROUP_LOCAL,&info))) usage=info.CurrentUsage;
+        }
+    }
+    if(a3) a3->Release(); if(a) a->Release(); if(d) d->Release(); return usage;
+}
+static std::wstring inspectorPath;
+static int inspectorIndex=-1;
+static std::string inspectorModel,inspectorShader,inspectorSlot;
+static std::string activeModel,activeShader,activeSlot;
+bool RequestTextureInspector(uint64_t hash,const std::string& model,const std::string& shader,const std::string& slot) {
+    if(!atlas::Locate(hash,inspectorPath,inspectorIndex)) return false;
+    inspectorModel=model; inspectorShader=shader; inspectorSlot=slot; return true;
+}
+#ifdef TTPF_HAVE_BCPACK
+extern "C" int bcpack_bc6h_half(const uint8_t*,size_t,size_t,size_t,size_t,size_t,int,uint16_t*,size_t);
+#endif
 ImFont* MonoFont() { return A.mono; }
 
 static Archive* CurArchive() { return (A.cur >= 0 && A.files[A.cur]->archive) ? A.files[A.cur]->archive.get() : nullptr; }
@@ -235,6 +272,9 @@ static void WorkerLoop() {
     }
 }
 static void ResetThumbs() {
+    { std::lock_guard<std::mutex> l(A.previewMutex); ++A.previewGeneration; A.pendingPreview.ar=nullptr; A.previewReady=false;
+      A.previewResult=Decoded(); std::vector<uint16_t>().swap(A.previewHdr); }
+    A.img=Decoded(); std::vector<uint16_t>().swap(A.hdr);
     std::lock_guard<std::mutex> l(A.qMutex);
     A.gen++; A.queue.clear(); A.results.clear();
     for (auto& [k, t] : A.thumbs) t.tex.Release();
@@ -291,6 +331,7 @@ static void AddPaths(const std::vector<std::wstring>& paths) {
 
 static void SelectFile(int i) {
     if (i == A.cur) return;
+    activeModel.clear(); activeShader.clear(); activeSlot.clear();
     A.cur = i; A.sel = -1; A.hasImg = false; A.err.clear(); A.tex.Release(); A.rowsDirty = true; A.hexDirty = true;
     ResetThumbs();
 }
@@ -330,7 +371,21 @@ static void RebuildRows() {
     A.rowsDirty = false;
 }
 
-// ---- çözme ----
+// Build display values without changing the decoded source or DDS blocks.
+static void PreviewSample(size_t i,uint8_t* sample) {
+    const uint8_t* s=&A.img.rgba[i*4]; memcpy(sample,s,4);
+    if(A.hdr.size()==(size_t)A.img.width*A.img.height*3) {
+        for(int c=0;c<3;c++) sample[c]=texture_inspector::HdrDisplay(texture_inspector::Half(A.hdr[i*3+c]),A.exposure);
+        sample[3]=255;
+    } else if(A.colorView==1) {
+        for(int c=0;c<3;c++) sample[c]=texture_inspector::LinearDisplay(s[c]);
+    } else if(A.colorView==2) {
+        float x=s[0]/127.5f-1.f,y=s[1]/127.5f-1.f;
+        sample[2]=(uint8_t)(127.5f*(1.f+sqrtf(std::max(0.f,1.f-x*x-y*y))));
+    } else if(A.colorView==3) {
+        for(int c=0;c<3;c++) sample[c]=texture_inspector::SrgbToLinear(s[c]);
+    }
+}
 static void UploadDisplay() {
     A.texDirty = false;
     if (!A.hasImg) { A.tex.Release(); return; }
@@ -339,11 +394,76 @@ static void UploadDisplay() {
     int on = A.chans[0] + A.chans[1] + A.chans[2] + A.chans[3];
     int only = -1; if (on == 1) for (int c = 0; c < 4; c++) if (A.chans[c]) only = c;
     for (size_t i = 0; i < n; i++) {
-        const uint8_t* s = &src[i * 4]; uint8_t* d = &out[i * 4];
+        uint8_t sample[4]; PreviewSample(i,sample); const uint8_t* s=sample; uint8_t* d=&out[i*4];
         if (only >= 0) { d[0] = d[1] = d[2] = s[only]; d[3] = 255; continue; }
         d[0] = A.chans[0] ? s[0] : 0; d[1] = A.chans[1] ? s[1] : 0; d[2] = A.chans[2] ? s[2] : 0; d[3] = A.chans[3] ? s[3] : 255;
     }
     A.tex.Upload(out.data(), A.img.width, A.img.height);
+}
+static void PreviewLoop() {
+    for (;;) {
+        App::PreviewJob job;
+        { std::unique_lock<std::mutex> l(A.previewMutex);
+          A.previewCv.wait(l,[]{ return A.previewQuit || A.pendingPreview.ar; });
+          if(A.previewQuit) return;
+          job=std::move(A.pendingPreview); A.pendingPreview.ar=nullptr; }
+        Decoded d; std::vector<uint16_t> hdr; std::string error;
+        try {
+            const auto& texture=job.ar->textures.at(job.index);
+            d=job.ar->DecodeMip(texture,job.mip,job.options);
+#ifdef TTPF_HAVE_BCPACK
+            if(d.codec==Codec::BC6H) {
+                hdr.resize((size_t)d.width*d.height*3);
+                size_t bw=(d.width+3)/4,bh=(d.height+3)/4;
+                if(bcpack_bc6h_half(d.blocks.data(),d.blocks.size(),bw,bh,d.width,d.height,
+                    job.ar->textures[job.index].dxgi==96,hdr.data(),hdr.size())!=0) hdr.clear();
+            }
+#endif
+            if(job.cross) {
+                const int w=d.width,h=d.height;
+                if((uint64_t)w*h*12>16ull*1024*1024) throw std::runtime_error("Cube cross exceeds preview limit");
+                std::vector<uint8_t> cross((size_t)w*h*12*4);
+                std::vector<uint16_t> crossHdr;
+                if(!hdr.empty()) crossHdr.resize((size_t)w*h*12*3);
+                const int xy[6][2]={{2,1},{0,1},{1,0},{1,2},{1,1},{3,1}};
+                for(int face=0;face<6;face++) {
+                    job.options.slice=face;
+                    auto f=job.ar->DecodeMip(texture,job.mip,job.options);
+                    if(f.width!=w||f.height!=h) throw std::runtime_error("Invalid cube face size");
+                    std::vector<uint16_t> faceHdr;
+#ifdef TTPF_HAVE_BCPACK
+                    if(!crossHdr.empty()) {
+                        faceHdr.resize((size_t)w*h*3);
+                        if(bcpack_bc6h_half(f.blocks.data(),f.blocks.size(),(w+3)/4,(h+3)/4,w,h,
+                            texture.dxgi==96,faceHdr.data(),faceHdr.size())!=0) throw std::runtime_error("HDR face decode failed");
+                    }
+#endif
+                    for(int y=0;y<h;y++) {
+                        size_t dst=((size_t)(xy[face][1]*h+y)*w*4+xy[face][0]*w);
+                        memcpy(cross.data()+dst*4,f.rgba.data()+(size_t)y*w*4,(size_t)w*4);
+                        if(!faceHdr.empty()) memcpy(crossHdr.data()+dst*3,faceHdr.data()+(size_t)y*w*3,(size_t)w*3*sizeof(uint16_t));
+                    }
+                }
+                d.width=w*4; d.height=h*3; d.rgba=std::move(cross); hdr=std::move(crossHdr);
+            }
+        } catch(const std::exception& e) { error=e.what(); }
+        { std::lock_guard<std::mutex> l(A.previewMutex);
+          if(job.generation==A.previewGeneration) {
+              A.previewResult=std::move(d); A.previewHdr=std::move(hdr);
+              A.previewError=std::move(error); A.previewReady=true;
+          } }
+    }
+}
+static void PumpPreview() {
+    Decoded d; std::vector<uint16_t> hdr; std::string error; bool fit;
+    { std::lock_guard<std::mutex> l(A.previewMutex);
+      if(!A.previewReady) return;
+      d=std::move(A.previewResult); hdr=std::move(A.previewHdr);
+      error=std::move(A.previewError); fit=A.previewFit; A.previewReady=false; }
+    A.img=std::move(d); A.hdr=std::move(hdr); A.err=std::move(error);
+    A.hasImg=A.err.empty() && !A.img.rgba.empty();
+    if(A.hasImg) { strncpy_s(A.customPat,A.img.pattern.c_str(),_TRUNCATE); A.texDirty=true; }
+    if(fit) A.fitNext=true;
 }
 static void DecodeCurrent(bool fit) {
     Archive* ar = CurArchive();
@@ -352,21 +472,65 @@ static void DecodeCurrent(bool fit) {
     DecodeOptions o;
     static const Codec codecs[] = {Codec::BC1, Codec::BC3, Codec::BC4, Codec::BC5, Codec::BC7};
     if (A.codecSel > 0) { o.codecOverride = true; o.codec = codecs[A.codecSel - 1]; }
-    o.swizzle = A.swzSel; o.pattern = A.customPat;
+    o.swizzle = A.swzSel; o.pattern = A.customPat; o.slice=A.sliceSel; o.normalZ=false;
+    { std::lock_guard<std::mutex> l(A.previewMutex);
+      ++A.previewGeneration; A.pendingPreview.ar=nullptr; A.previewReady=false;
+      A.previewResult=Decoded(); std::vector<uint16_t>().swap(A.previewHdr); }
+    A.img=Decoded(); A.hasImg=false; std::vector<uint16_t>().swap(A.hdr); A.err.clear(); A.tex.Release();
     try {
-        A.img = ar->DecodeMip(t, A.mipSel, o);
-        A.hasImg = true; A.err.clear();
-        if (A.swzSel != 2) strncpy_s(A.customPat, A.img.pattern.c_str(), _TRUNCATE);
+        A.img.mips=ar->MipLayout(t,o.codecOverride?o.codec:ar->ResolveCodec(t));
+        std::lock_guard<std::mutex> l(A.previewMutex);
+        A.pendingPreview={ar,A.sel,A.mipSel,A.previewGeneration,std::move(o),A.cubeCross && t.bTop>8 && t.bTop<16 && t.arraySize==6};
+        A.previewReady=false; A.previewFit=fit; A.previewCv.notify_one();
     } catch (std::exception& e) {
         A.hasImg = false; A.err = e.what(); A.img.rgba.clear();
-        try { if (A.img.mips.empty()) A.img.mips = ar->MipLayout(t, o.codecOverride ? o.codec : t.guess); } catch (...) {}
     }
-    UploadDisplay();
-    if (fit) A.fitNext = true;
 }
 static void SelectTex(int idx) {
-    A.sel = idx; A.mipSel = 0; A.codecSel = 0; A.hexSrc = -2; A.hexDirty = true; A.img = Decoded(); A.scrollToSel = true;
+    activeModel.clear(); activeShader.clear(); activeSlot.clear();
+    A.sel = idx; A.mipSel = 0; A.sliceSel=0; A.cubeCross=false; A.codecSel = 0; A.hexSrc = -2; A.hexDirty = true; A.img = Decoded(); A.scrollToSel = true;
     DecodeCurrent(true);
+}
+static void InspectorGpuSmoke() {
+    if(inspectorGpuReport.empty()) return;
+    auto* ar=CurArchive();
+    if(!ar) { PostQuitMessage(1); return; }
+    static DWORD started=GetTickCount();
+    static UINT64 peak=0;
+    static bool released=true;
+    if(GetTickCount()-started>90000) {
+        std::ofstream{fs::path(inspectorGpuReport)}<<"FAIL timeout\n";
+        PostQuitMessage(1); return;
+    }
+    if(inspectorGpuIds.empty()) {
+        for(auto& t:ar->textures) if(t.supported && t.arraySize==1 && t.width>=512 && t.height>=512 && t.width<=2048 && t.height<=2048)
+            inspectorGpuIds.push_back(t.index);
+        std::stable_sort(inspectorGpuIds.begin(),inspectorGpuIds.end(),[&](int a,int b) {
+            return (int64_t)ar->textures[a].width*ar->textures[a].height >
+                   (int64_t)ar->textures[b].width*ar->textures[b].height;
+        });
+        if(inspectorGpuIds.size()>3) inspectorGpuIds.resize(3);
+        if(inspectorGpuIds.size()<2) {
+            std::ofstream{fs::path(inspectorGpuReport)}<<"FAIL insufficient textures\n";
+            PostQuitMessage(1); return;
+        }
+        SelectTex(inspectorGpuIds[0]); return;
+    }
+    if(!A.hasImg || !A.tex.srv) return;
+    peak=std::max(peak,InspectorGpuMemory());
+    if(++inspectorGpuStep<9) {
+        SelectTex(inspectorGpuIds[inspectorGpuStep%inspectorGpuIds.size()]);
+        released &= A.tex.srv==nullptr && A.img.rgba.empty();
+        return;
+    }
+    A.tex.Release(); A.hasImg=false; ResetThumbs(); g_ctx->Flush();
+    released &= A.tex.srv==nullptr && A.img.rgba.capacity()==0;
+    std::ofstream out{fs::path(inspectorGpuReport)};
+    out<<"gpu_resource_release="<<(released?"PASS":"FAIL")<<" switches="<<inspectorGpuStep-1
+       <<" peak_process_local_bytes="<<peak<<" after_release_bytes="<<InspectorGpuMemory();
+    for(int id:inspectorGpuIds) out<<" texture="<<ar->textures[id].width<<"x"<<ar->textures[id].height;
+    out<<"\n";
+    inspectorGpuReport.clear(); PostQuitMessage(released?0:1);
 }
 
 // Ekranda görünen (döndürülmüş/çevrilmiş, kanal maskeli) görüntüyü üretir
@@ -379,7 +543,8 @@ static std::vector<uint8_t> DisplayedRGBA(int& W, int& H) {
     for (int v = 0; v < H; v++) for (int u0 = 0; u0 < W; u0++) {
         int u = A.flip ? W - 1 - u0 : u0, x, y;
         switch (A.rot) { case 1: x = v; y = h - 1 - u; break; case 2: x = w - 1 - u; y = h - 1 - v; break; case 3: x = w - 1 - v; y = u; break; default: x = u; y = v; }
-        const uint8_t* s = &A.img.rgba[((size_t)y * w + x) * 4]; uint8_t* d = &out[((size_t)v * W + u0) * 4];
+        uint8_t sample[4]; PreviewSample((size_t)y*w+x,sample);
+        const uint8_t* s=sample; uint8_t* d = &out[((size_t)v * W + u0) * 4];
         if (only >= 0) { d[0] = d[1] = d[2] = s[only]; d[3] = 255; }
         else { d[0] = A.chans[0] ? s[0] : 0; d[1] = A.chans[1] ? s[1] : 0; d[2] = A.chans[2] ? s[2] : 0; d[3] = A.chans[3] ? s[3] : 255; }
     }
@@ -393,6 +558,42 @@ static void ExportPNG() {
     std::wstring p = SavePngDialog(def);
     if (p.empty()) return;
     A.status = SavePNG(p, W, H, px.data()) ? "Saved: " + Utf8(p) : "Could not save PNG.";
+}
+static std::vector<uint8_t> BuildDDS(Archive* ar,const Texture& t) {
+    const bool cube=t.bTop>8 && t.bTop<16 && t.arraySize==6;
+    const bool compressed=t.guess!=Codec::Raw;
+    int bytes=compressed?BlockBytes(t.guess):RawBytes(t.dxgi);
+    if(bytes<=0 || !t.supported) throw std::runtime_error("Unsupported texture");
+        uint64_t row=compressed?((uint64_t)t.width+3)/4*bytes:(uint64_t)t.width*bytes;
+        uint64_t top=row*(compressed?((uint64_t)t.height+3)/4:t.height);
+        if(top>UINT32_MAX || row>UINT32_MAX) throw std::runtime_error("DDS size overflow");
+        auto data=texture_inspector::DdsHeader(t.width,t.height,t.mipCount,t.arraySize,t.dxgi,
+            (uint32_t)top,cube,compressed,(uint32_t)row);
+        DecodeOptions opt; opt.blocksOnly=true;
+        for(int slice=0;slice<t.arraySize;slice++) for(int mip=0;mip<t.mipCount;mip++) {
+            opt.slice=slice; auto d=ar->DecodeMip(t,mip,opt);
+            uint64_t expected=compressed?(uint64_t)((d.width+3)/4)*((d.height+3)/4)*bytes:(uint64_t)d.width*d.height*bytes;
+            if(d.blocks.size()!=expected || data.size()+expected > (1ull<<30))
+                throw std::runtime_error("DDS subresource size invalid or export exceeds 1 GiB");
+            data.insert(data.end(),d.blocks.begin(),d.blocks.end());
+        }
+        return data;
+}
+static void ExportDDS() {
+    Archive* ar=CurArchive(); if(!ar || A.sel<0) return;
+    const Texture& t=ar->textures[A.sel];
+    try {
+        auto data=BuildDDS(ar,t);
+        wchar_t buf[MAX_PATH]; swprintf_s(buf,L"texture_%d.dds",t.index);
+        OPENFILENAMEW dlg={sizeof dlg}; dlg.hwndOwner=g_hwnd; dlg.lpstrFilter=L"DX10 DDS (*.dds)\0*.dds\0";
+        dlg.lpstrFile=buf; dlg.nMaxFile=MAX_PATH; dlg.lpstrDefExt=L"dds";
+        dlg.Flags=OFN_OVERWRITEPROMPT|OFN_NOCHANGEDIR; dlg.lpstrTitle=L"Export native texture blocks";
+        if(!GetSaveFileNameW(&dlg)) return;
+        std::ofstream out(fs::path(buf),std::ios::binary|std::ios::trunc);
+        out.write((const char*)data.data(),(std::streamsize)data.size()); out.close();
+        if(!out) throw std::runtime_error("Could not write DDS");
+        A.status="Saved DDS: "+Utf8(buf);
+    } catch(const std::exception& e) { A.status=std::string("DDS: ")+e.what(); }
 }
 
 // ---- desen arama ----
@@ -530,7 +731,8 @@ static void DrawPreview() {
     char prev[64] = "-";
     if (have && A.mipSel < (int)A.img.mips.size()) snprintf(prev, sizeof prev, "%d: %dx%d", A.mipSel, A.img.mips[A.mipSel].w, A.img.mips[A.mipSel].h);
     if (ImGui::BeginCombo("##mip", prev)) {
-        for (auto& m : A.img.mips) {
+        const auto mips=A.img.mips;
+        for (auto& m : mips) {
             char b[64]; snprintf(b, sizeof b, "%d: %dx%d%s", m.level, m.w, m.h, m.packed ? "  (tail)" : "");
             ImGui::BeginDisabled(m.chunk < 0);
             if (ImGui::Selectable(b, m.level == A.mipSel)) { A.mipSel = m.level; DecodeCurrent(true); }
@@ -538,7 +740,18 @@ static void DrawPreview() {
         }
         ImGui::EndCombo();
     }
-    ImGui::SameLine(); ImGui::TextColored(C_DIM, "Decoder"); ImGui::SameLine(); ImGui::SetNextItemWidth(105);
+    if(have && ar->textures[A.sel].arraySize>1) {
+        const auto& t=ar->textures[A.sel];
+        ImGui::SameLine(); ImGui::SetNextItemWidth(115);
+        if(t.bTop>8 && t.bTop<16 && t.arraySize==6) {
+            const char* faces[]={"+X","-X","+Y","-Y","+Z","-Z"};
+            if(ImGui::Checkbox("Cube cross",&A.cubeCross)) DecodeCurrent(true);
+            ImGui::SameLine(); ImGui::BeginDisabled(A.cubeCross); ImGui::SetNextItemWidth(90);
+            if(ImGui::Combo("Face",&A.sliceSel,faces,6)) DecodeCurrent(true);
+            ImGui::EndDisabled();
+        } else if(ImGui::SliderInt("Slice",&A.sliceSel,0,t.arraySize-1)) DecodeCurrent(true);
+    }
+    ImGui::TextColored(C_DIM, "Decoder"); ImGui::SameLine(); ImGui::SetNextItemWidth(105);
     if (ImGui::Combo("##codec", &A.codecSel, "Auto\0BC1\0BC3\0BC4\0BC5\0BC7\0")) DecodeCurrent(false);
     ImGui::SameLine(); ImGui::TextColored(C_DIM, "Swizzle"); ImGui::SameLine(); ImGui::SetNextItemWidth(120);
     if (ImGui::Combo("##swz", &A.swzSel, "Auto\0None (linear)\0Custom pattern\0")) DecodeCurrent(false);
@@ -557,6 +770,9 @@ static void DrawPreview() {
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) ImGui::SetTooltip("Tries to find the block order by looking at the image.\nThe pattern found is saved for textures of the same size and tile mode.");
 
     // satır 2
+    if(ImGui::SmallButton("RGBA")) { for(bool& c:A.chans) c=true; A.texDirty=true; }
+    ImGui::SameLine(); if(ImGui::SmallButton("RGB")) { A.chans[0]=A.chans[1]=A.chans[2]=true; A.chans[3]=false; A.texDirty=true; }
+    ImGui::SameLine();
     const char* cn[4] = {"R", "G", "B", "A"};
     const ImVec4 cc[4] = {ImVec4(1, .48f, .48f, 1), ImVec4(.48f, 1, .61f, 1), ImVec4(.48f, .72f, 1, 1), ImVec4(1, 1, 1, 1)};
     for (int c = 0; c < 4; c++) {
@@ -572,7 +788,13 @@ static void DrawPreview() {
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("Click: toggle channel\nShift+click: show only this channel as grayscale");
     }
     ImGui::SameLine(); ImGui::SetNextItemWidth(85); ImGui::Combo("##bg", &A.bg, "Checker\0Black\0Gray\0White\0");
-    ImGui::SameLine(0, 14);
+    ImGui::SameLine(); ImGui::SetNextItemWidth(125);
+    if(ImGui::Combo("##colorview",&A.colorView,"Stored values\0Linear to sRGB\0Normal XY\0sRGB to linear\0")) A.texDirty=true;
+    if(!A.hdr.empty()) {
+        ImGui::SetNextItemWidth(160);
+        if(ImGui::SliderFloat("HDR exposure",&A.exposure,-12,12,"%.1f EV")) A.texDirty=true;
+    }
+    ImGui::NewLine();
     bool zoomOut = ImGui::Button("-"); ImGui::SameLine(0, 3);
     ImGui::AlignTextToFramePadding(); ImGui::Text("%4d%%", (int)std::lround(A.zoom * 100)); ImGui::SameLine(0, 3);
     bool zoomIn = ImGui::Button("+"); ImGui::SameLine();
@@ -580,7 +802,8 @@ static void DrawPreview() {
     bool one = ImGui::Button("1:1"); ImGui::SameLine();
     if (ImGui::Button("Rotate")) { A.rot = (A.rot + 1) % 4; A.fitNext = true; } ImGui::SameLine();
     if (ImGui::Button(A.flip ? "Flip *" : "Flip")) A.flip = !A.flip; ImGui::SameLine(0, 14);
-    ImGui::BeginDisabled(!A.hasImg); if (ImGui::Button("Save PNG")) ExportPNG(); ImGui::EndDisabled();
+    ImGui::BeginDisabled(!A.hasImg); if (ImGui::Button("Save PNG")) ExportPNG();
+    ImGui::SameLine(); if(ImGui::Button("Save DDS")) ExportDDS(); ImGui::EndDisabled();
     ImGui::EndDisabled();
     if (A.texDirty) UploadDisplay();
 
@@ -608,7 +831,7 @@ static void DrawPreview() {
     float dw = (float)(r90 ? A.img.height : A.img.width), dh = (float)(r90 ? A.img.width : A.img.height);
     if (A.hasImg && A.tex.srv) {
         if (A.fitNext) {
-            A.zoom = std::min(1.0f, std::min((sz.x - 20) / dw, (sz.y - 20) / dh));
+            A.zoom = std::min(64.0f, std::min((sz.x - 20) / dw, (sz.y - 20) / dh));
             if (A.zoom <= 0) A.zoom = 1;
             A.panX = (sz.x - dw * A.zoom) / 2; A.panY = (sz.y - dh * A.zoom) / 2; A.fitNext = false;
         }
@@ -652,8 +875,13 @@ static void DrawPreview() {
                 if (A.flip) u = W - 1 - u;
                 int x, y;
                 switch (A.rot) { case 1: x = v; y = h - 1 - u; break; case 2: x = w - 1 - u; y = h - 1 - v; break; case 3: x = w - 1 - v; y = u; break; default: x = u; y = v; }
-                const uint8_t* px = &A.img.rgba[((size_t)y * w + x) * 4];
-                char b2[96]; snprintf(b2, sizeof b2, "x %d  y %d   R %d  G %d  B %d  A %d", x, y, px[0], px[1], px[2], px[3]);
+                size_t pos=(size_t)y*w+x;
+                const uint8_t* px = &A.img.rgba[pos*4];
+                char b2[160];
+                if(A.hdr.size()==(size_t)w*h*3)
+                    snprintf(b2,sizeof b2,"x %d y %d  HDR %.4g %.4g %.4g",x,y,
+                        texture_inspector::Half(A.hdr[pos*3]),texture_inspector::Half(A.hdr[pos*3+1]),texture_inspector::Half(A.hdr[pos*3+2]));
+                else snprintf(b2,sizeof b2,"x %d y %d  R %d G %d B %d A %d",x,y,px[0],px[1],px[2],px[3]);
                 ImVec2 ts = ImGui::CalcTextSize(b2);
                 ImVec2 q(p0.x + sz.x - ts.x - 14, p0.y + sz.y - ts.y - 12);
                 dl->AddRectFilled(ImVec2(q.x - 6, q.y - 4), ImVec2(q.x + ts.x + 6, q.y + ts.y + 4), IM_COL32(0, 0, 0, 190), 4);
@@ -857,6 +1085,11 @@ static void DrawRight() {
     const Texture& t = ar->textures[A.sel];
     char title[48]; snprintf(title, sizeof title, "TEXTURE #%d", t.index);
     SectionTitle(title);
+    if(!activeModel.empty() || !activeShader.empty()) {
+        ImGui::TextWrapped("Opened from: %s",activeModel.c_str());
+        ImGui::Text("Shader %s",activeShader.c_str());
+        ImGui::Text("Binding %s",activeSlot.c_str());
+    }
     if (ImGui::BeginTable("info", 2, ImGuiTableFlags_SizingFixedFit)) {
         ImGui::TableSetupColumn("k", 0, 112); ImGui::TableSetupColumn("v", ImGuiTableColumnFlags_WidthStretch);
         KV("Size", "%d x %d", t.width, t.height);
@@ -872,6 +1105,14 @@ static void DrawRight() {
         KV("Tile mode", "%d  (%s)", t.bTop, t.bTop == 0 ? "64 KB tiles" : t.bTop <= 3 ? "4 KB tiles" : "cube/other");
         KV("Mip count", "%d  (%d non-tail + %d)", t.mipCount, t.nonTail, t.aTop);
         if (t.arraySize > 1) KV("Array size", "%d", t.arraySize);
+        uint64_t total=0;
+        for(int i=0;i<t.mipCount;i++) {
+            uint64_t w=std::max(1,t.width>>i),h=std::max(1,t.height>>i);
+            total+=(t.guess==Codec::Raw?w*h*RawBytes(t.dxgi):((w+3)/4)*((h+3)/4)*BlockBytes(t.guess))*t.arraySize;
+        }
+        KV("Block/texel size","%s",FmtBytes(total).c_str());
+        KV("Subresource","Mip %d, slice %d",A.mipSel,A.sliceSel);
+        KV("Channel meaning","Unknown without shader mapping");
         KV("Hash", "%s", Hex(t.hash, 16).c_str());
         KV("Virtual page", "%s  (x 4 KB)", Hex(t.vpage).c_str());
         ImGui::EndTable();
@@ -927,8 +1168,21 @@ static void DrawRight() {
 }
 
 // ============================================================ ana çerçeve
+static void ProcessInspectorRequest() {
+    if(inspectorIndex>=0) {
+        int index=inspectorIndex; inspectorIndex=-1;
+        AddPaths({inspectorPath});
+        if(CurArchive() && index<(int)CurArchive()->textures.size()) {
+            g_rpf9=g_world=g_model=g_clothes=g_vehicles=false;
+            SelectTex(index); A.forceTab=TAB_PREVIEW;
+            activeModel=inspectorModel; activeShader=inspectorShader; activeSlot=inspectorSlot;
+        } else A.status="Texture index could not be opened.";
+    }
+}
 static void DrawFrame() {
     ImGuiIO& io = ImGui::GetIO();
+    PumpPreview();
+    ProcessInspectorRequest();
     PollFind();
     if (!g_dropped.empty()) {
         auto d = std::move(g_dropped); g_dropped.clear();
@@ -1155,6 +1409,100 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
     std::wstring clothesOf, clothesOutfit, clothesWear, clothesCam, clothesSave; std::wstring modelName, modelCam, modelSign; int modelLod = 0; bool modelStandins = false;
     for (int i = 1; i < argc; i++) {
         std::wstring a = argv[i];
+        if(a==L"--inspector-gpu-smoke" && i+2<argc) {
+            openPaths.push_back(argv[++i]); inspectorGpuReport=argv[++i]; continue;
+        }
+        if(a==L"--export-dds" && i+3<argc) {
+            try {
+                auto ar=Archive::Open(argv[i+1]); int idx=_wtoi(argv[i+2]);
+                if(idx<0 || idx>=(int)ar->textures.size()) return 2;
+                auto bytes=BuildDDS(ar.get(),ar->textures[idx]);
+                std::ofstream out(fs::path(argv[i+3]),std::ios::binary|std::ios::trunc);
+                out.write((const char*)bytes.data(),(std::streamsize)bytes.size()); out.close();
+                return out?0:1;
+            } catch(...) { return 1; }
+        }
+        if(a==L"--inspector-hdr-smoke" && i+3<argc) {
+            std::ofstream report(fs::path(argv[i+3]),std::ios::binary);
+            try {
+                auto ar=Archive::Open(argv[i+1]); int idx=_wtoi(argv[i+2]);
+                if(idx<0 || idx>=(int)ar->textures.size() || ar->textures[idx].guess!=Codec::BC6H)
+                    throw std::runtime_error("Expected BC6H texture");
+                DecodeOptions o; o.normalZ=false; A.img=ar->DecodeMip(ar->textures[idx],0,o);
+#ifdef TTPF_HAVE_BCPACK
+                size_t n=(size_t)A.img.width*A.img.height; A.hdr.resize(n*3);
+                if(bcpack_bc6h_half(A.img.blocks.data(),A.img.blocks.size(),(A.img.width+3)/4,(A.img.height+3)/4,
+                    A.img.width,A.img.height,ar->textures[idx].dxgi==96,A.hdr.data(),A.hdr.size())!=0)
+                    throw std::runtime_error("HDR decode failed");
+                auto before=BuildDDS(ar.get(),ar->textures[idx]); size_t changed=0;
+                for(size_t p=0;p<n;p++) {
+                    uint8_t low[4],high[4]; A.exposure=-4; PreviewSample(p,low); A.exposure=4; PreviewSample(p,high);
+                    if(memcmp(low,high,3)) changed++;
+                }
+                auto after=BuildDDS(ar.get(),ar->textures[idx]);
+                report<<"changed_pixels="<<changed<<" unchanged_dds="<<(before==after)<<"\n";
+                return changed && before==after?0:1;
+#else
+                throw std::runtime_error("BCPack bridge unavailable");
+#endif
+            } catch(const std::exception& e) { report<<"FAIL "<<e.what()<<"\n"; return 1; }
+        }
+        if(a==L"--inspector-navigation" && i+4<argc) {
+            std::ofstream report(fs::path(argv[i+4]),std::ios::binary);
+            try {
+                auto source=Archive::Open(argv[i+2]); int idx=_wtoi(argv[i+3]);
+                if(idx<0 || idx>=(int)source->textures.size() || !source->textures[idx].hash)
+                    throw std::runtime_error("Expected indexed texture hash");
+                uint64_t hash=source->textures[idx].hash;
+                atlas::Start(argv[i+1]); DWORD start=GetTickCount();
+                while(atlas::state()==atlas::Scanning && GetTickCount()-start<120000) Sleep(25);
+                bool ok=atlas::state()==atlas::Ready;
+                for(const char* context:{"Vehicles","Clothes","Model"}) {
+                    bool pass=ok && RequestTextureInspector(hash,context,"test shader","test slot");
+                    if(pass) { ProcessInspectorRequest(); pass=CurArchive() && A.sel>=0 &&
+                        CurArchive()->textures[A.sel].hash==hash && activeModel==context; }
+                    report<<context<<"="<<(pass?"PASS":"FAIL")<<"\n"; ok &= pass;
+                }
+                atlas::Shutdown(); return ok?0:1;
+            } catch(const std::exception& e) { atlas::Shutdown(); report<<"FAIL "<<e.what()<<"\n"; return 1; }
+        }
+        if(a==L"--inspector-smoke" && i+2<argc) {
+            std::ofstream report(fs::path(argv[i+2]),std::ios::binary);
+            try {
+                AddPaths({argv[i+1]}); auto* ar=CurArchive();
+                if(!ar) throw std::runtime_error("Cannot open archive");
+                std::vector<int> ids;
+                for(auto& t:ar->textures) if(t.supported && t.width>=64 && t.height>=64 && t.width<=1024 && t.height<=1024) {
+                    ids.push_back(t.index); if(ids.size()==4) break;
+                }
+                if(ids.size()<2) throw std::runtime_error("Not enough supported textures");
+                A.previewWorker=std::thread(PreviewLoop);
+                for(int n=0;n<40;n++) { SelectTex(ids[n%ids.size()]); Sleep(2); }
+                DWORD start=GetTickCount(); bool ready=false;
+                while(GetTickCount()-start<60000) {
+                    PumpPreview(); if(A.hasImg || !A.err.empty()) { ready=true; break; } Sleep(10);
+                }
+                int last=ids.back(); DecodeOptions opt; opt.normalZ=false;
+                auto expected=ar->DecodeMip(ar->textures[last],0,opt);
+                bool same=ready && A.sel==last && A.img.rgba==expected.rgba && A.img.blocks==expected.blocks;
+                report<<"rapid_switch="<<(same?"PASS":"FAIL")<<" final="<<A.sel<<" expected="<<last<<"\n";
+                auto before=BuildDDS(ar,ar->textures[last]);
+                A.exposure=4; auto after=BuildDDS(ar,ar->textures[last]);
+                bool identical=before==after;
+                report<<"dds_preview_independence="<<(identical?"PASS":"FAIL")<<" bytes="<<before.size()<<"\n";
+                { std::lock_guard<std::mutex> l(A.previewMutex); A.previewQuit=true; } A.previewCv.notify_all();
+                A.previewWorker.join();
+                ResetThumbs();
+                bool released=A.img.rgba.capacity()==0 && A.img.blocks.capacity()==0 && A.hdr.capacity()==0;
+                report<<"preview_cpu_buffers_released="<<(released?"PASS":"FAIL")<<"\n";
+                return same && identical && released?0:1;
+            } catch(const std::exception& e) {
+                report<<"FAIL "<<e.what()<<"\n";
+                { std::lock_guard<std::mutex> l(A.previewMutex); A.previewQuit=true; } A.previewCv.notify_all();
+                if(A.previewWorker.joinable()) A.previewWorker.join();
+                return 1;
+            }
+        }
         if (a == L"--select" && i + 1 < argc) argSel = _wtoi(argv[++i]);
         else if (a == L"--mip" && i + 1 < argc) argMip = _wtoi(argv[++i]);
         else if (a == L"--tab" && i + 1 < argc) { std::wstring t = argv[++i]; argTab = t == L"grid" ? 1 : t == L"hex" ? 2 : t == L"struct" ? 3 : 0; }
@@ -1213,6 +1561,39 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
                 std::vector<uint32_t> want; if (const char* w = getenv("TTPF_MODS")) for (const char* p = w; *p;) { char* e; want.push_back(strtoul(p, &e, 10)); p = *e ? e + 1 : e; }
                 json::Write(timecycle_files::Modifiers(f, argv[i + 2], want), t); o << "MODS\t" << t << "\n"; return 0;
             } catch (std::exception& e) { o << "FAILED\t" << e.what() << "\n"; return 1; }
+        }
+        else if ((a==L"--import-decoded-toc" && i+5<argc) || (a==L"--check-decoded-toc" && i+4<argc)) {
+            bool importing=a==L"--import-decoded-toc";
+            std::ofstream out(fs::path(argv[i+(importing?5:4)]),std::ios::binary);
+            try {
+                rpf9::Archives archives; archives.Open(argv[i+1],NativeMeshes::TocDir());
+                std::string archive=ttpf::Utf8(argv[i+2]);
+                uint64_t base=_wcstoui64(argv[i+3],nullptr,16);
+                if(importing) archives.ImportDecodedColumns(archive,base,argv[i+4]);
+                auto s=archives.InspectColumns(archive,base);
+                out<<"entries="<<s.entries<<" names64="<<s.names<<" joaat32="<<s.joaats
+                   <<" ambiguousNames="<<s.ambiguousNames<<" ambiguousJoaats="<<s.ambiguousJoaats<<"\n";
+            } catch(const std::exception& e) { out<<"Error: "<<e.what()<<"\n"; return 1; }
+            return out?0:1;
+        }
+        else if (a == L"--vehicle-material-check" && i + 2 < argc) {
+            const std::filesystem::path openvi = getenv("OPENVI_DIR") ? _wgetenv(L"OPENVI_DIR") : L"../OpenVI", home = _wgetenv(L"USERPROFILE");
+            world_index::Paths paths{argv[i+1],NativeMeshes::TocDir(),(openvi / L"data" / L"rpf9_names.tsv").wstring(),(home / L".cache" / L"openvi" / L"world").wstring()};
+            std::ofstream out(std::filesystem::path(argv[i+2]),std::ios::binary);
+            try {
+                rpf9::Archives archives; archives.Open(paths.game,paths.toc);
+                special::Special metadata(archives,paths);
+                for(const char* name:{"carbonizzare","buffalo6","toros","akane","coquette4","italirsx"}) {
+                    auto m=metadata.Materials(name);
+                    out<<name<<": "<<m->status<<" variation="<<std::hex<<m->variation<<std::dec<<" tables="<<m->tables.size()<<"\n";
+                    for(size_t t=0;t<m->tables.size();++t) {
+                        size_t resolved=0, paint=0, fixed=0;
+                        for(auto& slot:m->tables[t]) { resolved+=slot.found; paint+=slot.found && slot.kind==1; fixed+=slot.found && slot.kind==3; }
+                        out<<"  table "<<t<<" slots="<<m->tables[t].size()<<" resolved="<<resolved<<" kind1="<<paint<<" kind3="<<fixed<<"\n";
+                    }
+                }
+            } catch(const std::exception& e) { out<<"Error: "<<e.what()<<"\n"; return 1; }
+            return out?0:1;
         }
         else if ((a == L"--native-check" || a == L"--service-check") && i + 3 < argc) {      // <game> <list> <folder> [threads]
             const std::filesystem::path openvi = getenv("OPENVI_DIR") ? _wgetenv(L"OPENVI_DIR") : L"../OpenVI", home = _wgetenv(L"USERPROFILE");
@@ -1283,6 +1664,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
     if (GetFileAttributesW(L"C:\\Windows\\Fonts\\consola.ttf") != INVALID_FILE_ATTRIBUTES) A.mono = io.Fonts->AddFontFromFileTTF("C:\\Windows\\Fonts\\consola.ttf");
 
     A.worker = std::thread(WorkerLoop);
+    A.previewWorker = std::thread(PreviewLoop);
     if (!openPaths.empty()) AddPaths(openPaths);
     if (argSel >= 0 && CurArchive() && argSel < (int)CurArchive()->textures.size()) {
         SelectTex(argSel);
@@ -1310,6 +1692,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
         static const float film = getenv("TTPF_FILM") ? (float)atof(getenv("TTPF_FILM")) : 0; const int kTakes = 6; static bool rolling = false;
         if (film > 0 && rolling) ImGui::GetIO().DeltaTime = frame >= captureFrames - kTakes ? 1 / film / kTakes : 1e-5f;
         ImGui::NewFrame();
+        InspectorGpuSmoke();
         DrawFrame();
         QueryPerformanceCounter(&tk[2]);
         PERF("after");
@@ -1349,6 +1732,8 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
     Rpf9Shutdown();
     { std::lock_guard<std::mutex> l(A.qMutex); A.quit = true; } A.qCv.notify_all();
     if (A.worker.joinable()) A.worker.join();
+    { std::lock_guard<std::mutex> l(A.previewMutex); A.previewQuit=true; } A.previewCv.notify_all();
+    if(A.previewWorker.joinable()) A.previewWorker.join();
     A.findCancel = true; if (A.finder.joinable()) A.finder.join();
     A.tex.Release(); for (auto& [k, t] : A.thumbs) t.tex.Release();
     ImGui_ImplDX11_Shutdown(); ImGui_ImplWin32_Shutdown(); ImGui::DestroyContext();

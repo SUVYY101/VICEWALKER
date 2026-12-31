@@ -14,6 +14,8 @@
 #include "imgui.h"
 #include "atlas.h"
 #include "world_view.h"
+#include "app_common.h"
+#include "preview_hdr.h"
 #include <unordered_set>
 #include "grade.h"
 #include "perf.h"
@@ -169,6 +171,29 @@ cbuffer A : register(b4) { float4 aSun; float4 aAmb[4]; float4 aFog; float4 aRay
     float4 aSunDir; float4 aMoonDir; float4 aSunDisc; float4 aMoonDisc; float4 aLampGrid; float4 aMore; float4 aCloud; float4 aWet; float4 aRoof; float4 aWet2; row_major float4x4 aPast; };
 Texture2D cloudShade : register(t34);           // clouds.cpp
 Texture2D skyTex : register(t28);
+Texture2D showEnv : register(t55);
+cbuffer Show : register(b7) { float4 showK; float4 showFloor; float4 showSize; };
+float3 ShowSample(float3 d, float level) {
+    float c=cos(showK.z), s=sin(showK.z);
+    d.xy=mul(d.xy,float2x2(c,-s,s,c));
+    float u=atan2(d.y,d.x)*0.15915494+0.5;
+    float v=acos(clamp(d.z,-1,1))*0.31830989;
+    float lo=floor(clamp(level,0,6)), hi=min(lo+1,6);
+    float y=(0.5+v*31)/32;
+    return lerp(showEnv.SampleLevel(smp,float2(frac(u), (lo+y)/7),0).rgb,
+                showEnv.SampleLevel(smp,float2(frac(u), (hi+y)/7),0).rgb,frac(level));
+}
+float3 ShowLight(float3 r,float rough) {
+    if(showK.w>0.5) return ShowSample(r,rough*5)*showK.y;
+    float c=cos(showK.z), s=sin(showK.z); r.xy=mul(r.xy,float2x2(c,-s,s,c));
+    if(showK.x==2) return lerp(float3(.13,.12,.10),float3(.45,.63,.88),smoothstep(-.25,.35,r.z))*showK.y;
+    float strip=pow(saturate(dot(r,normalize(float3(.65,-.4,.65)))),lerp(showK.x==3?95:55,3,rough));
+    float strip2=pow(saturate(dot(r,normalize(float3(-.7,.15,.7)))),lerp(32,2,rough));
+    if(showK.x==3) strip2+=1.2*pow(saturate(dot(r,normalize(float3(.05,.9,.4)))),lerp(65,2,rough));
+    float top=smoothstep(.05-rough,.75+rough,r.z);
+    return (lerp(float3(.12,.13,.16),float3(.42,.46,.53),top)
+        + strip*float3(2.8,2.8,2.8)+strip2*float3(1.3,1.4,1.6))*showK.y;
+}
 Texture2D puddleMap : register(t35);             // rain: where puddles form ("puddle_control") ...
 Texture2D<float> roofs : register(t36);          // ... the heights the drops land on ...
 Texture2DMS<float> pastDepth : register(t37);    // ... and the last picture, which puddles mirror
@@ -188,7 +213,7 @@ void UnderClouds(float3 w) {
 }
 float Hemi(float3 n) { return lerp(0.22, 0.42, n.z * 0.5 + 0.5); }
 // daylight in a room: a stand-in, the same share of the light outside everywhere, from above rather than from below
-float3 Amb(float3 n) { return Studio() ? pow(Hemi(n), 2.2) : room ? dot(aAmb[0].rgb + 0.3 * aSun.rgb, float3(0.2125, 0.7154, 0.0721)) * aMore.y * pow(Hemi(n), 2.2) * float3(12.8, 12.5, 12.1) : max(aAmb[0].rgb + aAmb[1].rgb * n.x + aAmb[2].rgb * n.y + aAmb[3].rgb * n.z, 0); }
+float3 Amb(float3 n) { if(Studio() && showK.x>0 && showK.x!=4 && showK.w>0.5) return ShowSample(n,6)*showK.y; return Studio() ? pow(Hemi(n), 2.2) : room ? dot(aAmb[0].rgb + 0.3 * aSun.rgb, float3(0.2125, 0.7154, 0.0721)) * aMore.y * pow(Hemi(n), 2.2) * float3(12.8, 12.5, 12.1) : max(aAmb[0].rgb + aAmb[1].rgb * n.x + aAmb[2].rgb * n.y + aAmb[3].rgb * n.z, 0); }
 )" GRADE_HLSL R"(
 // The picture is light, exposed, until everything is in it; the gradient and the tone curve come last, once (bloom.cpp), as in the
 // game: glass, haze, water and smoke are laid over light. The model viewer's picture is what the screen shows from the start
@@ -372,6 +397,7 @@ float3 Around(float3 r, float rough, float inside) {
         float3 c = lerp(float3(0.20, 0.195, 0.185), float3(0.52, 0.51, 0.49), smoothstep(0.35 - w, 0.35 + w, r.z));
         return roomLight * lerp(float3(0.09, 0.085, 0.08), c, smoothstep(-0.25 - w, -0.25 + w, r.z));
     }
+    if (Studio() && showK.x > 0 && showK.x != 4) return ShowLight(r,rough);
     if (Studio()) {
         float3 up = lerp(float3(0.27, 0.39, 0.57), float3(0.22, 0.33, 0.50), smoothstep(-0.1, 1, r.z));
         return lerp(float3(0.10, 0.095, 0.085), up, smoothstep(-w, w, r.z));
@@ -1584,6 +1610,26 @@ float mps(SO i) : SV_Target0 {
     return s / 16;
 }
 )";
+const char* kShowHlsl = R"(
+PO showps(SO i) {
+    PO o; o.a=o.n=o.d=0;
+    float3 ray=normalize(aFwd.xyz+aRight.xyz*i.q.x+aUp.xyz*i.q.y);
+    float vign=saturate(1-dot(i.q,i.q)*.22);
+    float3 col=lerp(float3(.055,.064,.08),float3(.15,.17,.20),vign);
+    if(showFloor.w>0.5 && ray.z < -0.0001) {
+        float t=(showFloor.z-cam.z)/ray.z;
+        if(t>0) {
+            float3 p=cam.xyz+ray*t;
+            float2 q=(p.xy-showFloor.xy)/max(showSize.xy,0.001);
+            float fade=1-exp(-t/max(max(showSize.x,showSize.y)*12,0.01));
+            float shadow=exp(-dot(q,q)*2.5);
+            float3 floorCol=lerp(float3(.19,.20,.22),float3(.09,.10,.12),fade)*(1-shadow*(showFloor.w>1.5?.64:0));
+            col=lerp(col,floorCol,smoothstep(0.0,0.12,-ray.z));
+        }
+    }
+    o.c=float4(Bright(col),1); return o;
+}
+)";
 const char* kLineHlsl = GRADE_HLSL R"(
 cbuffer C : register(b0) { row_major float4x4 viewProj; float4 cam; float4 sun; float4 params; float4 sky; };
 struct VI { float3 p : POSITION; float4 c : COLOR; };
@@ -1683,6 +1729,11 @@ bool WorldView::CreatePipeline() {
         dev_->CreatePixelShader(psb->GetBufferPointer(), psb->GetBufferSize(), nullptr, (ID3D11PixelShader**)&foliagePs_);
         psb->Release();
     }
+    if (Compile((std::string(kHlsl)+kSkyHlsl+kShowHlsl).c_str(),"showps","ps_4_1",&psb)) {
+        dev_->CreatePixelShader(psb->GetBufferPointer(),psb->GetBufferSize(),nullptr,(ID3D11PixelShader**)&showPs_); psb->Release();
+    }
+    { D3D11_BUFFER_DESC d={}; d.ByteWidth=48; d.BindFlags=D3D11_BIND_CONSTANT_BUFFER;
+      dev_->CreateBuffer(&d,nullptr,(ID3D11Buffer**)&showCb_); }
     if (Compile((std::string(kHlsl) + kSkyHlsl).c_str(), "skyvs", "vs_4_0", &vsb)) {
         dev_->CreateVertexShader(vsb->GetBufferPointer(), vsb->GetBufferSize(), nullptr, (ID3D11VertexShader**)&skyVs_);
         vsb->Release();
@@ -2093,6 +2144,10 @@ void WorldView::Shutdown() {
     bloom.Shutdown(); ao.Shutdown(); lamps.Release(); REL(ID3D11PixelShader, meterPs_); REL(ID3D11PixelShader, rtDepthPs_);
     REL(ID3D11PixelShader, imposterPs_); REL(ID3D11VertexShader, imposterVs_);
     REL(ID3D11PixelShader, waterPs_); REL(ID3D11PixelShader, flowPs_); REL(ID3D11PixelShader, partPs_); REL(ID3D11VertexShader, partVs_); REL(ID3D11Buffer, partCb_); REL(ID3D11ShaderResourceView, partSrv_); REL(ID3D11Buffer, partBuf_); partCap_ = 0; REL(ID3D11VertexShader, flowVs_); REL(ID3D11PixelShader, cablePs_); REL(ID3D11VertexShader, cableVs_); REL(ID3D11VertexShader, skyVs_); REL(ID3D11PixelShader, skyPs_); REL(ID3D11Buffer, skyCb_); REL(ID3D11Buffer, gradeCb_); REL(ID3D11ShaderResourceView, skySrv_); REL(ID3D11Texture2D, skyTex_); for (auto& n : noise_) REL(ID3D11ShaderResourceView, n); REL(ID3D11PixelShader, foliagePs_); for (auto& k : kindPs_) REL(ID3D11PixelShader, k); for (auto& w : waterMap_) REL(ID3D11ShaderResourceView, w);
+    for(auto& q:showTiming_) {
+        REL(ID3D11Query,q.disjoint); REL(ID3D11Query,q.start); REL(ID3D11Query,q.end); q.pending=false;
+    }
+    REL(ID3D11PixelShader, showPs_); REL(ID3D11Buffer, showCb_); REL(ID3D11ShaderResourceView, showHdr_);
     REL(ID3D11PixelShader, projectPs_); REL(ID3D11Buffer, projectLightCb_);
     REL(ID3D11VertexShader, vs_); REL(ID3D11PixelShader, ps_); REL(ID3D11InputLayout, layout_); REL(ID3D11Buffer, cb_); REL(ID3D11Buffer, instVb_);
     REL(ID3D11Buffer, waterVb_); REL(ID3D11Buffer, waterIb_); REL(ID3D11Buffer, waterInst_);
@@ -2396,6 +2451,35 @@ void WorldView::Home() {
     float d = std::max(50.0f, ext * 0.45f);
     for (int a = 0; a < 3; a++) cam[a] = c[a] - f[a] * d;
     speed = std::clamp(ext * 0.05f, 20.0f, 400.0f);
+}
+
+bool WorldView::SetShowroomHdr(const std::vector<float>& baked) {
+    if(!dev_ || baked.size()!=preview_hdr::Width*preview_hdr::Height*preview_hdr::Levels*4) return false;
+    D3D11_TEXTURE2D_DESC d={}; d.Width=preview_hdr::Width; d.Height=preview_hdr::Height*preview_hdr::Levels;
+    d.MipLevels=d.ArraySize=1; d.Format=DXGI_FORMAT_R32G32B32A32_FLOAT; d.SampleDesc.Count=1;
+    d.Usage=D3D11_USAGE_IMMUTABLE; d.BindFlags=D3D11_BIND_SHADER_RESOURCE;
+    D3D11_SUBRESOURCE_DATA data={baked.data(),preview_hdr::Width*4*sizeof(float),0};
+    ID3D11Texture2D* t=nullptr; ID3D11ShaderResourceView* v=nullptr;
+    if(SUCCEEDED(dev_->CreateTexture2D(&d,&data,&t))) { dev_->CreateShaderResourceView(t,nullptr,&v); t->Release(); }
+    if(!v) return false;
+    REL(ID3D11ShaderResourceView, showHdr_); showHdr_=v; return true;
+}
+void WorldView::ClearShowroomHdr() { REL(ID3D11ShaderResourceView, showHdr_); }
+bool WorldView::CapturePng(const std::wstring& path) {
+    if(!dev_ || !ctx_ || !resolveTex_ || tw_<1 || th_<1) return false;
+    auto* src=(ID3D11Texture2D*)resolveTex_; auto* ctx=(ID3D11DeviceContext*)ctx_;
+    D3D11_TEXTURE2D_DESC d={}; src->GetDesc(&d);
+    d.Usage=D3D11_USAGE_STAGING; d.BindFlags=0; d.CPUAccessFlags=D3D11_CPU_ACCESS_READ; d.MiscFlags=0;
+    ID3D11Texture2D* stage=nullptr;
+    if(FAILED(dev_->CreateTexture2D(&d,nullptr,&stage))) return false;
+    ctx->CopyResource(stage,src); D3D11_MAPPED_SUBRESOURCE m={};
+    bool ok=false;
+    if(SUCCEEDED(ctx->Map(stage,0,D3D11_MAP_READ,0,&m))) {
+        std::vector<uint8_t> pixels((size_t)tw_*th_*4);
+        for(int y=0;y<th_;++y) memcpy(pixels.data()+(size_t)y*tw_*4,(const uint8_t*)m.pData+(size_t)y*m.RowPitch,tw_*4);
+        ctx->Unmap(stage,0); ok=SavePNG(path,tw_,th_,pixels.data());
+    }
+    stage->Release(); return ok;
 }
 
 void WorldView::Frame(const float* mn, const float* mx, float yawDeg, float pitchDeg) {
@@ -2916,7 +3000,7 @@ void WorldView::Draw(float w, float h, float renderScale, bool eagerPreview) {
     float pickX = (io.MousePos.x - p0.x) / uiW, pickY = (io.MousePos.y - p0.y) / uiH;
     if (orbit) {
         if (active && (ImGui::IsMouseDown(ImGuiMouseButton_Right) || io.KeyShift)) {
-            float px = orbitDist * 2 * tanf(kFov / 2) / uiH;             // metres per pixel at the target
+            float px = orbitDist * 2 * tanf(orbit && showroom.enabled ? showroom.fov*0.00872664626f : kFov/2) / uiH;             // metres per pixel at the target
             float r[3] = {sinf(yaw), -cosf(yaw), 0}, u[3] = {-sinf(pitch) * cosf(yaw), -sinf(pitch) * sinf(yaw), cosf(pitch)};
             for (int a = 0; a < 3; a++) target[a] += (u[a] * io.MouseDelta.y - r[a] * io.MouseDelta.x) * px;
         } else if (active) {
@@ -3060,7 +3144,7 @@ void WorldView::Draw(float w, float h, float renderScale, bool eagerPreview) {
 
     // view
     float at[3] = {cam[0] + f[0], cam[1] + f[1], cam[2] + f[2]}, up[3] = {0, 0, 1};
-    M4 vp = Mul(LookAtRH(cam, at, up), PerspectiveRevRH(kFov, (float)W / H, orbit ? std::clamp(orbitDist * 0.01f, 0.001f, kNear) : kNear, kFar));
+    M4 vp = Mul(LookAtRH(cam, at, up), PerspectiveRevRH(orbit && showroom.enabled ? showroom.fov*0.01745329252f : kFov, (float)W / H, orbit ? std::clamp(orbitDist * 0.01f, 0.001f, kNear) : kNear, kFar));
     float planes[6][4];
     for (int i = 0; i < 6; i++) {
         int col = i / 2; float sgn = (i & 1) ? -1.0f : 1.0f;
@@ -3633,6 +3717,29 @@ void WorldView::Draw(float w, float h, float renderScale, bool eagerPreview) {
     PERF("count");
     EnsureTarget(W, H);
     if (!srv_) return;
+    ShowTiming* showQuery=nullptr;
+    if(orbit && showroom.enabled) {
+        auto& q=showTiming_[showTimingIndex_++ % 4];
+        if(q.pending) {
+            D3D11_QUERY_DATA_TIMESTAMP_DISJOINT d={}; UINT64 a=0,b=0;
+            if(ctx_->GetData((ID3D11Query*)q.disjoint,&d,sizeof d,D3D11_ASYNC_GETDATA_DONOTFLUSH)==S_OK &&
+               ctx_->GetData((ID3D11Query*)q.start,&a,sizeof a,D3D11_ASYNC_GETDATA_DONOTFLUSH)==S_OK &&
+               ctx_->GetData((ID3D11Query*)q.end,&b,sizeof b,D3D11_ASYNC_GETDATA_DONOTFLUSH)==S_OK) {
+                if(!d.Disjoint && d.Frequency && b>=a) showroomGpuMs=(float)((b-a)*1000.0/d.Frequency);
+                q.pending=false;
+            }
+        }
+        if(!q.disjoint) {
+            D3D11_QUERY_DESC d={D3D11_QUERY_TIMESTAMP_DISJOINT,0}, t={D3D11_QUERY_TIMESTAMP,0};
+            dev_->CreateQuery(&d,(ID3D11Query**)&q.disjoint);
+            dev_->CreateQuery(&t,(ID3D11Query**)&q.start);
+            dev_->CreateQuery(&t,(ID3D11Query**)&q.end);
+        }
+        if(!q.pending && q.disjoint && q.start && q.end) {
+            showQuery=&q; ctx_->Begin((ID3D11Query*)q.disjoint); ctx_->End((ID3D11Query*)q.start);
+        }
+    }
+
     struct Lod { uint8_t level; uint16_t change; }; static std::vector<Lod> lods;      // of each of inst
     {   // by model, then by entity: a radix sort, as the pairs' own order
         // key: model 20 bits, level of detail 2, entity 32, how far the change from one level to the next is 10 (0: none; to 511 coming, from 512 going)
@@ -3675,6 +3782,16 @@ void WorldView::Draw(float w, float h, float renderScale, bool eagerPreview) {
     ID3D11RenderTargetView* oldRtv = nullptr; ID3D11DepthStencilView* oldDsv = nullptr;
     ctx->OMGetRenderTargets(1, &oldRtv, &oldDsv);
     UINT nvp = 1; D3D11_VIEWPORT oldVp; ctx->RSGetViewports(&nvp, &oldVp);
+    if(showCb_) {
+        const bool show=orbit && showroom.enabled;
+        float k[12]={show?(float)showroom.lighting:0,show?showroom.intensity:1,show?showroom.rotation*0.01745329252f:0,
+          show && showHdr_?1.f:0.f,(min_[0]+max_[0])*.5f,(min_[1]+max_[1])*.5f,min_[2],
+          show && showroom.floor ? (showroom.shadows?2.f:1.f):0.f,
+          std::max((max_[0]-min_[0])*.65f,.01f),std::max((max_[1]-min_[1])*.65f,.01f),0,0};
+        ctx->UpdateSubresource((ID3D11Buffer*)showCb_,0,nullptr,k,0,0);
+        ctx->PSSetConstantBuffers(7,1,(ID3D11Buffer**)&showCb_);
+        ctx->PSSetShaderResources(55,1,(ID3D11ShaderResourceView**)&showHdr_);
+    }
     const float skyWorld[4] = {0.55f, 0.66f, 0.78f, 1}, skyModel[4] = {0.27f, 0.29f, 0.32f, 1};
     const float* sky = orbit ? skyModel : skyWorld;
     rtActive = rtTargets_ && rtShadows && textured && !wire && !(collisionPass && collision_gpu::Only());
@@ -3763,7 +3880,7 @@ void WorldView::Draw(float w, float h, float renderScale, bool eagerPreview) {
                 lamps.Bind(dev_, ctx, lv, sc.lampGrid);
             } else lamps.lit = 0;
         }
-        float ty = tanf(kFov / 2), u[3] = {-sinf(pitch) * cosf(yaw), -sinf(pitch) * sinf(yaw), cosf(pitch)};
+        float ty = tanf(orbit && showroom.enabled ? showroom.fov*0.00872664626f : kFov/2), u[3] = {-sinf(pitch) * cosf(yaw), -sinf(pitch) * sinf(yaw), cosf(pitch)};
         for (int a = 0; a < 3; a++) { sc.fwd[a] = f[a]; sc.right[a] = rgt[a] * ty * W / H; sc.up[a] = u[a] * ty; }
         cloudy_ = cloudy_ && !orbit; memcpy(ov.right, sc.right, 16); memcpy(ov.up, sc.up, 16); memcpy(ov.fwd, sc.fwd, 16); memcpy(ov.amb, sc.amb, 64);
         if (cloudy_) {
@@ -3855,6 +3972,13 @@ void WorldView::Draw(float w, float h, float renderScale, bool eagerPreview) {
         }
     };
     ctx->PSSetSamplers(0, 1, (ID3D11SamplerState**)&sampler_);
+    if (orbit && showroom.enabled && showPs_ && skyVs_) {
+        setCB(0,0,0);
+        ctx->IASetInputLayout(nullptr); ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        ctx->VSSetShader((ID3D11VertexShader*)skyVs_,nullptr,0); ctx->PSSetShader((ID3D11PixelShader*)showPs_,nullptr,0);
+        ctx->OMSetDepthStencilState((ID3D11DepthStencilState*)dsOff_,0); ctx->RSSetState((ID3D11RasterizerState*)rsSolid_);
+        ctx->Draw(3,0); ctx->OMSetDepthStencilState((ID3D11DepthStencilState*)dsState_,0);
+    }
     if (!orbit && skyVs_ && skyPs_) {
         setCB(0, 0);
         ctx->IASetInputLayout(nullptr); ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
@@ -4408,7 +4532,7 @@ void WorldView::Draw(float w, float h, float renderScale, bool eagerPreview) {
         ctx->VSSetShader((ID3D11VertexShader*)vs_, nullptr, 0);
         ctx->PSSetShader((ID3D11PixelShader*)ps_, nullptr, 0);
     }
-    if (orbit && floorGrid) {                 // under the model: 1, 10, 100 m or 10 cm squares by its size
+    if (orbit && floorGrid && !showroom.enabled) {                 // under the model: 1, 10, 100 m or 10 cm squares by its size
         float ext = std::max({max_[0] - min_[0], max_[1] - min_[1], 0.2f}), step = powf(10.0f, floorf(log10f(ext))), z = min_[2];
         float x0 = (floorf(min_[0] / step) - 1) * step, y0 = (floorf(min_[1] / step) - 1) * step;
         float x1 = (ceilf(max_[0] / step) + 1) * step, y1 = (ceilf(max_[1] / step) + 1) * step;
@@ -4502,6 +4626,10 @@ void WorldView::Draw(float w, float h, float renderScale, bool eagerPreview) {
     static const bool kNoLocal = [] { const char* v = getenv("TTPF_LOCAL"); return v && *v == '0'; }();      // testing aid
     bloom.Draw(dev_, ctx, (ID3D11ShaderResourceView*)sceneSrv_, (ID3D11RenderTargetView*)outRtv_, W, H, bloomShare, log2f(std::max(exposureNow * 1e-3f, 1e-9f)), aroundLeast, kNoLocal ? 0 : timecycle.Get("postfx_exposure_perpixel_amount", 0.2f), aroundGain);
     if (meter && bloomShare > 0) lamps.Meter(dev_, ctx, skyVs_, meterPs_, sceneSrv_, exposureNow);
+    if(showQuery) {
+        ctx->End((ID3D11Query*)showQuery->end); ctx->End((ID3D11Query*)showQuery->disjoint);
+        showQuery->pending=true;
+    }
     PERF("bloom");
     ctx->OMSetRenderTargets(1, &oldRtv, oldDsv);
     if (nvp) ctx->RSSetViewports(1, &oldVp);

@@ -335,7 +335,9 @@ bool Packed(ttpf::Archive& ar, const ttpf::Texture& t, ttpf::Decoded& d, bool no
     case ttpf::Codec::BC7: f = DXGI_FORMAT_BC7_UNORM; break;
     default: break;
     }
-    if (off || !f || d.width % 4 || d.height % 4 || d.blocks.empty()) return false;
+    // The packed path currently creates UNORM views. Keep signed channels on
+    // the CPU preview path instead of reinterpreting SNORM blocks as UNORM.
+    if (off || !f || t.dxgi == 81 || t.dxgi == 84 || d.width % 4 || d.height % 4 || d.blocks.empty()) return false;
     std::vector<std::vector<uint8_t>> mips;
     ttpf::DecodeOptions o; o.blocksOnly = true; o.codecOverride = true; o.codec = d.codec;
     int w = d.width, h = d.height;
@@ -489,6 +491,17 @@ void SetSame(const uint64_t* pairs, size_t count) {
     missingSet.clear();
 }
 
+Thumb ReadThumb(uint64_t hash) {
+    Entry e;
+    { std::lock_guard<std::mutex> l(mu);
+      if(st!=Ready) return {};
+      hash=Kept(hash); auto it=index.find(hash); if(it==index.end()) return {}; e=it->second; }
+    try { auto& ar=Opened(e.file); auto d=ar.Thumbnail(ar.textures.at(e.index),128);
+      if(d.width>0 && d.height>0 && d.rgba.size()==(size_t)d.width*d.height*4)
+          return {d.width,d.height,std::move(d.rgba)};
+    } catch(const std::exception&) {}
+    return {};
+}
 bool Has(uint64_t hash) { std::lock_guard<std::mutex> l(mu); return index.count(Kept(hash)) != 0; }
 
 bool Srgb(uint64_t hash) {
@@ -496,6 +509,12 @@ bool Srgb(uint64_t hash) {
     switch (it->second.dxgi) { case 29: case 72: case 75: case 78: case 91: case 99: return true; default: return false; }
 }
 
+bool Locate(uint64_t hash,std::wstring& path,int& texture) {
+    std::lock_guard<std::mutex> l(mu);
+    auto it=index.find(Kept(hash));
+    if(st!=Ready || it==index.end()) return false;
+    path=files[it->second.file]; texture=it->second.index; return true;
+}
 std::string Where(uint64_t hash) {
     std::lock_guard<std::mutex> l(mu);
     auto it = index.find(Kept(hash));

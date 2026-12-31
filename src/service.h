@@ -39,6 +39,7 @@ private:
 
     std::shared_ptr<NativeMeshes> meshes_; world_index::Paths paths_; std::wstring data_;
     std::mutex nodesM_; std::deque<Place> nodes_; int keptId_ = -1; Bytes kept_;
+    std::once_flag thumbStampOnce_; std::string thumbStamp_;
     std::once_flag refreshOnce_, namesOnce_, everythingOnce_, wordsOnce_, placedOnce_; std::unique_ptr<rpf9::Names> names_; rpf9::Archives::Catalogue everything_; decode::Names words_;
     struct Placed { std::string name, path; int drawable; }; std::vector<Placed> placed_;
     mutable std::mutex m_; std::condition_variable cv_; Queue quick_, slow_, thumbs_; std::vector<std::pair<Callback, Reply>> done_; bool quit_ = false; std::vector<std::thread> threads_;

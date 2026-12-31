@@ -8,6 +8,7 @@
 #include "crypt.h"
 #include "places.h"
 #include "rpf9.h"
+#include "rpf9_columns.h"
 
 #include <set>
 #include "ttpf.h"
@@ -278,14 +279,16 @@ struct View {
     }
     int Column(uint64_t hash) const { if (own) return hash == kName ? 0 : -1; for (uint32_t i = 0; i < columns; i++) if (get<uint64_t>(descriptors + 24 * i) == hash) return (int)i; return -1; }
     const uint8_t* Value(uint32_t row, int c, size_t need) const {           // null: the row has none
-        if (c < 0) return nullptr;
+        if (c < 0 || row >= rows || (!own && (uint32_t)c >= columns)) return nullptr;
         if (own) return row < rows && own[row].flags & places::Named ? (const uint8_t*)&own[row].name : nullptr;
         const uint32_t main = columns - trailing; const bool tail = (uint32_t)c >= main;
         const size_t at = (tail ? index2 : index) + width * ((size_t)row * (tail ? trailing : main) + (tail ? c - main : c));
         if (at + width > b.size()) return nullptr;
         uint32_t i = 0; memcpy(&i, b.data() + at, width);
-        if ((width == 1 && i == 0xFF) || (width == 2 && i == 0xFFFF)) return nullptr;
-        const size_t d = descriptors + 24 * c, size = get<uint16_t>(d + 16), v = (tail ? values2 : values) + get<uint32_t>(d + 12) + (size_t)i * size;
+        if ((width == 1 && i == 0xFF) || (width == 2 && i == 0xFFFF) || (width == 4 && i == UINT32_MAX)) return nullptr;
+        const size_t d = descriptors + 24 * c;
+        if (i >= get<uint32_t>(d + 8)) return nullptr;
+        const size_t size = get<uint16_t>(d + 16), v = (tail ? values2 : values) + get<uint32_t>(d + 12) + (size_t)i * size;
         return size < need || v + size > b.size() ? nullptr : b.data() + v;
     }
     bool Location(uint32_t row, Entry& e, bool crypts = true) const {
@@ -357,6 +360,142 @@ Entry Archives::Follow(const std::string& path, std::string& name, uint64_t& bas
     }
     return {};
 }
+std::shared_ptr<Archives::HashIndex> Archives::Hashes(const std::string& archive,uint64_t base) {
+    std::lock_guard<std::mutex> lock(m_);
+    auto& a=Get(archive); auto found=a.hashes.find(base); if(found!=a.hashes.end()) return found->second;
+    auto cached=GetTable(archive,a,base);
+    // LW place caches contain locations and name hashes only. Reconstruct the
+    // auxiliary namespace from the original decoded TOC, without changing it.
+    std::vector<uint8_t> raw;
+    if(cached->buf.size()>=68 && !memcmp(cached->buf.data()+64,places::kMagic,4)) {
+        wchar_t filename[48]; swprintf_s(filename,L"%012llx.columns.bin",(unsigned long long)base);
+        const fs::path side=fs::path(toc_)/fs::u8path(archive)/filename;
+        std::error_code ec; auto size=fs::file_size(side,ec);
+        if(!ec && size>=64 && size<=512ull*1024*1024) {
+            std::ifstream in(side,std::ios::binary);
+            raw.resize((size_t)size); in.read((char*)raw.data(),(std::streamsize)size);
+            if(!in || memcmp(raw.data(),cached->buf.data(),64)) raw.clear();
+            else {
+                auto header=ReadAt(a.file,base,64);
+                if(memcmp(header.data(),raw.data(),64))
+                    throw NotHere("decoded column cache belongs to another archive version");
+            }
+        }
+        if(raw.empty()) {
+            raw=crypt::Table(a.path,base);
+            // Only cache tables returned by the existing reader. Compact
+            // caches cannot reconstruct missing auxiliary columns.
+            if(raw.size()>=64 && !memcmp(raw.data(),cached->buf.data(),64)) {
+                fs::path part=side.wstring()+L"."+std::to_wstring(GetCurrentProcessId())+L".part";
+                { std::ofstream out(part,std::ios::binary); out.write((const char*)raw.data(),(std::streamsize)raw.size()); out.close(); if(!out) ec=std::make_error_code(std::errc::io_error); else ec.clear(); }
+                if(!ec) { if(!MoveFileExW(part.c_str(),side.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)) fs::remove(part,ec); }
+                else fs::remove(part,ec);
+            }
+        }
+    } else raw=cached->buf;
+    rpf9_columns::Table columns(raw); auto index=std::make_shared<HashIndex>();
+    columns.entries([&](uint32_t row,auto get) {
+        HashEntry h; h.row=row;
+        if(auto p=get(rpf9_columns::Name,8)) { memcpy(&h.name,p,8); h.hasName=true; }
+        if(auto p=get(rpf9_columns::Joaat,4)) { memcpy(&h.joaat,p,4); h.hasJoaat=true; }
+        Entry& e=h.entry;
+        if(auto p=get(rpf9_columns::Resource,18)) {
+            uint32_t q[4]; memcpy(q,p,16); e.system=q[0]&0x7FFFFFF0; e.decoded=(uint64_t)e.system+(q[1]&0xFFFFFFF0); e.stored=16ull*q[2]; e.offset=16ull*q[3]; e.version=p[16];
+        } else if(auto p=get(rpf9_columns::Wide,24)) {
+            uint64_t q[3]; memcpy(q,p,24); e.offset=16*q[0]&0xFFFFFFFFFF0ull; e.stored=16*q[1]&0xFFFFFFFFFF0ull; e.decoded=q[2]&((1ull<<44)-1);
+        } else if(auto p=get(rpf9_columns::Compact,16)) {
+            uint32_t q[2]; uint64_t r; memcpy(q,p,8); memcpy(&r,p+8,8); e.stored=16ull*q[0]; e.offset=16ull*q[1]; e.decoded=r&((1ull<<48)-1);
+        } else return;
+        if(auto p=get(rpf9_columns::Encryption,64)) e.crypt=std::make_shared<std::vector<uint8_t>>(p,p+64);
+        e.offset+=base; size_t i=index->entries.size(); index->entries.push_back(h);
+        if(h.hasName) index->names[h.name].push_back(i);
+        if(h.hasJoaat) index->joaats[h.joaat].push_back(i);
+    });
+    a.hashes[base]=index; return index;
+}
+std::vector<HashEntry> Archives::LookupJoaat(const std::string& path,uint32_t hash) {
+    auto parent=Resolve(path); auto index=Hashes(path.substr(0,path.find('/')),parent.offset);
+    std::vector<HashEntry> out; auto it=index->joaats.find(hash);
+    if(it!=index->joaats.end()) for(size_t i:it->second) out.push_back(index->entries[i]);
+    return out;
+}
+std::vector<HashEntry> Archives::LookupName(const std::string& path,uint64_t hash) {
+    auto parent=Resolve(path);
+    // Compact caches retain the name namespace even when the auxiliary
+    // namespace is unavailable. Scan all rows to preserve collisions.
+    {
+        std::lock_guard<std::mutex> lock(m_);
+        auto& a=Get(path.substr(0,path.find('/'))); auto t=GetTable(path.substr(0,path.find('/')),a,parent.offset);
+        if(t->buf.size()>=68 && !memcmp(t->buf.data()+64,places::kMagic,4)) {
+            View v(t->buf); std::vector<HashEntry> out; bool needFull=false;
+            for(uint32_t row=0;row<v.rows;++row) {
+                const uint8_t* p=v.Value(row,v.Column(kName),8); uint64_t n=0;
+                if(!p) continue; memcpy(&n,p,8); if(n!=hash) continue;
+                HashEntry h; h.name=n; h.hasName=true; h.row=row;
+                if(v.Location(row,h.entry)) {
+                    // A compact row only says that the file is encrypted.
+                    // Its placeholder is not the encryption record.
+                    if(h.entry.crypt) { needFull=true; break; }
+                    h.entry.offset+=parent.offset; out.push_back(h);
+                }
+            }
+            if(!needFull) return out;
+        }
+    }
+    auto index=Hashes(path.substr(0,path.find('/')),parent.offset);
+    std::vector<HashEntry> out; auto it=index->names.find(hash);
+    if(it!=index->names.end()) for(size_t i:it->second) out.push_back(index->entries[i]);
+    return out;
+}
+void Archives::ImportDecodedColumns(const std::string& archive,uint64_t base,const std::wstring& source) {
+    std::lock_guard<std::mutex> lock(m_);
+    auto& a=Get(archive);
+    wchar_t tocName[40],sideName[48];
+    swprintf_s(tocName,L"%012llx.toc.bin",(unsigned long long)base);
+    swprintf_s(sideName,L"%012llx.columns.bin",(unsigned long long)base);
+    const fs::path folder=fs::path(toc_)/fs::u8path(archive);
+    if(!fs::exists(folder/tocName)) throw std::runtime_error("An existing cached TOC is required for comparison");
+    auto cached=GetTable(archive,a,base);
+    std::error_code ec; auto size=fs::file_size(source,ec);
+    if(ec || size<64 || size>512ull*1024*1024) throw std::runtime_error("Invalid decoded TOC file size");
+    std::vector<uint8_t> raw((size_t)size); std::ifstream in(fs::path(source),std::ios::binary);
+    in.read((char*)raw.data(),(std::streamsize)size);
+    if(!in || cached->buf.size()<64 || memcmp(raw.data(),cached->buf.data(),64))
+        throw std::runtime_error("Decoded TOC header does not match the cached archive");
+    auto header=ReadAt(a.file,base,64);
+    if(memcmp(header.data(),raw.data(),64)) throw std::runtime_error("Cached TOC belongs to another archive version");
+    rpf9_columns::Table columns(raw);
+    if(columns.column(rpf9_columns::Joaat)<0 || columns.column(rpf9_columns::Name)<0)
+        throw std::runtime_error("Decoded TOC lacks one of the two hash columns");
+    View old(cached->buf), full(raw);
+    if(old.rows!=full.rows || columns.rows!=old.rows) throw std::runtime_error("TOC row counts differ");
+    int oldName=old.Column(kName), fullName=full.Column(kName);
+    bool hasJoaat=false;
+    for(uint32_t row=0;row<old.rows;++row) {
+        const auto* x=old.Value(row,oldName,8); const auto* y=full.Value(row,fullName,8);
+        if((x==nullptr)!=(y==nullptr) || (x && memcmp(x,y,8))) throw std::runtime_error("TOC name rows differ");
+        Entry p,q; bool haveP=old.Location(row,p), haveQ=full.Location(row,q);
+        if(haveP!=haveQ || (haveP && (p.offset!=q.offset || p.stored!=q.stored ||
+            p.decoded!=q.decoded || p.system!=q.system || p.version!=q.version ||
+            bool(p.crypt)!=bool(q.crypt)))) throw std::runtime_error("TOC location rows differ");
+        if(columns.value(row,columns.column(rpf9_columns::Joaat),4)) hasJoaat=true;
+    }
+    if(!hasJoaat) throw std::runtime_error("Decoded TOC has no readable JOAAT entries");
+    fs::path dest=folder/sideName, part=dest.wstring()+L"."+std::to_wstring(GetCurrentProcessId())+L".part";
+    { std::ofstream out(part,std::ios::binary); out.write((const char*)raw.data(),(std::streamsize)raw.size());
+      out.close(); if(!out) { fs::remove(part,ec); throw std::runtime_error("Could not write column cache"); } }
+    if(!MoveFileExW(part.c_str(),dest.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)) {
+        fs::remove(part,ec); throw std::runtime_error("Could not replace column cache");
+    }
+    a.hashes.erase(base);
+}
+Archives::ColumnStats Archives::InspectColumns(const std::string& archive,uint64_t base) {
+    auto index=Hashes(archive,base); ColumnStats stats; stats.entries=index->entries.size();
+    for(auto& h:index->entries) { stats.names+=h.hasName; stats.joaats+=h.hasJoaat; }
+    for(auto& [key,rows]:index->names) stats.ambiguousNames+=rows.size()>1;
+    for(auto& [key,rows]:index->joaats) stats.ambiguousJoaats+=rows.size()>1;
+    return stats;
+}
 Entry Archives::Resolve(const std::string& path) {
     if (path.find('/') == std::string::npos) throw std::runtime_error("no member in " + path);
     std::string name, rest; uint64_t base, hash = 0; bool found = false; Entry e = Follow(path, name, base, rest, &hash); found = rest.empty();
@@ -387,7 +526,7 @@ void Archives::Refresh() {
         char kept[0x40] = {}; { std::ifstream f(top, std::ios::binary); f.read(kept, sizeof kept); } const auto now = ReadAt(file, 0, sizeof kept);
         if (!memcmp(kept, now.data(), sizeof kept)) continue;
         fs::remove_all(part, ec); try { crypt::Tables(a.path, part.wstring()); } catch (std::exception&) { fs::remove_all(part, ec); continue; }
-        { std::lock_guard<std::mutex> l(m_); a.tables.clear(); }
+        { std::lock_guard<std::mutex> l(m_); a.tables.clear(); a.hashes.clear(); }
         fs::create_directories(dir, ec); std::vector<fs::path> old, made;
         for (auto& f : fs::directory_iterator(dir, ec)) if (Suffix(f.path())) old.push_back(f.path());
         for (auto& f : old) fs::remove(f, ec);

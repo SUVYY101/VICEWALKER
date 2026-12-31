@@ -2,6 +2,18 @@
 
 Development by suvyy.
 
+## Texture Inspector
+
+GPU BCPack reconstruction remains unvalidated for production. Cube arrays and unverified layouts are unsupported. Native channel meanings remain dependent on metadata. See [validation and limits](docs/TEXTURE_INSPECTOR.md).
+
+## Phase 80 — Native vehicle dependencies
+
+The installed compact cache lacks auxiliary JOAATs. Offline import requires a matching authorized decoded TOC. Synthetic cache restoration passes, but all six local vehicle probes still stop at the missing auxiliary index. Native paint, tint and finish mappings and matched visual comparisons remain unverified. See [Phase 80 research](docs/PHASE80_VEHICLE_RESEARCH.md).
+
+## Phase 79 — Native vehicle material assignments
+
+The local compact TOC cache omits auxiliary JOAAT values. The optional archive reader was absent from the tested build, so the six-vehicle dependency chain could not be independently validated. Vehicle previews retain source texture interpretation without the former automatic body-paint fallback. Primary and secondary paint selection, fixed material behavior and matching visual comparisons remain unverified. See [the research report](docs/VEHICLE_MATERIAL_RESOLUTION.md).
+
 ## Phase 73 — Experimental wheel fit
 
 The optional fit estimates placement from bone centers and physics bounds.
@@ -68,3 +80,13 @@ remain unverified. Hardware frame-time and VRAM comparisons are outstanding.
 See [vehicle viewer notes](docs/VEHICLE_VIEWER.md).
 
 The Phase 71 live Akane check verified recipe references and four fragment bounds. Candidate resource paths require further validation. No wheel fitting or verified moving components are enabled. The eight passing regression suites do not establish native material parity.
+
+## Phase 76 — Vehicle showroom
+
+Native vehicle paint parameters, glass transmission, lens emission and
+interior shader interpretation remain partially verified. Studio reflections
+and footprint shadows are presentation approximations. Wheel fitting remains
+experimental and off by default. Thumbnail materials use available diffuse
+textures and a representative paint colour where a supported kit exists.
+Native export remains disabled. See [validation](docs/VEHICLE_SHOWROOM.md).
+

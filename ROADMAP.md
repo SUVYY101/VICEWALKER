@@ -2,6 +2,18 @@
 
 Development by suvyy.
 
+## Phase 80 — Vehicle dependency validation
+
+- Obtain authorized full TOCs matching the local archive version and validate their provenance.
+- Verify variation and common material mappings independently, then test paint configurations across the six vehicles.
+- Capture matched views before enabling native paint assignments. See [research](docs/PHASE80_VEHICLE_RESEARCH.md).
+
+## Phase 79 — Vehicle material validation
+
+- Obtain an authorized full TOC and verify both hash namespaces and cached restoration against an independent reader.
+- Verify each variation table and its common material definitions, then establish shader-specific vertex and paint configuration mappings.
+- Validate multiple colors and matched views on the six requested vehicles before enabling native paint assignment.
+
 ## Phase 73 — Experimental wheel fit
 
 - Completed an optional, default-off physics-bound fit for resolved rim and tire resources.
@@ -60,3 +72,11 @@ validation remain open. See [vehicle viewer notes](docs/VEHICLE_VIEWER.md).
 
 - Done: live Akane recipe and fragment-bound inspection; Release build and eight regression suites passed.
 - Next: validate wheel resource resolution and placement across vehicle classes before enabling assembly.
+
+## Phase 76 — Vehicle showroom
+
+Optional showroom lighting, local HDR environments, camera controls and clean
+captures are available. Matched Windows previews for Buffalo6, Coquette4,
+Itali RSX, Toros and Akane are recorded in the
+[showroom report](docs/VEHICLE_SHOWROOM.md). Continue research on native
+material parameters and wheel attachments before claiming native parity.

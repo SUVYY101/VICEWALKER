@@ -1,0 +1,11 @@
+vehicle,lighting,mean_gpu_ms,p99_gpu_ms,local_vram_bytes,result
+buffalo6,native,3.5799,6.01421,491782144,saved
+buffalo6,studio,3.48943,6.2232,491782144,saved
+coquette4,native,3.64141,5.62719,490209280,saved
+coquette4,studio,3.65658,5.83992,490209280,saved
+italirsx,native,3.75205,5.92347,492306432,saved
+italirsx,studio,3.48835,6.15794,492306432,saved
+toros,native,3.56147,6.09323,492568576,saved
+toros,studio,3.56104,6.39016,492568576,saved
+akane,native,3.66288,5.85788,490209280,saved
+akane,studio,3.56711,6.07378,490209280,saved

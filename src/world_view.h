@@ -284,6 +284,17 @@ public:
 
     // model viewer: the camera turns around a point instead of flying, over a floor grid
     bool orbit = false, floorGrid = true, allowRt = true;
+    struct Showroom {
+        bool enabled=false, floor=true, shadows=true;
+        int lighting=1;
+        float intensity=1, rotation=0, fov=60;
+    } showroom;
+    bool SetShowroomHdr(const std::vector<float>& baked);
+    void ClearShowroomHdr();
+    bool CapturePng(const std::wstring& path);
+    float showroomGpuMs=-1;
+    struct ShowTiming { void* disjoint=nullptr; void* start=nullptr; void* end=nullptr; bool pending=false; };
+    ShowTiming showTiming_[4]; unsigned showTimingIndex_=0;
     float target[3] = {0, 0, 0}, orbitDist = 10;
     void Frame(const float* mn, const float* mx, float yawDeg, float pitchDeg);   // orbit camera: the box fills the view
 
@@ -396,6 +407,7 @@ private:
     float min_[3] = {0, 0, 0}, max_[3] = {0, 0, 0};
     uint64_t frame_ = 0;
     uint64_t vehiclePreviewStamp_ = 0;
+    void* showCb_=nullptr; void* showPs_=nullptr; void* showHdr_=nullptr;
     int tw_ = 0, th_ = 0, samples_ = 4, defaultSamples_ = 4;
     void *msaaTex_ = nullptr, *msaaRtv_ = nullptr, *depthTex_ = nullptr, *dsv_ = nullptr, *resolveTex_ = nullptr;
     ID3D11ShaderResourceView* srv_ = nullptr;

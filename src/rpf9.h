@@ -22,6 +22,8 @@ struct Entry {
     uint32_t system = 0;          // resources: bytes of the system part, the graphics part follows
     std::shared_ptr<std::vector<uint8_t>> crypt;      // an encrypted member's record (64 bytes), else null
 };
+// Both namespaces are retained. A JOAAT collision must remain ambiguous.
+struct HashEntry { uint64_t name=0; uint32_t joaat=0, row=0; bool hasName=false, hasJoaat=false; Entry entry; };
 
 uint64_t NameHash(std::string name);                       // as the tables hold it (little endian u64)
 uint32_t Joaat(const std::string& text);
@@ -42,6 +44,13 @@ public:
     void Open(const std::wstring& game, const std::wstring& tocDir);
     ~Archives();
     Entry Resolve(const std::string& path);                // <archive>/<entry>/<entry>..., "#<16 hex>" for a hash; throws
+    std::vector<HashEntry> LookupJoaat(const std::string& archivePath, uint32_t hash);
+    std::vector<HashEntry> LookupName(const std::string& archivePath, uint64_t hash);
+    // Import an already decoded TOC supplied by the user. Never opens the
+    // archive for writing and never decrypts protected data.
+    void ImportDecodedColumns(const std::string& archive,uint64_t base,const std::wstring& source);
+    struct ColumnStats { size_t entries=0, names=0, joaats=0, ambiguousNames=0, ambiguousJoaats=0; };
+    ColumnStats InspectColumns(const std::string& archive,uint64_t base);
     std::vector<uint8_t> Read(const std::string& archive, const Entry& e);
     std::vector<uint8_t> Read(const std::string& path, Entry* e = nullptr);
     const std::wstring& game() const { return game_; }
@@ -66,7 +75,14 @@ public:
     void Refresh();                                        // makes the tables of archives that have none, or older ones than the archive
 private:
     struct Table { std::vector<uint8_t> buf; std::unordered_map<uint64_t, uint32_t> rows; };
-    struct Archive { std::wstring path; void* file = nullptr; std::map<uint64_t, std::shared_ptr<Table>> tables; };
+    struct HashIndex {
+        std::vector<HashEntry> entries;
+        std::unordered_map<uint64_t,std::vector<size_t>> names;
+        std::unordered_map<uint32_t,std::vector<size_t>> joaats;
+    };
+    struct Archive { std::wstring path; void* file = nullptr; std::map<uint64_t, std::shared_ptr<Table>> tables;
+        std::map<uint64_t,std::shared_ptr<HashIndex>> hashes; };
+    std::shared_ptr<HashIndex> Hashes(const std::string& archive, uint64_t base);
     Archive& Get(const std::string& name);
     Entry Follow(const std::string& path, std::string& name, uint64_t& base, std::string& rest, uint64_t* hash);
     template <class F> void Walk(const std::string& only, const Names* names, bool crypts, F each);

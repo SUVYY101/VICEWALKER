@@ -10,6 +10,7 @@
 
 #include "pres.h"
 #include "special.h"
+#include "vehicle_material.h"
 
 namespace fs = std::filesystem;
 namespace special {
@@ -340,6 +341,119 @@ const std::vector<json::Value>& Special::Texts(const std::string& path) {
 const Kit* Special::Vehicle(const std::string& path) {
     std::lock_guard<std::mutex> l(m_); if (!kits_) { try { kits_ = Vehicles(files_, paths_); } catch (std::exception&) { kits_ = std::make_shared<Kits>(); } }      // grey boats are better than no map
     return Find(*kits_, path);
+}
+
+// Read the scalar representation of an enum rather than its resolved name hash.
+static uint32_t RawNumber(const Obj& o, uint32_t key, bool& present) {
+    pres::Member m; present=o.find(key,m); if (!present) return 0;
+    size_t at=o.pos+m.offset;
+    switch (File::Base(m.type)) {
+    case 0x01: case 0x11: case 0x60: case 0x63: return o.f->get<uint8_t>(at);
+    case 0x13: case 0x20: case 0x61: case 0x64: return o.f->get<uint16_t>(at);
+    case 0x4A: case 0x4B: case 0x62: case 0x65: return o.f->get<uint32_t>(at);
+    default: present=false; return 0;
+    }
+}
+
+// Walk reachable structures in member order. Only complete 256-entry tables
+// are accepted. Preserve duplicate common definitions as ambiguous.
+std::shared_ptr<const VehicleMaterials> Special::Materials(const std::string& path) {
+    std::lock_guard<std::mutex> lock(m_);
+    std::string stem=Label(path);
+    for (const char* suffix:{"_hi","_mid"}) {
+        size_t n=strlen(suffix);
+        if(stem.size()>n && stem.compare(stem.size()-n,n,suffix)==0) { stem.resize(stem.size()-n); break; }
+    }
+    if(auto it=materialTables_.find(stem);it!=materialTables_.end()) return it->second;
+    auto result=std::make_shared<VehicleMaterials>();
+    materialTables_[stem]=result;
+    const std::string nested="packs/packs/base/data/vehicles/vehicle_metadata";
+    const char* stage="common_vehicle";
+    try {
+        if(!commonRead_) {
+            commonRead_=true;
+            auto common=files_.LookupName(nested,rpf9::NameHash("common_vehicle"));
+            if(common.size()==1 && common[0].entry.version>=0) {
+                auto e=common[0].entry; auto bytes=files_.Read("packs",e); File f(bytes,e.system);
+                constexpr uint32_t type=0xF1379639;
+                const auto* schema=f.Find(type);
+                if(schema && schema->size>=12) for(auto& b:f.blocks) if(b.type==type)
+                    for(size_t at=0;at+schema->size<=b.size;at+=schema->size) {
+                        Obj o{&f,schema,b.pos+at}; NativeMaterial m;
+                        m.hash=f.get<uint32_t>(o.pos+8);
+                        bool kind=false; m.kind=RawNumber(o,0xADB52EC3,kind);
+                        m.colour=RawNumber(o,0x5BDC13E3,m.colourKnown);
+                        m.finish=RawNumber(o,0xC8313558,m.finishKnown);
+                        m.found=kind; commonMaterials_[m.hash].push_back(m);
+                    }
+            }
+        }
+        stage="vehicleinfo";
+        auto infos=files_.LookupName(nested,rpf9::NameHash(stem+"/vehicleinfo"));
+        if(infos.size()!=1 || infos[0].entry.version<0) {
+            result->status=infos.size()>1?"Ambiguous vehicleinfo":"Vehicleinfo not found"; return result;
+        }
+        auto ie=infos[0].entry; auto ib=files_.Read("packs",ie); File info(ib,ie.system);
+        std::vector<uint32_t> deps;
+        // Model-info records are items of the root's Data list, not
+        // necessarily separate blocks. The entry name already identifies
+        // the donor; reject multiple matching records rather than guessing.
+        size_t infoRecords=0;
+        for(auto o:info.root.objs(0xB411FA7E)) if(o.type()==0xE59AA857) {
+            ++infoRecords;
+            auto d=o.hashes(0x42A27F04); deps.insert(deps.end(),d.begin(),d.end());
+        }
+        if(infoRecords>1) { result->status="Ambiguous vehicleinfo records"; return result; }
+        if(deps.empty()) { result->status="No matching vehicleinfo dependencies"; return result; }
+        std::vector<std::pair<std::vector<uint8_t>,rpf9::Entry>> candidates;
+        for(uint32_t dep:deps) {
+            stage="auxiliary JOAAT index";
+            auto matches=files_.LookupJoaat(nested,dep);
+            if(matches.size()!=1) {
+                if(matches.size()>1) { result->status="Ambiguous dependency JOAAT"; return result; }
+                continue;
+            }
+            auto e=matches[0].entry; if(e.version<0 || e.decoded>4<<20) continue;
+            auto bytes=files_.Read("packs",e); File f(bytes,e.system);
+            if(f.Find(0xF14244FD)) { result->variation=dep; candidates.push_back({std::move(bytes),e}); }
+        }
+        if(candidates.size()!=1) { result->status=candidates.empty()?"Variation dependency unresolved":"Multiple variation dependencies"; return result; }
+        auto& [bytes,e]=candidates[0]; File f(bytes,e.system);
+        struct Field { uint32_t owner, value; bool cabin, flag; };
+        std::vector<Field> fields; std::set<std::pair<size_t,uint32_t>> seen;
+        auto walk=[&](auto&& self,Obj o,int depth)->void {
+            if(!o || depth>256 || !seen.insert({o.pos,o.type()}).second) return;
+            for(int i=0;i<o.s->count;i++) {
+                auto m=o.s->at(i); auto t=File::Base(m.type);
+                if(m.name==0x4F9F7603 || m.name==0x7AB682E7) {
+                    bool ok=false; auto value=RawNumber(o,m.name,ok);
+                    if(ok) fields.push_back({o.type(),value,m.name==0x7AB682E7,true});
+                }
+                if(t==5 || t==7 || t==10) self(self,o.sub(m.name),depth+1);
+                else if(t==0x5C || t==0x5E || t==0x52 || t==0x50 || t==0x53)
+                    for(auto child:o.objs(m.name)) self(self,child,depth+1);
+            }
+        };
+        walk(walk,f.root,0);
+        std::vector<uint32_t> names; std::vector<bool> cabin;
+        for(auto& field:fields) {
+            if(field.cabin) { if(field.owner!=0xF14244FD) cabin.push_back(field.value!=0); }
+            else names.push_back(field.value);
+        }
+        if(names.empty() || names.size()%256) { result->status="Incomplete material table"; return result; }
+        for(size_t start=0;start<names.size();start+=256) {
+            std::vector<NativeMaterial> table;
+            for(size_t i=start;i<start+256;i++) {
+                NativeMaterial m; m.hash=names[i];
+                if(auto* definition=vehicle_material::UniqueDefinition(commonMaterials_,m.hash)) m=*definition;
+                if(cabin.size()==names.size()) { m.cabinKnown=true; m.cabin=cabin[i]; }
+                table.push_back(m);
+            }
+            result->tables.push_back(std::move(table));
+        }
+        result->status="Metadata table candidate · shader/vertex mapping unverified";
+    } catch(const std::exception& e) { result->status=std::string(stage)+": "+e.what(); }
+    return result;
 }
 
 WheelRecipe Special::Recipe(const std::string& path) {

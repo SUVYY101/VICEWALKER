@@ -16,6 +16,8 @@
 #include "crypt.h"
 #include "texdict.h"
 #include "vehicle_preview.h"
+#include "atlas.h"
+#include "hashes.h"
 #include "wheel_fit.h"
 
 namespace fs = std::filesystem;
@@ -193,7 +195,8 @@ Reply Service::VehicleThumb(const J& a) {
     if (path.empty()) throw std::runtime_error("No vehicle path");
     // Cache only derived geometry thumbnails, keyed by the local archive stamp.
     const int yaw = ((a["yaw"].i32() % 360) + 360) % 360;
-    const std::string key = "vehicle-thumb-v1|" + world_index::Stamp(paths_) + "|" + path +
+    std::call_once(thumbStampOnce_, [this] { thumbStamp_ = world_index::Stamp(paths_); });
+    const std::string key = "vehicle-thumb-v4|" + thumbStamp_ + "|" + path +
         (yaw ? "|yaw=" + std::to_string(yaw) : "");
     uint64_t hash = 14695981039346656037ull;
     for (unsigned char c : key) hash = (hash ^ c) * 1099511628211ull;
@@ -212,14 +215,29 @@ Reply Service::VehicleThumb(const J& a) {
     rpf9::Resource resource(std::move(data), e.system);
     auto models = raw::Models(resource, e.version, 0, false);
     std::vector<vehicle_preview::Part> parts;
+    std::vector<vehicle_preview::Texture> textures;
+    std::map<uint64_t,int> decoded;
     for (auto& model : models) {
-        for (auto& p : model.parts) if (p.lod == 0) parts.push_back({&p.pos, &p.idx});
+        for (auto& p : model.parts) if (p.lod == 0) {
+            int ti=-1;
+            if(p.diffuse && !p.uv.empty()) {
+                auto it=decoded.find(p.diffuse);
+                if(it==decoded.end()) {
+                    auto t=atlas::ReadThumb(p.diffuse);
+                    ti=-1;
+                    if(t.width>0) { ti=(int)textures.size(); textures.push_back({t.width,t.height,std::move(t.rgba)}); }
+                    decoded[p.diffuse]=ti;
+                } else ti=it->second;
+            }
+            vehicle_preview::Part part{&p.pos,&p.idx,&p.uv,ti};
+            parts.push_back(part);
+        }
         if (!parts.empty()) break;
     }
-    r.bin = vehicle_preview::Thumbnail(parts, yaw * 0.017453292519943295f);
+    r.bin = vehicle_preview::Thumbnail(parts, yaw * 0.017453292519943295f, textures);
     if (r.bin.size() != bytes) throw std::runtime_error("No supported geometry for thumbnail");
     std::error_code ec; fs::create_directories(file.parent_path(), ec);
-    if (!ec) { std::ofstream out(file, std::ios::binary); out.write((const char*)r.bin.data(), r.bin.size()); }
+    if (!ec && atlas::state()==atlas::Ready) { std::ofstream out(file, std::ios::binary); out.write((const char*)r.bin.data(), r.bin.size()); }
     return r;
 }
 
@@ -479,7 +497,7 @@ Reply Service::Model(const J& a) {
         r.head = Obj({{"parts", parts}, {"lod", Num(a["lod"].i32())}, {"geometryPreview", Yes(true)}});
         return r;
     }
-    auto& sp = meshes_->special(); std::vector<J> samples = sp.Texts(path); int sample = a["sample"].i32(); std::string sign; const special::Kit* kit = samples.empty() ? sp.Vehicle(path) : nullptr;
+    auto& sp = meshes_->special(); std::vector<J> samples = sp.Texts(path); int sample = a["sample"].i32(); std::string sign; const special::Kit* kit = samples.empty() && !a["vehiclePreview"].boolean() ? sp.Vehicle(path) : nullptr;
     if (kit) { sample = std::clamp(given.empty() ? sample : atoi(given.c_str()), 0, (int)kit->sets.size() - 1); sign = std::to_string(sample); }                       // a vehicle prop: which of its colour sets
     else if (!given.empty()) { const J want = json::Parse(given); size_t i = 0; while (i < samples.size() && !special::Same(samples[i], want)) i++; if (i == samples.size()) { samples.insert(samples.begin(), want); i = 0; } sample = (int)i; }        // the texts of an object chosen in the world view
     if (!samples.empty()) {
@@ -487,7 +505,7 @@ Reply Service::Model(const J& a) {
         if (!t.empty()) for (auto& board : s.arr) { const size_t e = t.find('|', at); if (!board.arr.empty()) board.arr[0] = Str(t.substr(at, e == std::string::npos ? e : e - at)); if (e == std::string::npos) break; at = e + 1; }
         json::Write(s, sign);
     }
-    NativeMeshes::Want w{path, a["drawable"].i32(-1), a["lod"].i32(), sign, true, a["standins"].boolean()}; Reply r = meshes_->Mesh(w); J texts = Arr();
+    NativeMeshes::Want w{path, a["drawable"].i32(-1), a["lod"].i32(), sign, true, a["standins"].boolean(), a["vehiclePreview"].boolean()}; Reply r = meshes_->Mesh(w); J texts = Arr();
     // Separate native resources are fitted only on explicit opt-in.
     const std::string wheelSource = a["wheelSource"].str();
     if (a["vehiclePreview"].boolean() && a["experimentalWheelFit"].boolean() &&

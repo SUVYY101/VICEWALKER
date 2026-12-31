@@ -17,8 +17,14 @@ inline int FinestLevel(const std::vector<LevelCount>& levels, int drawable) {
     }
     return best;
 }
-struct Part { const std::vector<float>* positions; const std::vector<uint32_t>* indices; };
-inline std::vector<uint8_t> Thumbnail(const std::vector<Part>& parts, float yaw=0) {
+struct Part {
+    const std::vector<float>* positions; const std::vector<uint32_t>* indices;
+    const std::vector<float>* uv=nullptr;
+    int texture=-1;
+    uint8_t color[3]={155,155,155};
+};
+struct Texture { int width=0,height=0; std::vector<uint8_t> rgba; };
+inline std::vector<uint8_t> Thumbnail(const std::vector<Part>& parts, float yaw=0, const std::vector<Texture>& textures={}) {
     struct Point { float x,y,z; };
     auto project=[yaw](float x,float y,float z) -> Point {
         const float c=std::cos(yaw), s=std::sin(yaw);
@@ -49,7 +55,7 @@ inline std::vector<uint8_t> Thumbnail(const std::vector<Part>& parts, float yaw=
             auto a=screen(&v[idx[i]*3]), b=screen(&v[idx[i+1]*3]), c=screen(&v[idx[i+2]*3]);
             float area=(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
             if(!std::isfinite(area)||fabsf(area)<1e-6f) continue;
-            float shade=std::clamp(0.62f+0.32f*fabsf(area)/(fabsf(area)+8),0.0f,1.0f);
+            float shade=std::clamp(0.72f+0.20f*fabsf(area)/(fabsf(area)+8),0.0f,1.0f);
             int x0=std::clamp((int)floorf(std::min({a.x,b.x,c.x})),0,Width-1);
             int x1=std::clamp((int)ceilf(std::max({a.x,b.x,c.x})),0,Width-1);
             int y0=std::clamp((int)floorf(std::min({a.y,b.y,c.y})),0,Height-1);
@@ -60,8 +66,24 @@ inline std::vector<uint8_t> Thumbnail(const std::vector<Part>& parts, float yaw=
                 if(u<0 || w<0 || u+w>1) continue;
                 float z=a.z+u*(b.z-a.z)+w*(c.z-a.z); size_t n=y*Width+x;
                 if(z<=depth[n]) continue;
-                depth[n]=z; pixels[n*4]=uint8_t(155*shade); pixels[n*4+1]=uint8_t(185*shade);
-                pixels[n*4+2]=uint8_t(213*shade); pixels[n*4+3]=255;
+                uint8_t rgb[3]={p.color[0],p.color[1],p.color[2]};
+                if(p.uv && p.texture>=0 && (size_t)p.texture<textures.size()) {
+                    const auto& t=textures[p.texture];
+                    if(t.width>0 && t.height>0 && t.rgba.size()==(size_t)t.width*t.height*4 &&
+                       p.uv->size()/2>=v.size()/3) {
+                        float tu=(*p.uv)[idx[i]*2]*(1-u-w)+(*p.uv)[idx[i+1]*2]*u+(*p.uv)[idx[i+2]*2]*w;
+                        float tv=(*p.uv)[idx[i]*2+1]*(1-u-w)+(*p.uv)[idx[i+1]*2+1]*u+(*p.uv)[idx[i+2]*2+1]*w;
+                        if(std::isfinite(tu)&&std::isfinite(tv)) {
+                            int tx=std::clamp((int)((tu-floorf(tu))*t.width),0,t.width-1);
+                            int ty=std::clamp((int)((tv-floorf(tv))*t.height),0,t.height-1);
+                            const auto* tex=&t.rgba[((size_t)ty*t.width+tx)*4];
+                            if(tex[3]<80) continue;
+                            for(int k=0;k<3;++k) rgb[k]=tex[k];
+                        }
+                    }
+                }
+                depth[n]=z; for(int k=0;k<3;++k) pixels[n*4+k]=uint8_t(rgb[k]*shade);
+                pixels[n*4+3]=255;
             }
         }
     }
