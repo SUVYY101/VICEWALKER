@@ -5,7 +5,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $exe = (Resolve-Path -LiteralPath $Executable).Path
-$name = 'ViceWalker-v0.1.1-alpha-win64'
+$name = 'ViceWalker-v0.1.2-alpha-win64'
 New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null
 $out = (Resolve-Path -LiteralPath $OutputDirectory).Path
 $stage = Join-Path $out $name
@@ -15,6 +15,15 @@ if ((Test-Path -LiteralPath $stage) -or (Test-Path -LiteralPath $zip)) {
 }
 New-Item -ItemType Directory -Path $stage, (Join-Path $stage 'licenses') | Out-Null
 Copy-Item -LiteralPath $exe -Destination (Join-Path $stage 'ViceWalker.exe')
+# Project lookup tables are required by KnownPlaces and preview metadata.
+# Do not copy user caches, game archives, keys or settings.
+$lookup = @('bone_names.tsv','hair.bin','places.bin','plants.bin','pso_names.json','ptfx_behaviour_members.tsv','rpf9_names.tsv','weathermaps.bin')
+New-Item -ItemType Directory -Path (Join-Path $stage 'data') | Out-Null
+foreach ($file in $lookup) {
+    $source = Join-Path $root "data/$file"
+    if (!(Test-Path -LiteralPath $source -PathType Leaf)) { throw "Missing required project lookup: $file" }
+    Copy-Item -LiteralPath $source -Destination (Join-Path $stage "data/$file")
+}
 Copy-Item -Path (Join-Path $root 'packaging/alpha/*.md') -Destination $stage
 New-Item -ItemType Directory -Path (Join-Path $stage 'docs') | Out-Null
 Copy-Item -LiteralPath (Join-Path $root 'packaging/alpha/SETUP.md') -Destination (Join-Path $stage 'README.md')
