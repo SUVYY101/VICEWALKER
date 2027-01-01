@@ -81,7 +81,7 @@ Gallery previews link to actual ViceWalker exports at 3840 × 2160, captured aft
 <td width="50%"><a href="docs/images/cinematic-world/loaded-4k/street-night.jpg"><img src="docs/images/cinematic-world/previews/street-night.jpg" loading="lazy" alt="Same camera at night"></a><br><sub>Same camera at night</sub></td>
 </tr>
 <tr>
-<td width="50%"><a href="docs/images/cinematic-world/loaded-4k/beach-aerial.jpg"><img src="docs/images/cinematic-world/previews/beach-aerial.jpg" loading="lazy" alt="Beach aerial"></a><br><sub>Beach aerial</sub></td>
+<td width="50%"><a href="docs/images/cinematic-world/loaded-4k/beach-aerial-4k.gif"><img src="docs/images/cinematic-world/previews/beach-aerial.webp" loading="lazy" alt="Beach aerial camera motion"></a><br><sub>Beach aerial · <a href="docs/images/cinematic-world/loaded-4k/beach-aerial-4k.gif">4K GIF</a> · <a href="docs/images/cinematic-world/loaded-4k/beach-aerial.jpg">Still</a></sub></td>
 <td width="50%"><a href="docs/images/cinematic-world/loaded-4k/marina.jpg"><img src="docs/images/cinematic-world/previews/marina.jpg" loading="lazy" alt="Marina"></a><br><sub>Marina</sub></td>
 </tr>
 <tr>

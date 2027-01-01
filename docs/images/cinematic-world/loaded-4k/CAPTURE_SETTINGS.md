@@ -24,3 +24,7 @@ The waterfall GIF uses 12 settled 3840 × 2160 captures, excluding the initial s
 ## Downtown day cycle
 
 32 actual 4K captures, four samples each, at 0.75-hour intervals. The GIF plays at four frames per second for eight seconds. Camera position (-1500, -1500, 95), yaw 46, pitch -6, weather index 0. The camera is fixed throughout. The reference skyline framing is approximate.
+
+## Beach aerial motion
+
+12 settled 3840 × 2160 captures at eight frames per second. Camera moves from (1750, 3000, 45) to (1783, 3022, 45), yaw 215, pitch -5, hour 10, weather index 0. The README uses a smaller animated WebP preview linked to the full 4K GIF.
