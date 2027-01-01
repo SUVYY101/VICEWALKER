@@ -1070,3 +1070,7 @@ Update by suvyy.
 6. Added a geometry-only fallback for hashed vehicle previews. Live-tested the first hash with camera controls and All/None part visibility. Native materials remain unavailable in that fallback.
 7. Corrected vehicle discovery to include base drawables in vehicle directories, including Buffalo and Buffalo6. Separated Cars, Other vehicles and Vehicle parts using directory and naming conventions. Live-tested the Buffalo drawable.
 
+
+### World geometry distance
+
+World quality presets now apply geometry distance. Cinematic uses 4.0x, Ultra 2.0x, High 1.5x, Balanced 1.0x and Performance 0.75x. Manual changes remain available and are saved.

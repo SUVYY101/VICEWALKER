@@ -1963,6 +1963,7 @@ struct WorldPhotoState {
     std::wstring path;
 };
 static WorldPhotoState worldPhotoState;
+
 // Opt-in benchmark. GPU stage timestamps are collected separately by TTPF_PERF.
 static void WorldGraphicsBench(WorldView& w) {
     static const wchar_t* path=_wgetenv(L"TTPF_WORLD_BENCH");
@@ -2046,6 +2047,7 @@ void DrawWorld() {
     if(worldPhotoState.requested && (w.showroom.captureFailed || w.showroom.photoSample>=w.showroom.photoSamples)) {
         bool ok=!w.showroom.captureFailed && w.QueueCapture(worldPhotoState.path);
         worldPhotoState.writing=ok; worldPhotoState.requested=false;
+
         w.showroom.captureWidth=w.showroom.captureHeight=0; w.showroom.photoSample=0; w.showroom.captureFailed=false;
         S.status=ok?"Saving world photo...":"World photo capture failed.";
         if(photoTest && !ok) { if(FILE* f=_wfopen((std::wstring(photoTest)+L".result").c_str(),L"w")) { fprintf(f,"FAIL capture\\n"); fclose(f); } PostQuitMessage(1); }
@@ -4438,7 +4440,7 @@ static void WorldGraphicsControls() {
     const char* preview=choice>=0 && choice<5?presets[choice].name:"Custom / native defaults";
     if(ImGui::BeginCombo("World quality",preview)) {
         for(int i=0;i<5;i++) if(ImGui::Selectable(presets[i].name,choice==i)) {
-            const auto& p=presets[i]; S.cfg.graphicsPreset=i; g.scale=p.scale; g.anisotropy=p.anisotropy; g.aoQuality=p.aoQuality;
+            const auto& p=presets[i]; S.cfg.graphicsPreset=i; g.scale=p.scale; w.lodScale=p.geometryDistance; g.anisotropy=p.anisotropy; g.aoQuality=p.aoQuality;
             g.ambientOcclusion=p.ao; g.clouds=p.clouds; g.fog=true; g.bloomEnabled=p.bloom;
             w.rtShadows=p.rayShadows && rt::Available(); g.contrast=i==4?1.10f:1.f; g.saturation=i==4?1.06f:1.f; SaveSettings();
         }

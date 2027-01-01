@@ -16,6 +16,7 @@
 #include "imgui.h"
 #include "atlas.h"
 #include "world_view.h"
+#include "world_graphics_quality.h"
 #include "workspace_loading.h"
 #include "vehicle_material.h"
 #include "app_common.h"
@@ -3916,7 +3917,7 @@ void WorldView::Draw(float w, float h, float renderScale, bool eagerPreview) {
     std::vector<int> casters;                         // entities that may cast ray traced shadows (near, not tiny)
     bool wantCasters = rtTargets_ && rtShadows && textured && !wire;
     for (int b = 0; b < kBands && gridW_ > 0 && isolatedInterior.empty(); b++) {
-        float R = bandMax_[b] * lodScale;
+        float R = bandMax_[b] * world_graphics::VisibilityScale(lodScale);
         if (R <= 0) continue;
         int base = b * gridW_ * gridH_;
         int x0 = std::max(0, (int)floorf((cam[0] - R - gridMin_[0]) / cellSize_)), x1 = std::min(gridW_ - 1, (int)floorf((cam[0] + R - gridMin_[0]) / cellSize_));
@@ -3927,7 +3928,7 @@ void WorldView::Draw(float w, float h, float renderScale, bool eagerPreview) {
                 int c = base + cy * gridW_ + cx;
                 if (cellStart_[c] == cellStart_[c + 1]) continue;
                 float cx0 = gridMin_[0] + cx * cellSize_, dx = std::max({0.0f, cx0 - cam[0], cam[0] - (cx0 + cellSize_)});
-                float reach = cellMaxLod_[c] * lodScale;
+                float reach = cellMaxLod_[c] * world_graphics::VisibilityScale(lodScale);
                 if (dx * dx + dy * dy >= reach * reach) continue;     // nothing in this cell is near enough
                 for (int k = cellStart_[c]; k < cellStart_[c + 1]; k += 1024) spans.push_back({k, std::min(k + 1024, cellStart_[c + 1])});
             }
@@ -3949,7 +3950,7 @@ void WorldView::Draw(float w, float h, float renderScale, bool eagerPreview) {
                 if (e.e && e.e->inside && (!interiors || finestLevel > 0)) continue;
                 if (e.e && Gone(e.e->script)) continue;
                 float d = dist(e);
-                if (!(d < e.lodDist * lodScale && d >= e.nearDist * lodScale)) continue;
+                if (!(d < e.lodDist * world_graphics::VisibilityScale(lodScale) && d >= e.nearDist * world_graphics::VisibilityScale(lodScale))) continue;
                 if (e.q && scripts < 2 && Gone(ofScript((size_t)r - placed))) continue;
                 if (e.e && kidStart_[r + 1] > kidStart_[r]) { o.up.push_back({r, d}); continue; }
                 if (e.e && e.e->children > 0 && e.lodLevel > finestLevel && d < e.e->childLod * lodScale) continue;      // (see below)
@@ -4231,7 +4232,7 @@ void WorldView::Draw(float w, float h, float renderScale, bool eagerPreview) {
             auto& v=preview[p]; v.e=Entity((int)(entityCount()+p));
             float dx=v.e.px()-cam[0],dy=v.e.py()-cam[1],dz=v.e.pz()-cam[2];
             v.d=sqrtf(dx*dx+dy*dy+dz*dz);
-            v.visible=v.d<=(q.archetype.empty()?std::max(1500.0f,v.e.lodDist):v.e.lodDist)*lodScale;
+            v.visible=v.d<=(q.archetype.empty()?std::max(1500.0f,v.e.lodDist):v.e.lodDist)*world_graphics::VisibilityScale(lodScale);
             for(auto& plane:planes) if(plane[0]*v.e.center[0]+plane[1]*v.e.center[1]+plane[2]*v.e.center[2]+plane[3]<-v.e.radius) v.visible=false;
         }
         for(size_t p=0;p<preview.size();p++) {

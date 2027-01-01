@@ -55,43 +55,41 @@ Validated Showroom previews include studio and HDR lighting, shadow maps, ambien
 
 ## Gallery
 
-### World · Cinematic candidate
+### World · Cinematic gallery
 
-Actual ViceWalker captures using the Cinematic preset. The original gallery is
-retained in [film](docs/film) and [images](docs/img). Camera positions and weather
-are approximate where the original settings are unavailable. These previews
-do not establish native rendering parity.
+Actual ViceWalker exports at 3840 × 2160, captured after visible world loading settled. The captures use a custom high-quality configuration with 200% render scale, 1.28× geometry distance, 16× anisotropy, high AO with a 4× radius, clouds, fog, bloom and ray-traced sun shadows. Camera positions and weather are approximate where reference settings are unavailable. Cloud coverage, lighting and some viewpoints differ from the references.
 
-[Compare the reference gallery with the candidate](docs/images/cinematic-world/reference-comparison.jpg)
+[Compare the references with the loaded captures](docs/images/cinematic-world/loaded-4k/reference-comparison.jpg) · [Original gallery](docs/film) · [Original stills](docs/img)
 
-![Cinematic downtown aerial](docs/images/cinematic-world/downtown-4k.png)
+[![Downtown bay skyline](docs/images/cinematic-world/loaded-4k/city.jpg)](docs/images/cinematic-world/loaded-4k/city.jpg)
 
 <table>
 <tr>
-<td width="50%"><img src="docs/images/cinematic-world/city.gif" alt="Cinematic skyline"><br><sub>Bay skyline</sub></td>
-<td width="50%"><img src="docs/images/cinematic-world/sky.gif" alt="Aerial cloud view"><br><sub>Cloud layer study</sub></td>
+<td width="50%"><a href="docs/images/cinematic-world/loaded-4k/city.jpg"><img src="docs/images/cinematic-world/loaded-4k/city.jpg" alt="Bay skyline"></a><br><sub>Bay skyline</sub></td>
+<td width="50%"><a href="docs/images/cinematic-world/loaded-4k/sky.jpg"><img src="docs/images/cinematic-world/loaded-4k/sky.jpg" alt="Cloud layer study"></a><br><sub>Cloud layer study</sub></td>
 </tr>
 <tr>
-<td><img src="docs/images/cinematic-world/beach.gif" alt="Beach from the water"><br><sub>Beach from the water</sub></td>
-<td><img src="docs/images/cinematic-world/sunset.gif" alt="Wetlands at sunset"><br><sub>Wetlands at sunset</sub></td>
+<td width="50%"><a href="docs/images/cinematic-world/loaded-4k/beach-water.jpg"><img src="docs/images/cinematic-world/loaded-4k/beach-water.jpg" alt="Beach from the water"></a><br><sub>Beach from the water</sub></td>
+<td width="50%"><a href="docs/images/cinematic-world/loaded-4k/wetlands.jpg"><img src="docs/images/cinematic-world/loaded-4k/wetlands.jpg" alt="Wetlands at sunset"></a><br><sub>Wetlands at sunset</sub></td>
 </tr>
 <tr>
-<td><img src="docs/images/cinematic-world/harbour-ref-b.jpg" alt="Harbour and cruise ship"><br><sub>Harbour</sub></td>
-<td><img src="docs/images/cinematic-world/golf.jpg" alt="Mini golf course"><br><sub>Mini golf</sub></td>
+<td width="50%"><a href="docs/images/cinematic-world/loaded-4k/harbour.jpg"><img src="docs/images/cinematic-world/loaded-4k/harbour.jpg" alt="Harbour"></a><br><sub>Harbour</sub></td>
+<td width="50%"><a href="docs/images/cinematic-world/loaded-4k/golf-waterfall-4k.gif"><img src="docs/images/cinematic-world/loaded-4k/golf-waterfall-4k.gif" alt="Mini golf and waterfall animation · 1920 × 1080"></a><br><sub>Mini golf and waterfall animation · 4K · <a href="docs/images/cinematic-world/loaded-4k/golf-waterfall.gif">1080p version</a></sub></td>
 </tr>
 <tr>
-<td><img src="docs/images/cinematic-world/street-gold.jpg" alt="Downtown at sunset"><br><sub>Downtown at sunset</sub></td>
-<td><img src="docs/images/cinematic-world/street-night.jpg" alt="Downtown at night"><br><sub>Same camera at night</sub></td>
+<td width="50%"><a href="docs/images/cinematic-world/loaded-4k/street-sunset.jpg"><img src="docs/images/cinematic-world/loaded-4k/street-sunset.jpg" alt="Downtown at sunset"></a><br><sub>Downtown at sunset</sub></td>
+<td width="50%"><a href="docs/images/cinematic-world/loaded-4k/street-night.jpg"><img src="docs/images/cinematic-world/loaded-4k/street-night.jpg" alt="Same camera at night"></a><br><sub>Same camera at night</sub></td>
 </tr>
 <tr>
-<td><img src="docs/images/cinematic-world/beach-a.jpg" alt="Aerial beach view"><br><sub>Beach aerial</sub></td>
-<td><img src="docs/images/cinematic-world/marina.jpg" alt="Marina boat racks"><br><sub>Marina</sub></td>
+<td width="50%"><a href="docs/images/cinematic-world/loaded-4k/beach-aerial.jpg"><img src="docs/images/cinematic-world/loaded-4k/beach-aerial.jpg" alt="Beach aerial"></a><br><sub>Beach aerial</sub></td>
+<td width="50%"><a href="docs/images/cinematic-world/loaded-4k/marina.jpg"><img src="docs/images/cinematic-world/loaded-4k/marina.jpg" alt="Marina"></a><br><sub>Marina</sub></td>
 </tr>
 <tr>
-<td><img src="docs/images/cinematic-world/interior-kitchen.jpg" alt="Apartment kitchen"><br><sub>Apartment kitchen</sub></td>
-<td><img src="docs/images/cinematic-world/interior-hall.jpg" alt="Interior hall"><br><sub>Interior hall</sub></td>
+<td width="50%"><a href="docs/images/cinematic-world/loaded-4k/kitchen.jpg"><img src="docs/images/cinematic-world/loaded-4k/kitchen.jpg" alt="Apartment kitchen"></a><br><sub>Apartment kitchen</sub></td>
+<td width="50%"><a href="docs/images/cinematic-world/loaded-4k/hall.jpg"><img src="docs/images/cinematic-world/loaded-4k/hall.jpg" alt="Interior hall"></a><br><sub>Interior hall</sub></td>
 </tr>
 </table>
+
 ### Clothes
 
 <img src="docs/img/clothes.jpg" alt="The Clothes mode: pictures of jackets at the left, a character wearing one in the middle, its colours at the right" width="100%">
