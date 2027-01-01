@@ -20,7 +20,7 @@
 #include <fstream>
 
 #include "alpha_diagnostics.h"
-#include "animation_preview_ui.h"
+#include "native_animation_ui.h"
 #include "discord_presence.h"
 #include "discord_presence_ui.h"
 #include "perf.h"
@@ -1647,8 +1647,8 @@ static void DrawFrame() {
     Rpf9SettingsWindow();
     if(g_rpf9) g_animation=false;
     if(g_animation) {
-        animation_preview_ui::DrawWorkspace(h);
-        ImGui::Separator(); ImGui::TextUnformatted("Animation | Original preview");
+        NativeAnimationDraw(h);
+        ImGui::Separator(); ImGui::TextUnformatted("Animation | Native clip channels");
         ImGui::End(); return;
     }
     if (g_rpf9) {
@@ -1906,6 +1906,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
         else if (a == L"--rpf9-tab" && i + 1 < argc) rpf9Tab = argv[++i];
         else if (a == L"--rpf9-lod" && i + 1 < argc) rpf9Lod = _wtoi(argv[++i]);
         else if (a == L"--model") { g_rpf9 = g_model = true; if (i + 1 < argc && argv[i + 1][0] != L'-') modelName = argv[++i]; }
+        else if (a == L"--animation-autoload") { g_animation=true; g_rpf9=g_world=g_model=g_clothes=g_vehicles=false; NativeAnimationAutoload(); }
         else if (a == L"--animation") { g_animation=true; g_rpf9=g_world=g_model=g_clothes=g_vehicles=false; }
         else if (a == L"--vehicles") { g_rpf9 = g_vehicles = true; }
         else if (a == L"--clothes") { g_rpf9 = g_clothes = true; if (i + 1 < argc && argv[i + 1][0] != L'-') clothesOf = argv[++i]; }      // lucia, jason or a kit file's name
@@ -1931,6 +1932,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
                 return SavePNG(argv[i + 3], d.width, d.height, d.rgba.data()) ? 0 : 3;
             } catch (...) { return 4; }
         }
+        else if (a == L"--animation-check" && i + 3 < argc) return NativeAnimationCheck(argv[i+1],NativeMeshes::TocDir(),argv[i+2],argv[i+3]);
         else if (a == L"--native-world" && i + 3 < argc) {      // <game> <names.tsv> <folder> [round]: makes the whole map's index there; round: four decimals, as the Python scripts
             pres::g_round = i + 4 < argc && !wcscmp(argv[i + 4], L"round");
             try { world_index::Build({argv[i + 1], NativeMeshes::TocDir(), argv[i + 2], argv[i + 3]}); return 0; } catch (std::exception& e) { FILE* f = _wfopen((std::wstring(argv[i + 3]) + L"\\failed.txt").c_str(), L"w"); if (f) { fputs(e.what(), f); fclose(f); } return 1; }
@@ -2112,6 +2114,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
         if (Rpf9SunBench()) done = true;
         if (std::wstring lapse = Rpf9Lapse(); !lapse.empty()) CaptureBackbuffer(lapse);
         static const int asked = getenv("TTPF_QUIET") ? atoi(getenv("TTPF_QUIET")) : 20; const int quiet = rolling ? kTakes : asked;      // testing aid: frames drawn once all is loaded
+        if (g_animation && NativeAnimationBusy()) frame = std::min(frame, captureFrames - quiet);
         if (g_rpf9 && Rpf9Busy()) frame = std::min(frame, captureFrames - quiet);    // until all has been read
         if (!capture.empty() && ++frame >= captureFrames && !A.finding) {
             CaptureBackbuffer(capture);
@@ -2141,6 +2144,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
     presence_ui::ReleaseArtwork();
     panels::Save();
     world_workspace::Get().Save(true);
+    NativeAnimationShutdown();
     Rpf9Shutdown();
     { std::lock_guard<std::mutex> l(A.qMutex); A.quit = true; } A.qCv.notify_all();
     if (A.worker.joinable()) A.worker.join();

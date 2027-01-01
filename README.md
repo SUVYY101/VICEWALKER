@@ -37,6 +37,8 @@ Join the [ViceWalker Fluxer community](https://fluxer.com/channels/1587898844031
 
 ## Feature status
 
+Animation reads clip dictionaries from your local anim.rpf. Open Animation, select Read anim.rpf, then choose a dictionary and clip. Channel playback is available. Skinned character playback requires a matching rig and is not yet implemented. See [native animation](docs/NATIVE_ANIMATION.md).
+
 | Feature | Status |
 | --- | --- |
 | World and interiors | Preview; indexing needs a name list |
@@ -227,6 +229,8 @@ Report issues or submit a pull request. See [CONTRIBUTING.md](docs/CONTRIBUTING.
 ## Credits and licence
 
 Built by [suvyy](https://github.com/SUVYY101) on [Atlantic1929’s LeonidaWalker](https://github.com/Atlantic1929/LeonidaWalker). [Phial’s OpenVI](https://github.com/PhialsBasement/OpenVI) supplied resource-reader foundations and name lists. [CodeWalker](https://github.com/dexyfex/CodeWalker) by dexyfex inspired the name and workflow.
+
+The native animation decoder uses [rage9-re](https://github.com/Ahmet-Dedeler/rage9-re) by Ahmet Dedeler under its MIT license. SixNG and openRAGE informed the animation workflow.
 
 Included components include [Dear ImGui](https://github.com/ocornut/imgui), [bcpack-rs](https://github.com/Ahmet-Dedeler/bcpack-rs), [cgltf](https://github.com/jkuhlmann/cgltf) and AMD addrlib. [Full contributor credits](docs/CONTRIBUTORS.md) list upstream contributors and research authors. [NOTICES.md](docs/NOTICES.md) records attribution and license terms.
 

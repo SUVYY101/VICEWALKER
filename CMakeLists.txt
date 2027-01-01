@@ -176,6 +176,25 @@ else()
     message(STATUS "Archive reader: unavailable (cached tables only)")
 endif()
 target_link_libraries(LeonidaWalker PRIVATE leonida_crypt)
+# Native animation decoder (MIT-licensed rage9-re). Cargo has no external dependencies.
+find_program(VW_CARGO cargo REQUIRED)
+set(VW_ANIM_TARGET "${CMAKE_BINARY_DIR}/rage9-cargo")
+set(VW_ANIM_LIB "${VW_ANIM_TARGET}/release/vicewalker_anim.lib")
+add_custom_command(OUTPUT "${VW_ANIM_LIB}"
+  COMMAND "${CMAKE_COMMAND}" -E env "CARGO_TARGET_DIR=${VW_ANIM_TARGET}" "${VW_CARGO}" build --release --locked
+  WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}/third_party/rage9_anim"
+  DEPENDS third_party/rage9_anim/Cargo.toml third_party/rage9_anim/Cargo.lock
+          third_party/rage9_anim/src/lib.rs third_party/rage9_anim/src/anim.rs third_party/rage9_anim/src/rpf9.rs
+  VERBATIM)
+add_custom_target(vw_anim_build DEPENDS "${VW_ANIM_LIB}")
+add_dependencies(LeonidaWalker vw_anim_build)
+if(BUILD_TESTING)
+  add_test(NAME native_animation_decoder_tests
+    COMMAND "${CMAKE_COMMAND}" -E env "CARGO_TARGET_DIR=${VW_ANIM_TARGET}"
+            "${VW_CARGO}" test --release --locked --manifest-path "${CMAKE_SOURCE_DIR}/third_party/rage9_anim/Cargo.toml")
+endif()
+target_link_libraries(LeonidaWalker PRIVATE "${VW_ANIM_LIB}" ws2_32 userenv bcrypt ntdll advapi32 synchronization)
+target_sources(LeonidaWalker PRIVATE src/native_animation_ui.cpp)
 
 # İsteğe bağlı BCPack + BC6H çözücüsü: bcpack-rs (MIT OR Apache-2.0), build.bat tarafından derlenir
 if(BCPACK_LIB AND EXISTS "${BCPACK_LIB}")

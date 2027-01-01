@@ -7,6 +7,7 @@ if not defined VSDIR ( echo Visual Studio C++ tools not found. & exit /b 1 )
 rem NMake can fail on long folder paths, so the build folder is kept on a short path
 if not defined BUILD_DIR set BUILD_DIR=%TEMP%\LeonidaWalker_build
 call "%VSDIR%\VC\Auxiliary\Build\vcvars64.bat" >nul || exit /b 1
+where cargo >nul 2>nul || ( echo Rust Cargo is required for native animation decoding. & exit /b 1 )
 rem BCPack decoder (bcpack-rs, Rust). Without cargo the program builds without BCPack support.
 set BCPACK_LIB=
 where cargo >nul 2>nul

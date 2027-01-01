@@ -1273,6 +1273,11 @@ world_index::Paths IndexPaths() {
     return {S.cfg.b.game, NativeMeshes::TocDir(), (fs::path(S.cfg.b.lists) / L"rpf9_names.tsv").wstring(), (fs::path(home ? home : L".") / L".cache" / L"openvi" / L"world").wstring()};
 }
 
+// Animation uses the same configured game folder and archive cache as RPF9.
+world_index::Paths AnimationPathsInternal() {
+    if(!S.started) crypt::Settings(S.cfg.b.exe,S.cfg.b.cryptCfg,S.cfg.b.keybank);
+    return IndexPaths();
+}
 // Something the game's files hold, made on a thread by `make` and kept beside the index until the game changes
 void FromFiles(const char* name, const std::string& args, std::function<json::Value(rpf9::Archives&, const world_index::Paths&)> make, std::function<void(Reply&)> done) {
     const world_index::Paths p = IndexPaths(); const std::string cmd = name;
@@ -3213,6 +3218,21 @@ bool Rpf9WorldAction(WorldAction action,const std::wstring& path) {
 std::wstring SaveFileDialog(const std::wstring& def, const wchar_t* filter, const wchar_t* ext) { return SaveDialog(def, filter, ext); }
 
 // ------------------------------------------------------------------ dışa açık
+world_index::Paths Rpf9AnimationPaths() { return AnimationPathsInternal(); }
+world_index::Paths Rpf9AnimationPrepare(world_index::Paths p) {
+    auto archives=ArchivesIn(p.game); auto it=archives.find("anim");
+    if(it==archives.end()) throw std::runtime_error("anim.rpf was not found in the configured game folder.");
+    if(places::Current("anim",it->second,p.toc)) return p;
+    auto own=CacheDir(L"leonidawalker",L"toc");
+    if(places::Current("anim",it->second,own)) { p.toc=own; return p; }
+    if(KnownPlaces().Knows("anim",it->second)) {
+        KnownPlaces().Unpack("anim",it->second,own); p.toc=own; return p;
+    }
+    if(crypt::Ready()) {
+        rpf9::Archives a; a.Open(p.game,own); a.Refresh(); p.toc=own; return p;
+    }
+    throw std::runtime_error("No matching anim.rpf table. Open RPF9 settings and check the game version and archive reader.");
+}
 int Rpf9Screen() { return S.cfg.screen; }
 void Rpf9Init(const std::wstring& exeDir) { S.exeDir = exeDir; LoadSettings(); }
 
