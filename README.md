@@ -19,9 +19,9 @@
 
 <sub>Toros · 4K (3840 × 2160), 48 rendered frames · blue preview paint and experimental wheel fitting. The looping turntable is a presentation preview. [Capture details](docs/TURNTABLE_CAPTURE.md)</sub>
 
-<img src="docs/film/day.gif" alt="A whole day over downtown in eight seconds: dawn, moving light and shadows, sunset, street lamps at night" width="100%">
+<img src="docs/images/cinematic-world/loaded-4k/downtown-day-4k.gif" alt="A ViceWalker 4K downtown day cycle from night through dawn and sunset" width="100%">
 
-<sub>A day downtown in eight seconds</sub>
+<sub>A day downtown in eight seconds · ViceWalker 4K capture · approximate reference framing</sub>
 
 </div>
 
@@ -87,9 +87,6 @@ Actual ViceWalker exports at 3840 × 2160, captured after visible world loading 
 <tr>
 <td width="50%"><a href="docs/images/cinematic-world/loaded-4k/kitchen.jpg"><img src="docs/images/cinematic-world/loaded-4k/kitchen.jpg" alt="Apartment kitchen"></a><br><sub>Apartment kitchen</sub></td>
 <td width="50%"><a href="docs/images/cinematic-world/loaded-4k/hall.jpg"><img src="docs/images/cinematic-world/loaded-4k/hall.jpg" alt="Interior hall"></a><br><sub>Interior hall</sub></td>
-</tr>
-<tr>
-<td colspan="2"><a href="docs/images/cinematic-world/loaded-4k/downtown-day-4k.gif"><img src="docs/images/cinematic-world/loaded-4k/downtown-day-4k.gif" alt="A day over downtown from night through dawn, daylight and sunset" width="100%"></a><br><sub>A day downtown in eight seconds · 4K · fixed camera, approximate reference framing</sub></td>
 </tr>
 </table>
 
