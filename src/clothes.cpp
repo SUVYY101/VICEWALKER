@@ -949,6 +949,9 @@ void UpdatePose() {
         try {
             skeleton=rig::Main(A.meshes->files(),A.man);
             for(auto& p:A.worn) skeleton.Add(p.bones);
+            // Watch meshes are fitted to the wrist when loaded. Reparent the
+            // corresponding bind skeleton before evaluating animation too.
+            for(auto& p:A.worn) if(p.place==Wrist) { rig::M4 move; skeleton.Wrist(move); }
             skin=poseProvider(skeleton);
             int head=skeleton.Find("SKEL_Head");
             if(head>=0 && (size_t)head<skin.size()) headPose=skin[head];

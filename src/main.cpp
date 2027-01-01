@@ -2021,7 +2021,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
     // Opening the world requires an explicitly selected game folder.
     if (!rpf9Open.empty() || !rpf9Tab.empty()) Rpf9CommandLine(rpf9Open, rpf9Tab, rpf9Lod);
     if (world) { g_model = false; Rpf9WorldCommandLine(worldTile, worldCam); }
-    if (g_clothes) clothes::CommandLine(clothesOf, clothesOutfit, clothesWear, clothesCam, clothesSave);
+    if (g_clothes || !clothesOf.empty()) clothes::CommandLine(clothesOf, clothesOutfit, clothesWear, clothesCam, clothesSave);
     if (g_model) Rpf9ModelCommandLine(modelName, modelLod, modelCam, modelSign, modelStandins);
 
     WNDCLASSEXW wc = {sizeof wc, CS_CLASSDC, WndProc, 0, 0, hInst, LoadIconW(hInst, MAKEINTRESOURCEW(101)), LoadCursor(nullptr, IDC_ARROW), nullptr, nullptr, L"LeonidaWalker", nullptr};

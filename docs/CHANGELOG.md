@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Reparent the fitted watch skeleton to the wrist during character animation playback.
+
 - Keep hair attached to the animated head and evaluate body material masks in bind space during character playback.
 
 - Read local anim.rpf clip dictionaries through the MIT-licensed rage9-re decoder. Add searchable resources, clip playback, track curves and rotation-channel visualization. Apply matching skeletal channels to the Clothes character preview, including skinned garments.
