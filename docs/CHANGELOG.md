@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.4-alpha
+
+- Package Media Center and Animation Studio improvements for Windows x64.
+- Refresh the looping front-facing animation preview.
+
 ## Media Center 2.0 — private candidate
 
 - Add thumbnail and list libraries, categories, folder browsing, hash search, favorites, recents, queue and metadata filters.
