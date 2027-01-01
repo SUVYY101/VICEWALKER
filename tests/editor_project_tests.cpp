@@ -5,6 +5,7 @@
 #include "image_uri.h"
 #include "editor_project.h"
 #include "editor_duplicate.h"
+#include "test_temp_directory.h"
 #include "project_inspection.h"
 #include "project_resource.h"
 #include "editor_transform.h"
@@ -110,8 +111,7 @@ int main() {
         p.Redo(); check(p.items.size()==1,"redo");
         p.Checkpoint(); p.items[0].hidden=true; p.Undo();
         check(!p.items[0].hidden,"undo visibility");
-        auto dir=std::filesystem::temp_directory_path() / ("lw-editor-test-"+std::to_string(GetCurrentProcessId()));
-        check(std::filesystem::create_directory(dir),"create test directory");
+        auto dir=CreateTestDirectory("lw-editor-test-");
         auto file=dir/L"test.lwproj"; std::string error;
         check(p.Save(file,error),"save");
         std::ifstream f(file,std::ios::binary); std::string data((std::istreambuf_iterator<char>(f)),{}); f.close();

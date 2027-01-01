@@ -1,15 +1,14 @@
 #include "editor_project.h"
 #include "resource_validation.h"
+#include "test_temp_directory.h"
 #include <chrono>
 #include <iostream>
 
 int main() {
     namespace fs=std::filesystem;
     auto check=[](bool ok,const char* message) { if(!ok) throw std::runtime_error(message); };
-    auto dir=fs::temp_directory_path()/("vw-interior-fixture-"+std::to_string(
-        std::chrono::steady_clock::now().time_since_epoch().count()));
+    auto dir=CreateTestDirectory("vw-interior-fixture-");
     try {
-        check(fs::create_directory(dir),"create fixture directory");
         auto asset=std::make_shared<editor::ModelAsset>();
         asset->id="panel"; asset->name="Original panel"; asset->source="procedural fixture";
         editor::AssetPart part; part.material="warm enamel";
