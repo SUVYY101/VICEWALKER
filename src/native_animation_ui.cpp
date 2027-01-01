@@ -3,6 +3,10 @@
 #include "native_animation_ui.h"
 #include "rpf9.h"
 #include "animation_preview.h"
+#include "clothes.h"
+#include "rig.h"
+#include "app_common.h"
+#include <DirectXMath.h>
 #include "imgui.h"
 #include <algorithm>
 #include <array>
@@ -38,7 +42,8 @@ struct State {
     std::future<Loaded> loading;
     int selected=-1, clip=0, track=0;
     float time=0, speed=1;
-    bool playing=false, loop=true, all=false, autoload=false, autoStarted=false;
+    bool playing=false, loop=true, all=false, autoload=false, autoStarted=false, character=true, channels=false;
+    std::vector<size_t> poseTracks; size_t matchedBones=0;
     char search[160]{};
     std::vector<int> visible; bool filterDirty=true;
 };
@@ -53,11 +58,54 @@ void selectRotation(State& s) {
     if(!s.loaded.decoder) return;
     auto* d=s.loaded.decoder.get(); char name[512]{}; float duration=0;
     size_t count=vw_anim_clip(d,s.clip,(uint8_t*)name,sizeof name,&duration);
-    s.track=0;
+    s.track=0; s.poseTracks.clear();
     for(size_t i=0;i<count;++i) {
         VwTrack v{};
-        if(vw_anim_sample(d,s.clip,i,0,&v) && v.kind==0x98e1750c) {s.track=(int)i; break;}
+        if(vw_anim_sample(d,s.clip,i,0,&v)) { if(v.kind==0x98e1750c || v.kind==0xf791a95f || v.kind==0x7aaa9f60) s.poseTracks.push_back(i); if(v.kind==0x98e1750c && s.track==0) s.track=(int)i; }
     }
+}
+std::vector<rig::M4> characterPose(const rig::Skeleton& rig, State& s) {
+    using namespace DirectX;
+    using namespace animation_preview;
+    s.matchedBones=0;
+    if(!s.loaded.decoder || rig.bones.empty()) return {};
+    std::vector<Transform> local(rig.bones.size());
+    std::vector<Matrix> bind,pose;
+    bind.reserve(rig.bones.size()); pose.reserve(rig.bones.size());
+    for(size_t i=0;i<rig.bones.size();++i) {
+        const auto& b=rig.bones[i];
+        if(b.parent>=static_cast<int>(i)) return {};
+        bind.push_back(b.world);
+        auto m=b.parent<0?b.world:Multiply(b.world,rig::Inverse(rig.bones[b.parent].world));
+        XMFLOAT4X4 f; for(int r=0;r<4;++r) for(int c=0;c<4;++c) f.m[r][c]=(float)m[r*4+c];
+        XMVECTOR scale,rot,trans;
+        if(!XMMatrixDecompose(&scale,&rot,&trans,XMLoadFloat4x4(&f))) return {};
+        XMFLOAT3 sc,tr; XMFLOAT4 q;
+        XMStoreFloat3(&sc,scale); XMStoreFloat3(&tr,trans); XMStoreFloat4(&q,rot);
+        local[i].scale={sc.x,sc.y,sc.z}; local[i].translation={tr.x,tr.y,tr.z}; local[i].rotation={q.x,q.y,q.z,q.w};
+    }
+    size_t matched=0;
+    for(size_t track:s.poseTracks) {
+        VwTrack t{};
+        if(!vw_anim_sample(s.loaded.decoder.get(),s.clip,track,s.time,&t)) continue;
+        auto it=rig.at.find(t.bone); if(it==rig.at.end()) continue;
+        auto& b=local[it->second];
+        if(t.kind==0x98e1750c && t.value_type==0) b.rotation={t.value[0],t.value[1],t.value[2],t.value[3]};
+        else if(t.kind==0xf791a95f && t.value_type==2) b.translation={t.value[0],t.value[1],t.value[2]};
+        else if(t.kind==0x7aaa9f60 && t.value_type==2) b.scale={t.value[0],t.value[1],t.value[2]};
+        else continue;
+        ++matched;
+    }
+    s.matchedBones=matched;
+    if(!matched) return {};
+    for(size_t i=0;i<local.size();++i) {
+        auto m=LocalMatrix(local[i]); int parent=rig.bones[i].parent;
+        if(parent>=0) m=Multiply(m,pose[parent]);
+        pose.push_back(m);
+    }
+    std::vector<Matrix> skin;
+    if(!SkinMatrices(bind,pose,skin)) return {};
+    return skin;
 }
 bool namedDict(const std::string& p) {
     auto s=lower(p);
@@ -110,13 +158,13 @@ bool NativeAnimationBusy() {
 void NativeAnimationDraw(float height) {
     auto& s=state();
     if(ready(s.indexing)) { try{s.index=s.indexing.get(); s.filterDirty=true;}catch(const std::exception& e){s.index.error=e.what();} }
-    if(ready(s.loading)) { try{s.loaded=s.loading.get(); selectRotation(s);}catch(const std::exception& e){s.loaded.error=e.what();} }
+    if(ready(s.loading)) { try{s.loaded=s.loading.get(); selectRotation(s); if(s.autoload && s.loaded.decoder) s.playing=true;}catch(const std::exception& e){s.loaded.error=e.what();} }
     if(s.autoload && !s.autoStarted) { s.autoStarted=true; beginIndex(s); }
     if(s.autoload && !s.indexing.valid() && !s.loading.valid() && s.selected<0 && !s.index.rows.empty()) {
         auto it=std::find_if(s.index.rows.begin(),s.index.rows.end(),[](const auto& r){return namedDict(r.path);});
         if(it!=s.index.rows.end()) beginLoad(s,(int)(it-s.index.rows.begin()));
     }
-    ImGui::BeginChild("Native animation workspace",ImVec2(0,height),ImGuiChildFlags_Borders);
+    ImGui::BeginChild("Native animation workspace",ImVec2(0,s.loaded.decoder && s.character ? 235 : height),ImGuiChildFlags_Borders);
     ImGui::TextUnformatted("Animation"); ImGui::Separator();
     bool busy=s.indexing.valid() || s.loading.valid();
     ImGui::BeginDisabled(busy);
@@ -127,7 +175,7 @@ void NativeAnimationDraw(float height) {
     if(!s.index.error.empty()) ImGui::TextWrapped("%s",s.index.error.c_str());
     if(s.loading.valid()) ImGui::TextUnformatted("Decoding selected resource...");
     if(!s.loaded.error.empty()) ImGui::TextWrapped("%s",s.loaded.error.c_str());
-    if(s.index.archives && !s.index.rows.empty()) {
+    if(s.index.archives && !s.index.rows.empty() && (!s.loaded.decoder || ImGui::CollapsingHeader("Browse animation resources"))) {
         if(ImGui::InputTextWithHint("##animsearch","Search animation resources",s.search,sizeof(s.search))) s.filterDirty=true;
         ImGui::SameLine(); if(ImGui::Checkbox("All resources", &s.all)) s.filterDirty=true;
         if(s.filterDirty) {
@@ -174,8 +222,11 @@ void NativeAnimationDraw(float height) {
                 if(s.time>=duration) {if(s.loop) s.time=std::fmod(s.time,duration); else {s.time=duration;s.playing=false;}}
             }
         }
-        ImGui::TextDisabled("%zu tracks | first animation binding | no character rig attached",tracks);
-        if(tracks) {
+        ImGui::Checkbox("Character preview", &s.character);
+        ImGui::SameLine(); ImGui::Checkbox("Channel inspector", &s.channels);
+        ImGui::TextDisabled("%zu tracks | %zu skeletal channels | %zu matched to character",tracks,s.poseTracks.size(),s.matchedBones);
+        if(s.character && !s.matchedBones) ImGui::TextWrapped("Choose a compatible character or clip. Only matching bone channels are applied.");
+        if(tracks && s.channels) {
             s.track=std::clamp(s.track,0,(int)tracks-1);
             ImGui::SliderInt("Track",&s.track,0,(int)tracks-1);
             VwTrack sample{};
@@ -212,8 +263,13 @@ void NativeAnimationDraw(float height) {
         ImGui::TextWrapped("Read anim.rpf, then select a clip dictionary. Playback shows decoded animation channels. Character skinning requires a matching rig.");
     }
     ImGui::EndChild();
+    if(s.loaded.decoder && s.character) {
+        clothes::SetPoseProvider([](const rig::Skeleton& rig){return characterPose(rig,state());});
+        Rpf9ClothesDraw(std::max(100.f,height-239));
+    } else clothes::SetPoseProvider({});
 }
 void NativeAnimationShutdown() {
+    clothes::SetPoseProvider({});
     auto& s=state();
     if(s.indexing.valid()) s.indexing.wait();
     if(s.loading.valid()) s.loading.wait();
@@ -230,7 +286,10 @@ int NativeAnimationCheck(const std::wstring& game,const std::wstring& toc,const 
         auto rows=a.All(versions,names,"anim");
         out<<"Resource entries: "<<rows.size()<<"\n";
         std::stable_sort(rows.begin(),rows.end(),[](const auto& a,const auto& b){return (a.path.find("clip_")!=std::string::npos) > (b.path.find("clip_")!=std::string::npos);});
-        size_t tried=0,ok=0,tracks=0;
+        size_t tried=0,ok=0,tracks=0,matched=0;
+        rig::Skeleton skeleton;
+        try { skeleton=rig::Main(a,true); out<<"Male skeleton bones: "<<skeleton.bones.size()<<"\n"; }
+        catch(const std::exception& e) {out<<"Skeleton error: "<<e.what()<<"\n";}
         for(const auto& r:rows) {
             if(tried>=250 || ok>=3) break;
             if(r.e.decoded>16*1024*1024) continue;
@@ -247,11 +306,19 @@ int NativeAnimationCheck(const std::wstring& game,const std::wstring& toc,const 
                     size_t ntracks=vw_anim_clip(d.get(),0,(uint8_t*)name,sizeof name,&duration);
                     bool sampled=ntracks && vw_anim_sample(d.get(),0,0,duration*.5f,&t);
                     tracks+=sampled?1:0;
+                    size_t hits=0;
+                    for(size_t j=0;j<ntracks;++j) {
+                        VwTrack v{};
+                        if(vw_anim_sample(d.get(),0,j,0,&v) && skeleton.at.count(v.bone) &&
+                           (v.kind==0x98e1750c || v.kind==0xf791a95f || v.kind==0x7aaa9f60)) ++hits;
+                    }
+                    matched+=hits; out<<" rig_matches="<<hits;
                     out<<" tracks="<<ntracks<<" sampled="<<sampled<<" duration="<<duration;
                 }
                 out<<"\n";
             } catch(const std::exception& e) { if(tried<=3) out<<"Read error: "<<e.what()<<"\n"; }
         }
+        out<<"Matched skeletal channels: "<<matched<<"\n";
         out<<"Tried: "<<tried<<" decoded: "<<ok<<" sampled: "<<tracks<<"\n";
         return ok && tracks ? 0:1;
     } catch(const std::exception& e) {out<<"Error: "<<e.what()<<"\n";return 2;}

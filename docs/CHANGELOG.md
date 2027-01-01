@@ -2,9 +2,9 @@
 
 ## Unreleased
 
-- Read local anim.rpf clip dictionaries through the MIT-licensed rage9-re decoder. Add searchable resources, clip playback, track curves and rotation-channel visualization. Character skinning remains pending.
+- Read local anim.rpf clip dictionaries through the MIT-licensed rage9-re decoder. Add searchable resources, clip playback, track curves and rotation-channel visualization. Apply matching skeletal channels to the Clothes character preview, including skinned garments.
 
-- Move Animation into its own top-bar and Workspace entry. The preview provides playback, frame stepping, looping, speed and camera controls using an original procedural skeleton. Native game animation decoding remains unavailable.
+- Move Animation into its own top-bar and Workspace entry. The preview provides playback, frame stepping, looping, speed and character camera controls. Select a compatible character and clip to preview matching bone channels.
 
 - Fix Discord Rich Presence artwork with a registered 512×512 ViceWalker image, add an in-app preview and expose presence checkboxes directly in Settings. Verify the activity card in Discord Full Profile → Activity.
 

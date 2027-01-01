@@ -63,7 +63,7 @@ Vehicle inspection reports decoded geometry and bindings. Complete assembly requ
 3. **Map collections** — Streaming margins are visualization settings. They do not change native streaming behavior.
 4. **Interior previews** — Room lights affect nearby project materials. They do not reproduce the full native lighting system. Containment and visibility checks are geometric warnings.
 5. **Performance** — The full-world 5,001-entity samples measured about 28–30 FPS. The isolated synthetic room reached about 128 FPS with native world geometry and grass excluded. Complex authored interiors need further profiling.
-6. **Models and materials** — Static triangle meshes and supported material slots are available. Animation, skinning, morph targets and complete shader graphs remain unsupported.
+6. **Models and materials** — Static triangle meshes and supported material slots are available. Character animation preview supports matching skeletal channels in the Animation workspace. General model animation, morph targets and complete shader graphs remain unsupported.
 7. **Resource descriptions** — Other descriptions can be imported for inspection and re-export. Archetype descriptions can create project archetypes. Descriptions do not contain model geometry.
 8. **Uploads** — Project uploads are paced and bounded. Some publishing and texture work remains on the viewport thread.
 

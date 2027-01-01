@@ -78,6 +78,7 @@ std::string Short(std::string n) { if (n.size() > 5 && !n.compare(n.size() - 5, 
 struct Part {
     ID3D11Buffer *vb = nullptr, *ib = nullptr; uint32_t count = 0; bool cloth = false, cut = false, lens = false, vertexIds = false; uint64_t colour = 0, normal = 0, mask = 0, ids = 0, spec = 0, fabricSpec = 0;
     raw::Worn mesh;
+    std::vector<float> posed; bool wasPosed = false;
     bool boundsReady = false; float lo[3] = {}, hi[3] = {};
 };
 struct Piece {                       // something worn
@@ -502,6 +503,8 @@ struct App {
     ID3D11Texture2D *msaa = nullptr, *zbuf = nullptr, *flat = nullptr; ID3D11RenderTargetView* rtv = nullptr; ID3D11DepthStencilView* dsv = nullptr; ID3D11ShaderResourceView* srv = nullptr; int w = 0, h = 0; bool waiting = false;
     float yaw = -1.35f, pitch = 0.06f, dist = 3.6f, target[3] = {0, 0, -0.1f};
 } A;
+PoseProvider poseProvider;
+
 
 void ReleaseTargets() { Drop(A.msaa); Drop(A.zbuf); Drop(A.flat); Drop(A.rtv); Drop(A.dsv); Drop(A.srv); Drop(A.post); Drop(A.postRtv); Drop(A.postSrv); Drop(A.depthSrv); Drop(A.ao); Drop(A.aoRtv); Drop(A.aoSrv); A.w = A.h = 0; }
 void MakePipeline() {
@@ -601,8 +604,8 @@ void Fill(Piece& p, Loaded& l) {
         Part x; const size_t n = m.pos.size() / 3; std::vector<Vertex> v(n);
         for (size_t k = 0; k < n; k++) { memcpy(v[k].p, &m.pos[k * 3], 12); memcpy(v[k].n, &m.nrm[k * 3], 12); memcpy(v[k].uv, &m.uv[k * 2], 8); memcpy(v[k].uv1, &m.uv1[k * 2], 8); v[k].green = m.colourGreen.empty() ? 0 : m.colourGreen[k]; }
         x.vertexIds = !m.colourGreen.empty();
-        D3D11_BUFFER_DESC bd = {}; bd.Usage = D3D11_USAGE_IMMUTABLE; bd.BindFlags = D3D11_BIND_VERTEX_BUFFER; bd.ByteWidth = (UINT)(n * sizeof(Vertex)); D3D11_SUBRESOURCE_DATA sd = {v.data()}; g_dev->CreateBuffer(&bd, &sd, &x.vb);
-        bd.BindFlags = D3D11_BIND_INDEX_BUFFER; bd.ByteWidth = (UINT)(m.idx.size() * 4); sd.pSysMem = m.idx.data(); g_dev->CreateBuffer(&bd, &sd, &x.ib); x.count = (uint32_t)m.idx.size();
+        D3D11_BUFFER_DESC bd = {}; bd.Usage = D3D11_USAGE_DYNAMIC; bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE; bd.BindFlags = D3D11_BIND_VERTEX_BUFFER; bd.ByteWidth = (UINT)(n * sizeof(Vertex)); D3D11_SUBRESOURCE_DATA sd = {v.data()}; g_dev->CreateBuffer(&bd, &sd, &x.vb);
+        bd.Usage = D3D11_USAGE_IMMUTABLE; bd.CPUAccessFlags = 0; bd.BindFlags = D3D11_BIND_INDEX_BUFFER; bd.ByteWidth = (UINT)(m.idx.size() * 4); sd.pSysMem = m.idx.data(); g_dev->CreateBuffer(&bd, &sd, &x.ib); x.count = (uint32_t)m.idx.size();
         auto tex = [&](uint32_t name) { auto t = m.tex.find(name); return t != m.tex.end() && atlas::Has(t->second) ? t->second : 0ull; };
         constexpr uint64_t PLAIN = 0x2E67967223889F9Dull;       // the kits' "no colour of its own"
         const uint64_t own = p.colour != PLAIN && atlas::Has(p.colour) ? p.colour : 0;
@@ -934,7 +937,57 @@ void RenderShadows(Frame& f, bool covered, const D3D11_VIEWPORT& viewport) {
     Common(f); g_ctx->PSSetShaderResources(46,1,&A.shadowSrv);
 }
 
+void UpdatePose() {
+    bool needsRestore=false;
+    for (auto& p:A.worn) for(auto& x:p.parts) needsRestore |= x.wasPosed;
+    if(!poseProvider && !needsRestore) return;
+    rig::Skeleton skeleton;
+    std::vector<rig::M4> skin;
+    if(poseProvider) {
+        try {
+            skeleton=rig::Main(A.meshes->files(),A.man);
+            for(auto& p:A.worn) skeleton.Add(p.bones);
+            skin=poseProvider(skeleton);
+        } catch(const std::exception&) { skin.clear(); }
+    }
+    for(auto& p:A.worn) for(auto& x:p.parts) {
+        const auto& m=x.mesh;
+        if(!x.vb || (skin.empty() && !x.wasPosed)) continue;
+        std::vector<int> map(m.bones.size(),-1);
+        for(size_t i=0;i<m.bones.size();++i) {
+            auto it=skeleton.at.find(m.bones[i]);
+            if(it!=skeleton.at.end() && (size_t)it->second<skin.size()) map[i]=it->second;
+        }
+        D3D11_MAPPED_SUBRESOURCE out{};
+        if(FAILED(g_ctx->Map(x.vb,0,D3D11_MAP_WRITE_DISCARD,0,&out))) continue;
+        auto* dst=static_cast<Vertex*>(out.pData);
+        const size_t n=m.pos.size()/3;
+        for(size_t v=0;v<n;++v) {
+            Vertex& d=dst[v];
+            memcpy(d.p,&m.pos[v*3],12); memcpy(d.n,&m.nrm[v*3],12);
+            memcpy(d.uv,&m.uv[v*2],8); memcpy(d.uv1,&m.uv1[v*2],8);
+            d.green=m.colourGreen.empty()?0:m.colourGreen[v];
+            if(m.joints.size()<n*8 || m.weights.size()<n*8 || skin.empty()) continue;
+            double pos[3]={}, norm[3]={}, total=0;
+            for(int k=0;k<8;++k) {
+                const size_t a=v*8+k; int j=m.joints[a]<map.size()?map[m.joints[a]]:-1;
+                if(j<0 || !m.weights[a]) continue;
+                double w=m.weights[a]; const auto& t=skin[j]; total+=w;
+                for(int c=0;c<3;++c) {
+                    pos[c]+=w*(m.pos[v*3]*t[c]+m.pos[v*3+1]*t[4+c]+m.pos[v*3+2]*t[8+c]+t[12+c]);
+                    norm[c]+=w*(m.nrm[v*3]*t[c]+m.nrm[v*3+1]*t[4+c]+m.nrm[v*3+2]*t[8+c]);
+                }
+            }
+            if(total>0) {
+                double len=sqrt(norm[0]*norm[0]+norm[1]*norm[1]+norm[2]*norm[2]);
+                for(int c=0;c<3;++c) {d.p[c]=(float)(pos[c]/total); if(len>1e-8) d.n[c]=(float)(norm[c]/len);}
+            }
+        }
+        g_ctx->Unmap(x.vb,0); x.wasPosed=!skin.empty();
+    }
+}
 void Render(int w, int h) {
+    UpdatePose();
     PreviewConfiguration();
     // Deterministic inspection path for repeatable motion benchmarks.
     if (const char* motion=getenv("TTPF_CLOTHES_MOTION")) {
@@ -1773,6 +1826,7 @@ void FinishSaving() {
 }
 }
 
+void SetPoseProvider(PoseProvider p) { poseProvider=std::move(p); }
 void Draw(float height, const std::shared_ptr<NativeMeshes>& meshes, const world_index::Paths& paths) {
     if (!meshes) { ImGui::BeginChild("cnone", ImVec2(0, height), ImGuiChildFlags_Borders); ImGui::TextWrapped("The game's files are not open. RPF9 > Settings says where they are."); ImGui::EndChild(); return; }
     if (A.meshes != meshes) { A.meshes = meshes; A.paths = paths; } MakePipeline(); Step();

@@ -21,6 +21,7 @@
 
 #include "alpha_diagnostics.h"
 #include "native_animation_ui.h"
+#include "clothes.h"
 #include "discord_presence.h"
 #include "discord_presence_ui.h"
 #include "perf.h"
@@ -1646,6 +1647,7 @@ static void DrawFrame() {
 
     Rpf9SettingsWindow();
     if(g_rpf9) g_animation=false;
+    if(!g_animation) clothes::SetPoseProvider({});
     if(g_animation) {
         NativeAnimationDraw(h);
         ImGui::Separator(); ImGui::TextUnformatted("Animation | Native clip channels");
@@ -2114,7 +2116,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
         if (Rpf9SunBench()) done = true;
         if (std::wstring lapse = Rpf9Lapse(); !lapse.empty()) CaptureBackbuffer(lapse);
         static const int asked = getenv("TTPF_QUIET") ? atoi(getenv("TTPF_QUIET")) : 20; const int quiet = rolling ? kTakes : asked;      // testing aid: frames drawn once all is loaded
-        if (g_animation && NativeAnimationBusy()) frame = std::min(frame, captureFrames - quiet);
+        if (g_animation && (NativeAnimationBusy() || clothes::Busy())) frame = std::min(frame, captureFrames - quiet);
         if (g_rpf9 && Rpf9Busy()) frame = std::min(frame, captureFrames - quiet);    // until all has been read
         if (!capture.empty() && ++frame >= captureFrames && !A.finding) {
             CaptureBackbuffer(capture);
