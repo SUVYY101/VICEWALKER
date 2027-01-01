@@ -1550,8 +1550,6 @@ static void DrawFrame() {
             ImGui::EndMenu();
         }
         if (ImGui::BeginMenu("Settings")) {
-            ui_theme::Menu();
-            ImGui::Separator();
             Rpf9SettingsMenu();
             if(ImGui::MenuItem("Save Showroom Defaults")) Rpf9ShowroomCommand(7);
             if(ImGui::MenuItem("Load Showroom Defaults")) Rpf9ShowroomCommand(8);
