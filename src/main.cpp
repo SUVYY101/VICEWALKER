@@ -598,20 +598,26 @@ static void ExportPNG() {
     A.status = SavePNG(p, W, H, px.data()) ? "Saved: " + Utf8(p) : "Could not save PNG.";
 }
 static std::vector<uint8_t> BuildDDS(Archive* ar,const Texture& t) {
+    if(t.width<=0 || t.height<=0 || t.mipCount<=0 || t.arraySize<=0)
+        throw std::runtime_error("Invalid DDS dimensions");
     const bool cube=t.bTop>8 && t.bTop<16 && t.arraySize==6;
     const bool compressed=t.guess!=Codec::Raw;
     int bytes=compressed?BlockBytes(t.guess):RawBytes(t.dxgi);
     if(bytes<=0 || !t.supported) throw std::runtime_error("Unsupported texture");
-        uint64_t row=compressed?((uint64_t)t.width+3)/4*bytes:(uint64_t)t.width*bytes;
-        uint64_t top=row*(compressed?((uint64_t)t.height+3)/4:t.height);
+        auto layout=texture_inspector::DdsLayout(t.width,t.height,t.mipCount,t.arraySize,bytes,compressed);
+        uint64_t row=layout[0].rowBytes, top=layout[0].bytes;
         if(top>UINT32_MAX || row>UINT32_MAX) throw std::runtime_error("DDS size overflow");
         auto data=texture_inspector::DdsHeader(t.width,t.height,t.mipCount,t.arraySize,t.dxgi,
             (uint32_t)top,cube,compressed,(uint32_t)row);
+        uint64_t total=data.size();
+        for(const auto& mip:layout) total+=mip.bytes*(uint64_t)t.arraySize;
+        data.reserve((size_t)total);
         DecodeOptions opt; opt.blocksOnly=true;
         for(int slice=0;slice<t.arraySize;slice++) for(int mip=0;mip<t.mipCount;mip++) {
             opt.slice=slice; auto d=ar->DecodeMip(t,mip,opt);
-            uint64_t expected=compressed?(uint64_t)((d.width+3)/4)*((d.height+3)/4)*bytes:(uint64_t)d.width*d.height*bytes;
-            if(d.blocks.size()!=expected || data.size()+expected > (1ull<<30))
+            const auto& mipLayout=layout[mip];
+            uint64_t expected=mipLayout.bytes;
+            if(d.width!=(int)mipLayout.width || d.height!=(int)mipLayout.height || d.blocks.size()!=expected)
                 throw std::runtime_error("DDS subresource size invalid or export exceeds 1 GiB");
             data.insert(data.end(),d.blocks.begin(),d.blocks.end());
         }

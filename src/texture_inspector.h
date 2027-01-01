@@ -33,6 +33,35 @@ inline uint8_t SrgbToLinear(uint8_t value) {
 inline int DdsFormat(int dxgi) {
     return dxgi; // Preserve typeless, signed and sRGB formats in the DX10 header.
 }
+struct DdsMip {
+    uint32_t width, height;
+    uint64_t rowBytes, bytes;
+};
+// DDS uses tightly packed rows, including one complete block for tiny BC mips.
+// Bound the entire export before decoding any subresource.
+inline std::vector<DdsMip> DdsLayout(uint32_t w,uint32_t h,uint32_t mips,
+    uint32_t slices,uint32_t elementBytes,bool compressed,uint64_t limit=1ull<<30) {
+    if(!w || !h || !mips || !slices || !elementBytes || limit<148)
+        throw std::invalid_argument("Invalid DDS layout");
+    uint32_t maxMips=1;
+    for(uint32_t n=std::max(w,h);n>1;n>>=1) ++maxMips;
+    if(mips>maxMips) throw std::invalid_argument("Too many DDS mip levels");
+    uint64_t total=148;
+    std::vector<DdsMip> result;
+    for(uint32_t i=0;i<mips;i++) {
+        uint64_t x=compressed ? (uint64_t(w)+3)/4 : w;
+        uint64_t y=compressed ? (uint64_t(h)+3)/4 : h;
+        if(x>(limit-total)/elementBytes) throw std::runtime_error("DDS export exceeds size limit");
+        uint64_t row=x*elementBytes;
+        if(y>(limit-total)/row || slices>(limit-total)/(row*y))
+            throw std::runtime_error("DDS export exceeds size limit");
+        uint64_t bytes=row*y;
+        total+=bytes*slices;
+        result.push_back({w,h,row,bytes});
+        w=std::max(1u,w>>1); h=std::max(1u,h>>1);
+    }
+    return result;
+}
 // DX10 header. Subresources follow in array/face-major, mip-minor order.
 inline std::vector<uint8_t> DdsHeader(uint32_t w,uint32_t h,uint32_t mips,
     uint32_t slices,int dxgi,uint32_t topBytes,bool cube,bool compressed,uint32_t rowBytes) {
