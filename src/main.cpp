@@ -20,6 +20,7 @@
 #include <fstream>
 
 #include "alpha_diagnostics.h"
+#include "animation_preview_ui.h"
 #include "discord_presence.h"
 #include "discord_presence_ui.h"
 #include "perf.h"
@@ -1538,6 +1539,8 @@ static void DrawFrame() {
             if(ImGui::MenuItem("Model Materials and Skeleton")) RunCommand(commands::Id::Model);
             if(ImGui::MenuItem("Interior Editor")) RunCommand(commands::Id::Interiors);
             if(ImGui::MenuItem("Collision Editor")) RunCommand(commands::Id::Collision);
+            if(ImGui::MenuItem("Original animation preview",nullptr,animation_preview_ui::Open()))
+                animation_preview_ui::Open()=!animation_preview_ui::Open();
             ImGui::EndMenu();
         }
         ui_theme::Menu();
@@ -2070,6 +2073,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
         DrawFrame();
         ui_theme::DrawSettings();
         DrawHelpWindow();
+        animation_preview_ui::Draw();
         presence_ui::Draw();
         static ULONGLONG presenceTick=0;
         const auto tick=GetTickCount64();

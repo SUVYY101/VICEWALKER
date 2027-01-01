@@ -1479,8 +1479,29 @@ PO wps(VO i) {
     // what lies behind the surface, and how far the ray runs through the water
     int2 px = int2(i.p.xy);
     float wS = mul(float4(i.w, 1), viewProj).w, wB = ViewW(depth.Load(px, 0));
-    float path = max(dist * (wB / wS - 1), 0), down = max(toCam.z, 0.02), h = path * down;
+    float path = max(dist * (wB / max(wS, 0.001) - 1), 0), down = max(toCam.z, 0.02), h = path * down;
+    // Ripple normals drive a bounded screen-space refraction. Reject foreground
+    // samples and fade at screen edges so silhouettes never pull in the sky.
+    float2 dx = ddx(i.w.xy), dy = ddy(i.w.xy);
+    float rk = tdOn > 0 ? tdOn / 0.04 : 1;
+    float2 rp = i.w.xy * rk; dx *= rk; dy *= rk;
+    float2 sl = (Slope(rp / 23, dx / 23, dy / 23) + Slope(rp.yx / 9.1 + 0.37, dx.yx / 9.1, dy.yx / 9.1)) * (params.w > 0.5 ? 2.2 : 0.5) * (tdOn > 0 ? tdPower : 1);
+    float3 n = normalize(float3(-sl, 1));
     float3 bed = UnTone(scene.Load(int3(px, 0)).rgb);
+    float3 ray = refract(-toCam, n, 0.7502);
+    float4 rq = mul(float4(i.w + ray * min(path, 12.0), 1), viewProj);
+    if (rq.w > 0.4 && path > 0.02 && dot(ray, ray) > 0.5) {
+        float2 uv = rq.xy / rq.w * float2(0.5, -0.5) + 0.5;
+        uint W, H, S; depth.GetDimensions(W, H, S);
+        float edge = saturate(min(min(uv.x, uv.y), min(1 - uv.x, 1 - uv.y)) * 40);
+        if (edge > 0) {
+            int2 rpX = clamp(int2(uv * float2(W, H)), int2(0, 0), int2(W, H) - 1);
+            float rd = depth.Load(rpX, 0), rz = ViewW(rd);
+            float valid = rd > 0 ? smoothstep(0.02, 0.25, rz - wS) : 0;
+            float3 refracted = UnTone(scene.Load(int3(rpX, 0)).rgb);
+            bed = lerp(bed, refracted, edge * valid);
+        }
+    }
     // light through the surface, down to the bed and back up
     float sz = max(sun.z, 1e-4), ts = 0.98 * (1 - pow(1 - sz, 5));
     float3 T = exp(-st * path) * exp(-st * h / sz) * ts;
@@ -1494,11 +1515,6 @@ PO wps(VO i) {
     float3 up = ss * (3.14159 * SunL() * ts * ph * (1 - exp(-ks * path)) / ks + Amb(float3(0, 0, 1)) * (1 - exp(-ka * path)) / ka);
     float3 col = bed * T + up;
     // mirror: sky, or what the ray meets on screen
-    float2 dx = ddx(i.w.xy), dy = ddy(i.w.xy);
-    float rk = tdOn > 0 ? tdOn / 0.04 : 1;           // ripplescale: how close together (open water 0.04); ripplebumpiness: how high
-    float2 rp = i.w.xy * rk; dx *= rk; dy *= rk;
-    float2 sl = (Slope(rp / 23, dx / 23, dy / 23) + Slope(rp.yx / 9.1 + 0.37, dx.yx / 9.1, dy.yx / 9.1)) * (params.w > 0.5 ? 2.2 : 0.5) * (tdOn > 0 ? tdPower : 1);
-    float3 n = normalize(float3(-sl, 1));
     float nv = saturate(dot(n, toCam)), F = 0.02 + 0.98 * pow(1 - nv, 5);
     float3 mir = Mirror(i.w, n, toCam, dist);
     col = lerp(col, mir, F);

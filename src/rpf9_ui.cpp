@@ -1964,6 +1964,59 @@ struct WorldPhotoState {
 };
 static WorldPhotoState worldPhotoState;
 
+// Explicit opt-in local soak. The clock starts only after a populated world
+// has been rendered and streaming has settled. Never persists test settings.
+static void WorldSoak(WorldView& w) {
+    static const char* report=getenv("VICEWALKER_WORLD_SOAK");
+    if(!report || !*report) return;
+    using Clock=std::chrono::steady_clock;
+    static Clock::time_point ready{}, last{}, began{};
+    static std::ofstream csv;
+    static int stage=-1;
+    static float base[3]={};
+    auto now=Clock::now();
+    if(began==Clock::time_point{}) began=now;
+    if(ready==Clock::time_point{}) {
+        if(std::chrono::duration<double>(now-began).count()>360) {
+            std::ofstream(report,std::ios::app)<<"startup_timeout\n";
+            PostQuitMessage(2); return;
+        }
+        if(w.drawn<=0 || w.waiting || S.worldLoading || S.worldInflight) {
+            last={}; return;
+        }
+        if(last==Clock::time_point{}) last=now;
+        if(std::chrono::duration<double>(now-last).count()<5) return;
+        ready=now; last={}; memcpy(base,w.cam,sizeof(base));
+        csv.open(report,std::ios::out|std::ios::trunc);
+        csv<<"seconds,stage,private_bytes,working_set_bytes,handles,local_vram_bytes,world_cpu_ms,draws,waiting,failed,weather,hour\n";
+    }
+    double t=std::chrono::duration<double>(now-ready).count();
+    if(t>=3600) { if(csv) { csv<<"# completed 3600 seconds\n"; csv.flush(); } PostQuitMessage(0); return; }
+    int next=(int)(t/30);
+    if(next!=stage) {
+        stage=next;
+        const auto& p=world_graphics::presets[stage%5];
+        w.graphics.scale=p.scale; w.lodScale=p.geometryDistance;
+        w.graphics.anisotropy=p.anisotropy; w.graphics.aoQuality=p.aoQuality;
+        w.aoOn=p.ao; w.cloudsOn=p.clouds; w.rtShadows=p.rayShadows && rt::Available();
+        if(!w.timecycle.names().empty()) w.weather=stage%(int)w.timecycle.names().size();
+        w.hour=(float)((stage*3)%24);
+    }
+    // A continuous orbit around the loaded district exercises culling and streaming.
+    float a=(float)(t*.025);
+    w.SetCamera(base[0]+180*(cosf(a)-1),base[1]+180*sinf(a),base[2]+35*sinf(a*.5f),
+                46+(float)(12*sinf(a)), -31+(float)(5*cosf(a)));
+    if(last==Clock::time_point{} || std::chrono::duration<double>(now-last).count()>=5) {
+        PROCESS_MEMORY_COUNTERS_EX pm={}; pm.cb=sizeof(pm);
+        GetProcessMemoryInfo(GetCurrentProcess(),(PROCESS_MEMORY_COUNTERS*)&pm,sizeof(pm));
+        DWORD handles=0; GetProcessHandleCount(GetCurrentProcess(),&handles);
+        csv<<t<<","<<stage<<","<<pm.PrivateUsage<<","<<pm.WorkingSetSize<<","<<handles<<","
+           <<g_card.local<<","<<w.cpuMs<<","<<w.draws<<","<<w.waiting<<","<<w.failed<<","
+           <<w.weather<<","<<w.hour<<"\n";
+        csv.flush(); last=now;
+    }
+}
+
 // Opt-in benchmark. GPU stage timestamps are collected separately by TTPF_PERF.
 static void WorldGraphicsBench(WorldView& w) {
     static const wchar_t* path=_wgetenv(L"TTPF_WORLD_BENCH");
@@ -2001,6 +2054,7 @@ static void WorldGraphicsBench(WorldView& w) {
 }
 void DrawWorld() {
     WorldView& w = S.world;
+    if(!w.empty()) WorldSoak(w);
     if(!w.empty()) { world_editor_ui::Tick(w); w.collisionPicking=collision_ui::Mode()!=0; collision_ui::Native().enabled=(collision_ui::ShowNative() || collision_ui::ShowInterior()) && collision_ui::Mode()!=0; collision_ui::Native().Tick(S.meshes,IndexPaths(),w.cam,ImGui::GetTime(),w.yaw,w.pitch,ImGui::GetIO().DisplaySize.x/std::max(1.f,ImGui::GetIO().DisplaySize.y)); }
     ImVec2 p0 = ImGui::GetCursorScreenPos(), sz = ImGui::GetContentRegionAvail();
     if (sz.x < 20 || sz.y < 20) return;
