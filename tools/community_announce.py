@@ -42,6 +42,9 @@ def embed_payload(event_name, event):
 
 def main():
     event_name = os.environ["GITHUB_EVENT_NAME"]
+    test_channel = os.environ.get("ANNOUNCEMENT_TEST_CHANNEL") if event_name == "workflow_dispatch" else None
+    if test_channel:
+        event_name = test_channel
     url = (os.environ.get("PR_WEBHOOK_URL") if event_name == "pull_request"
            else os.environ.get("RELEASE_WEBHOOK_URL"))
     url = url or os.environ.get("COMMUNITY_WEBHOOK_URL")
@@ -50,8 +53,15 @@ def main():
         return
     if not url.startswith("https://"):
         raise ValueError("Webhook must use HTTPS")
-    with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as f:
-        payload = embed_payload(event_name, json.load(f))
+    if test_channel:
+        payload = {"allowed_mentions": {"parse": []}, "embeds": [{
+            "title": "ViceWalker notification test",
+            "description": f"The {test_channel} notification channel is connected.",
+            "color": 0x5865F2,
+        }]}
+    else:
+        with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as f:
+            payload = embed_payload(event_name, json.load(f))
     request = urllib.request.Request(
         url, data=json.dumps(payload).encode("utf-8"),
         headers={"Content-Type": "application/json", "User-Agent": "ViceWalker-Announcements"},
