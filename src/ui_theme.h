@@ -5,10 +5,10 @@
 #include <fstream>
 
 namespace ui_theme {
-inline constexpr int Count=16;
+inline constexpr int Count=17;
 inline const char* Name(int i) {
     static const char* names[]={"Original","Vice Neon","Modern Graphite","Ocean Teal",
-        "Ocean Drive","Carbon Studio","Sunset Vice","Midnight Miami","Monochrome Pro","Cyber Lime","Electric Coral","Aurora Glass","Solar Flare","Candy Vapor","Cobalt Pulse","Tropical Punch"};
+        "Ocean Drive","Carbon Studio","Sunset Vice","Midnight Miami","Monochrome Pro","Cyber Lime","Electric Coral","Aurora Glass","Solar Flare","Candy Vapor","Cobalt Pulse","Tropical Punch","New Year Midnight"};
     return i>=0 && i<Count ? names[i] : "Original";
 }
 inline ImVec4 ThemeRgb(int r,int g,int b) { return ImVec4(r/255.f,g/255.f,b/255.f,1); }
@@ -31,6 +31,7 @@ inline Palette BaseColors(int i) {
     case 13: return {c(39,21,55),c(58,32,79),c(28,14,43),c(109,65,139),c(157,65,160),c(214,57,151),c(255,121,218),c(121,48,124)};
     case 14: return {c(17,29,57),c(25,44,82),c(11,20,41),c(48,80,139),c(45,105,190),c(37,126,234),c(102,195,255),c(35,80,150)};
     case 15: return {c(28,32,40),c(40,48,60),c(19,24,32),c(62,91,108),c(23,131,153),c(10,167,182),c(255,146,79),c(23,99,125)};
+    case 16: return {c(13,18,39),c(25,30,60),c(9,13,29),c(76,68,111),c(105,72,136),c(210,146,44),c(255,205,92),c(114,78,42)};
     default: return {c(23,25,30),c(34,38,46),c(17,19,24),c(62,70,82),c(52,73,100),c(54,108,177),c(104,180,255),c(39,72,110)};
     }
 }
@@ -92,6 +93,10 @@ struct Settings {
         }
         for(int n:{ImGuiCol_NavHighlight,ImGuiCol_DragDropTarget,ImGuiCol_CheckMark,ImGuiCol_SliderGrab,
                    ImGuiCol_SliderGrabActive,ImGuiCol_TabSelectedOverline,ImGuiCol_PlotHistogram}) c[n]=p.accent;
+        if(theme==16 && !accentOverride) {
+            c[ImGuiCol_PlotHistogram]=ThemeRgb(77,226,235);
+            c[ImGuiCol_ScrollbarGrabActive]=ThemeRgb(231,103,208);
+        }
         if(theme==1 && !accentOverride) {
             c[ImGuiCol_SliderGrab]=ThemeRgb(255,166,55);
             c[ImGuiCol_ScrollbarGrabActive]=ThemeRgb(255,166,55);
