@@ -20,3 +20,7 @@ hall : 2017,1597,27,184,-15,0,1,1,1,10,0
 ```
 
 The waterfall GIF uses 12 settled 3840 × 2160 captures, excluding the initial streaming frames. Reference framing, weather and cloud coverage remain approximate. The comparison uses reference images retained in the original gallery.
+
+## Downtown day cycle
+
+32 actual 4K captures, four samples each, at 0.75-hour intervals. The GIF plays at four frames per second for eight seconds. Camera position (-1500, -1500, 95), yaw 46, pitch -6, weather index 0. The camera is fixed throughout. The reference skyline framing is approximate.

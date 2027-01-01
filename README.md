@@ -88,6 +88,9 @@ Actual ViceWalker exports at 3840 × 2160, captured after visible world loading 
 <td width="50%"><a href="docs/images/cinematic-world/loaded-4k/kitchen.jpg"><img src="docs/images/cinematic-world/loaded-4k/kitchen.jpg" alt="Apartment kitchen"></a><br><sub>Apartment kitchen</sub></td>
 <td width="50%"><a href="docs/images/cinematic-world/loaded-4k/hall.jpg"><img src="docs/images/cinematic-world/loaded-4k/hall.jpg" alt="Interior hall"></a><br><sub>Interior hall</sub></td>
 </tr>
+<tr>
+<td colspan="2"><a href="docs/images/cinematic-world/loaded-4k/downtown-day-4k.gif"><img src="docs/images/cinematic-world/loaded-4k/downtown-day-4k.gif" alt="A day over downtown from night through dawn, daylight and sunset" width="100%"></a><br><sub>A day downtown in eight seconds · 4K · fixed camera, approximate reference framing</sub></td>
+</tr>
 </table>
 
 ### Clothes
