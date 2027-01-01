@@ -13,7 +13,7 @@ inline const char* Name(int i) {
 }
 inline ImVec4 ThemeRgb(int r,int g,int b) { return ImVec4(r/255.f,g/255.f,b/255.f,1); }
 struct Palette { ImVec4 bg,panel,field,border,hover,active,accent,selected; };
-inline Palette Colors(int i) {
+inline Palette BaseColors(int i) {
     auto c=ThemeRgb;
     switch(i) {
     case 1: return {c(30,17,47),c(46,25,67),c(23,13,36),c(96,53,112),c(129,48,119),c(208,38,117),c(255,92,184),c(118,39,97)};
@@ -33,6 +33,26 @@ inline Palette Colors(int i) {
     case 15: return {c(28,32,40),c(40,48,60),c(19,24,32),c(62,91,108),c(23,131,153),c(10,167,182),c(255,146,79),c(23,99,125)};
     default: return {c(23,25,30),c(34,38,46),c(17,19,24),c(62,70,82),c(52,73,100),c(54,108,177),c(104,180,255),c(39,72,110)};
     }
+}
+inline ImVec4 Vivid(ImVec4 color, float brightness, float saturation) {
+    float h,s,v,r,g,b;
+    ImGui::ColorConvertRGBtoHSV(color.x,color.y,color.z,h,s,v);
+    ImGui::ColorConvertHSVtoRGB(h,std::clamp(s*saturation,0.f,1.f),
+                               std::clamp(v*brightness,0.f,1.f),r,g,b);
+    return ImVec4(r,g,b,color.w);
+}
+inline Palette Colors(int i) {
+    auto p=BaseColors(i);
+    if(i==0) return p;
+    p.bg=Vivid(p.bg,1.12f,1.12f);
+    p.panel=Vivid(p.panel,1.22f,1.22f);
+    p.field=Vivid(p.field,1.10f,1.10f);
+    p.border=Vivid(p.border,1.25f,1.25f);
+    p.hover=Vivid(p.hover,1.22f,1.20f);
+    p.active=Vivid(p.active,1.16f,1.15f);
+    p.accent=Vivid(p.accent,1.08f,1.12f);
+    p.selected=Vivid(p.selected,1.28f,1.20f);
+    return p;
 }
 struct Settings {
     int selected=0;
