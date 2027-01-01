@@ -112,6 +112,8 @@ The [material research notes](docs/ACCESSORY_MATERIAL_RESEARCH.md) explain the s
 The last five panels disable the named feature from High Fidelity. All captures use the same character, outfit, camera and supplied synthetic studio HDR.
 
 The HDR comparison uses an original synthetic studio environment. Experimental occlusion remains disabled by default because layered meshes show artifacts.
+</details>
+
 ## Development status
 
 ViceWalker is a research and visualization toolkit while native resource interpretation, MLO editing and native authoring are still being verified. Native export is disabled.
@@ -174,7 +176,7 @@ Screenshots use the same camera position for comparison.
 
 The Collision inspector overlays decoded bounds on the streamed world. Colors distinguish collision resources and do not represent native surface materials. Coverage is limited to supported collision geometry.
 
-</details>
+
 
 ## What it does
 
