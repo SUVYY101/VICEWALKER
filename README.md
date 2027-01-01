@@ -175,6 +175,8 @@ Animation reads local clip dictionaries and previews matching skeletal channels 
 | World and interiors | Preview; indexing needs a name list |
 | Vehicles and Showroom | Preview; native material mapping and wheel fit remain experimental |
 | Clothes and characters | Preview; some positioned graphics remain unresolved |
+| Animation Studio | Native clip browsing and character previews; layered timelines and camera keys, with rig-dependent compatibility |
+| Media Center | BK2 playback and supported audio inspection and export; codec coverage is partial |
 | Models, collision and textures | Inspection available for supported resources |
 | Native resource writing | Disabled |
 
@@ -182,7 +184,7 @@ Animation reads local clip dictionaries and previews matching skeletal channels 
 
 ## Validation
 
-Showroom RC3 passed 16/16 regression suites on an Intel i7-11700F, Radeon RX 6750 XT and 32 GB RAM. The alpha and this hotfix pass 17/17 suites, including sanitized diagnostics. See [validation details](docs/VALIDATION.md) for scope and limitations.
+The Windows Release regression run passed **25/25 CTest suites**, including Animation Studio, native animation decoding, Media Center, world graphics, Discord presence and diagnostics. This run was performed on an Intel i7-11700F, Radeon RX 6750 XT and 32 GB RAM. See [validation details](docs/VALIDATION.md), [Animation validation](docs/ANIMATION_STUDIO_2_VALIDATION.md) and [Media Center validation](docs/MEDIA_CENTER_2_VALIDATION.md) for scope and limitations.
 
 Validated Showroom previews include studio and HDR lighting, shadow maps, ambient occlusion, floor reflections, camera presets, depth of field and 16-sample 4K/8K capture. Material assignments and wheel fitting remain experimental.
 
