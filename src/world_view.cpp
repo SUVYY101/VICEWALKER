@@ -5005,6 +5005,10 @@ void WorldView::Draw(float w, float h, float renderScale, bool eagerPreview) {
             ctx->IASetIndexBuffer((ID3D11Buffer*)m.ib, DXGI_FORMAT_R32_UINT, 0);
             for (size_t si = 0; si < m.subs.size(); si++) {
                 auto& s = m.subs[si];
+                // Apply visibility and LOD selection before routing explicit
+                // glass to the blended pass. Hidden or inactive LOD surfaces
+                // must never be queued for drawing.
+                if (!showroom_materials::VisibleAtLevel(s.hidden,s.level,lods[k].level)) continue;
                 bool wasOverride = colorOverride[3] > 0;
                 memset(colorOverride, 0, sizeof colorOverride);
                 if (orbit && mi == 0 && previewColorsEnabled && si < previewColors.size() && previewColors[si][3] > 0 && !wire) {
@@ -5027,7 +5031,6 @@ void WorldView::Draw(float w, float h, float renderScale, bool eagerPreview) {
                         soft.push_back({k,e,mi,(int)si}); continue;
                     }
                 }
-                if (s.hidden || s.level != lods[k].level) continue;
                 if (s.cable) { cables.push_back({k, e, mi, (int)si}); continue; }
                 if (s.water && textured && !wire) { if (waterPass && (water || orbit)) wet.push_back({k, e, mi, (int)si}); continue; }
                 if (s.imposter && textured && !wire && imposterVs_ && imposterPs_) {

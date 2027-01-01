@@ -5,6 +5,9 @@
 #include <sstream>
 #include <cstdio>
 int main() {
+    if (!showroom_materials::VisibleAtLevel(false,2,2) ||
+        showroom_materials::VisibleAtLevel(true,2,2) ||
+        showroom_materials::VisibleAtLevel(false,1,2)) return 16;
     float lo[3]={-3,-1,0}, hi[3]={3,1,2};
     auto shot=showroom_camera::Preset(lo,hi,showroom_camera::Shot::ThreeQuarterA);
     if(shot.yaw!=38 || shot.fov!=27 || shot.pitch>=0) return 14;

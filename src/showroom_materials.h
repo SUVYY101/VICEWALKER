@@ -12,4 +12,7 @@ inline constexpr std::array<Response,9> Responses = {{
     {0,.12f,1,.10f}, {0,.64f,.12f,.5f}
 }};
 inline constexpr bool Valid(int k) { return k>=0 && k<(int)Kind::Count; }
+inline constexpr bool VisibleAtLevel(bool hidden, int surfaceLevel, int selectedLevel) {
+    return !hidden && surfaceLevel==selectedLevel;
+}
 }

@@ -13,7 +13,7 @@ Source revision `2508ce8`. Stable executable SHA-256 `D294E097CA98BACCCEAC4014C2
 | 0 Baseline | Verified complete | Isolated worktree, source and stable hash recorded. |
 | 1 Integration | Partially verified | Windows Release built, 21/21 CTest passed. Separate archive reader source absent. |
 | 2 World graphics | Implemented, awaiting validation | Bounded depth-rejected screen-space water refraction compiles with FXC. World smoke rendered; matched visual validation and full shadow/TAA work remain. |
-| 3 Showroom RC4 | Not started | Existing Showroom retained. |
+| 3 Showroom RC4 | In progress | Fixed explicit glass routing for hidden and inactive LOD surfaces. Visibility regression covered; visual glass validation remains. |
 | 4 Vehicle native research | Blocked | Requires independently verified native bindings and the separately supplied reader. |
 | 5 Clothing | Not started | Existing preview retained. |
 | 6 Texture | Not started | Existing inspector retained. |
@@ -25,8 +25,8 @@ Source revision `2508ce8`. Stable executable SHA-256 `D294E097CA98BACCCEAC4014C2
 | 12 Private README | Implemented, awaiting validation | See `docs/PROJECT_2027_README_PREVIEW.md`. Public README unchanged. |
 | 13 Performance | Partially measured | World soak CPU timings and memory are recorded in [the soak report](docs/PROJECT_2027_SOAK.md). No GPU timing comparison. |
 | 14 Stress | World soak completed | 3,600 seconds with watchdog, orbit and weather/quality changes. Other workspaces remain untested for an hour. |
-| 15 Visual comparisons | Blocked | Full matched reference and candidate evidence remains outstanding. |
-| 16 Private candidate | In progress | Windows executable built. Reader dependency and clean installation validation required before distribution. |
+| 15 Visual comparisons | Partially verified | Two 4K matched stable/candidate world pairs captured and inspected locally. Full scene matrix remains outstanding. |
+| 16 Private candidate | Partially verified | Private r2 package extracted and started successfully. All 36 manifest hashes matched. Reader dependency remains absent. |
 
 ## Validation
 
