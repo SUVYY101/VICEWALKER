@@ -40,7 +40,7 @@ Service::Service(std::shared_ptr<NativeMeshes> meshes, const world_index::Paths&
 Service::~Service() { { std::lock_guard<std::mutex> l(m_); quit_ = true; } cv_.notify_all(); for (auto& t : threads_) t.join(); }
 
 // What takes a while does not hold up the tree and its previews
-static bool Slow(const std::string& c) { for (const char* s : {"shared", "world_water", "world_tiles", "search", "model_find", "model_mesh", "vehicles", "vehicle_thumb", "vehicle_info"}) if (c == s) return true; return false; }
+static bool Slow(const std::string& c) { for (const char* s : {"media_catalog", "shared", "world_water", "world_tiles", "search", "model_find", "model_mesh", "vehicles", "vehicle_thumb", "vehicle_info"}) if (c == s) return true; return false; }
 
 void Service::Ask(const std::string& cmd, const std::string& args, Callback cb, const std::string& tag) {
     { std::lock_guard<std::mutex> l(m_); auto& q = (cmd == "vehicle_thumb" ? thumbs_ : Slow(cmd) ? slow_ : quick_).jobs; if (!tag.empty()) q.erase(std::remove_if(q.begin(), q.end(), [&](const Job& j) { return j.tag == tag; }), q.end()); q.push_back({cmd, args, tag, std::move(cb)}); }
@@ -66,7 +66,7 @@ Reply Service::Answer(const std::string& cmd, const J& a) {
     std::call_once(refreshOnce_, [&] { meshes_->files().Refresh(); });
     Reply r;
     if (cmd == "roots") r = Roots(); else if (cmd == "ls") r = Children(a); else if (cmd == "preview") r = Preview(a); else if (cmd == "texture") r = Texture(a); else if (cmd == "mesh") r = Mesh(a);
-    else if (cmd == "search") r = Search(a); else if (cmd == "model_find") r = Find(a); else if (cmd == "model_mesh") r = Model(a); else if (cmd == "shared") r = Shared(); else if (cmd == "world_water") r = Water(); else if (cmd == "world_tiles") r = Tiles();
+    else if (cmd == "media_catalog") r = MediaCatalog(a); else if (cmd == "search") r = Search(a); else if (cmd == "model_find") r = Find(a); else if (cmd == "model_mesh") r = Model(a); else if (cmd == "shared") r = Shared(); else if (cmd == "world_water") r = Water(); else if (cmd == "world_tiles") r = Tiles();
     else if (cmd == "vehicles") r = Vehicles(); else if (cmd == "vehicle_thumb") r = VehicleThumb(a); else if (cmd == "vehicle_info") r = VehicleInfo(a);
     else if (cmd == "open_path") { const std::string p = a["path"].str(); std::string q = p; while (!q.empty() && q.back() == '/') q.pop_back(); r.head = Obj({{"row", Row(Last(q), meshes_->files().Find(p, names()))}}); }
     else if (cmd == "types") { J t = Obj(); for (auto& id : a["nodes"].arr) { std::string s; try { s = Type(Node(id)); } catch (std::exception&) { s = "unreadable"; } t.obj.push_back({std::to_string(id.i64()), Str(s)}); } r.head = Obj({{"types", t}}); }
@@ -108,6 +108,26 @@ static std::string TypeOf(const std::vector<uint8_t>& h, int version) {
 }
 std::string Service::Type(const Place& p) { if (!p.member) return "folder"; auto& f = meshes_->files(); return f.IsArchive(p.archive, p.e) ? "rpf9" : TypeOf(f.Head(p.archive, p.e), p.e.version); }
 
+Reply Service::MediaCatalog(const J& a) {
+    std::call_once(mediaOnce_, [&] {
+        const auto& all=everything();const auto& dictionary=names();
+        for(const auto& i:all.items) {
+            if(i.archive) continue;
+            const char* known=i.named?dictionary.Find(i.hash):nullptr;
+            std::string label=known?known:dictionary.Label(i.hash,i.named,i.hash);
+            auto dot=label.rfind('.');if(dot==std::string::npos) continue;
+            auto ext=Lower(label.substr(dot));
+            if(ext!=".bk2" && ext!=".awc" && ext!=".adat" && ext!=".wav") continue;
+            mediaPaths_.push_back(all.tables[i.table].head+label);
+        }
+        std::sort(mediaPaths_.begin(),mediaPaths_.end());
+        mediaPaths_.erase(std::unique(mediaPaths_.begin(),mediaPaths_.end()),mediaPaths_.end());
+    });
+    size_t start=std::min(mediaPaths_.size(),size_t(std::max(0,a["offset"].i32())));
+    size_t end=std::min(mediaPaths_.size(),start+1000);J rows=Arr();
+    for(size_t i=start;i<end;++i) rows.arr.push_back(Str(mediaPaths_[i]));
+    Reply r;r.head=Obj({{"paths",rows},{"next",Num((double)end)},{"total",Num((double)mediaPaths_.size())}});return r;
+}
 Reply Service::Search(const J& a) {
     const auto& all = everything(); const std::string low = Lower(a["text"].str()); J rows = Arr(); std::vector<std::string> heads; for (auto& t : all.tables) heads.push_back(Lower(t.head));
     for (auto& i : all.items) {

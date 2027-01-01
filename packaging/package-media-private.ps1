@@ -20,6 +20,7 @@ foreach($name in @('LICENSE-APACHE','LICENSE-MIT','LICENSE-bcdec','LICENSE-gta6x
     Copy-Item -LiteralPath (Join-Path $root "third_party/bcpack-rs/$name") -Destination (Join-Path $OutputDirectory "licenses/BCPack-$name")
 }
 Copy-Item -LiteralPath (Join-Path $root 'third_party/cgltf/cgltf.h') -Destination (Join-Path $OutputDirectory 'licenses/cgltf-license-and-header.txt')
+Copy-Item -LiteralPath (Join-Path $root 'third_party/rusty-opus-LICENSE.txt') -Destination (Join-Path $OutputDirectory 'licenses/rusty-opus-LICENSE.txt')
 New-Item -ItemType Directory -Path (Join-Path $OutputDirectory 'docs/images') | Out-Null
 Copy-Item -LiteralPath (Join-Path $root 'docs/images/media') -Destination (Join-Path $OutputDirectory 'docs/images') -Recurse
 @"
@@ -27,7 +28,7 @@ Copy-Item -LiteralPath (Join-Path $root 'docs/images/media') -Destination (Join-
 
 Extract this entire folder and run ViceWalker.exe. Keep the data folder beside the executable. Choose your own authorized game folder when prompted. The candidate uses the cached-table archive configuration. Full archive access requires the separately supplied authorized reader.
 
-Open Media from the workspace bar. Use Open file for BK2, PCM WAV or supported AWC, or Scan folder to index local media. Right-click a resolved RPF9 member and select Open in Media Player when archive access is available.
+Open Media from the workspace bar. Game archives automatically indexes named media members using the configured read-only archive access. Select a result to play it. Use Local files for loose media, or Game settings to configure the game folder and reader. Embedded banks without recognized filenames are not automatically discovered.
 
 Read docs/MEDIA_FORMAT_RESEARCH.md for supported formats, test results and limitations. License notices are in licenses and docs/NOTICES.md. No game media or keys are included. This private candidate has not been validated against real BK2 or AWC samples.
 "@ | Set-Content -Encoding UTF8 (Join-Path $OutputDirectory 'README.md')

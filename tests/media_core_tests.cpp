@@ -27,5 +27,14 @@ int main() {
     check(BankPcm(bank,tracks[0],q) && q.rate==48000 && q.samples[0]==0x1234,"AWC PCM");
     bank[6]=2;check(Bank(bank,tracks,e) && !tracks[0].playable,"encrypted AWC not playable");
     bank.resize(22);check(!Bank(bank,tracks,e),"truncated AWC");
+    std::vector<uint8_t> vi(90,0);
+    auto putvi=[&](size_t off,uint64_t v,int n){for(int i=0;i<n;++i) vi[off+i]=uint8_t(v>>(8*i));};
+    memcpy(vi.data(),"ADAT",4);putvi(4,0xff610001,4);putvi(8,1,4);putvi(12,50,4);
+    putvi(30,(2u<<29)|123,4);
+    putvi(34,(uint64_t(0x76)<<56)|(uint64_t(32)<<28)|50,8);
+    putvi(42,(uint64_t(0x55)<<56)|(uint64_t(8)<<28)|82,8);
+    putvi(50,2880,4);putvi(58,32000,2);vi[78]=11;vi[79]=1;
+    check(Bank(vi,tracks,e) && tracks.size()==1 && tracks[0].codec==11 && tracks[0].playable,"GTA VI Opus bank directory");
+    vi[78]=5;check(Bank(vi,tracks,e) && !tracks[0].playable,"XMA2 remains unsupported");
     return bad?1:0;
 }

@@ -2,7 +2,7 @@
 
 ## Using Media
 
-Open **Media** from the workspace bar or command palette. Open a local BK2, PCM WAV, or AWC file, or scan a folder. The browser searches discovered file paths. The Video and Audio tabs share the timeline and transport controls. Choose a Bink audio track or an AWC stream in the inspector. Frame capture and WAV export operate on the current decoded content. In RPF9 Archives, right-click a resolved member and choose **Open in Media Player**. Access uses the existing read-only archive service and requires its normal reader and permissions.
+Open **Media** from the workspace bar. The **Game archives** browser automatically indexes named BK2, AWC, ADAT and WAV members from the configured game archives. The first scan can take time. Search and select a result to open it directly. Use Game settings to configure the game folder and archive reader if needed. Refresh index rebuilds the catalog. Unresolved names and unsupported or encrypted members may remain unavailable. Embedded banks without a recognized filename are not discovered automatically. Local files remains available for loose files. The Video and Audio tabs share the timeline and transport controls. Choose a Bink audio track or AWC stream in the inspector. Frame capture and WAV export operate on decoded content. The RPF9 context menu remains available as an additional entry point.
 
 ## Decoder and scope
 
@@ -12,10 +12,11 @@ Upstream describes float revisions a/d/f and integer g onward, with DCT Bink Aud
 
 ## Audio banks
 
-The AWC reader inspects little-endian ADAT version 1 directories and stream IDs. Only unencrypted, non-multichannel PCM16 mono streams with the expected format and data chunks can be previewed. Encrypted, big-endian, ADPCM, Opus and XMA2 streams remain unsupported. No decryption or protection bypass is performed. Dialogue and effects can be selected by stream ID where supported, with no automatic dialogue classification.
+The reader supports little-endian ADAT directories, including the GTA VI optional header fields. GTA VI format chunks with codec 11 use length-prefixed Opus packets in 2 KiB blocks. Supported streams decode to 48 kHz PCM for preview and WAV export. The decoder infers mono/stereo from packet headers and applies a 312-sample pre-skip when enough samples are available. Verify timing and channel layout against real banks. Plain PCM16 is supported when the format and data chunks match the expected layout.
 
-[CodeWalker AWC implementation](https://github.com/dexyfex/CodeWalker/blob/master/CodeWalker.Core/GameFiles/FileTypes/AwcFile.cs) was reviewed as a format reference. [Opus documentation](https://opus-codec.org/docs/) distinguishes the codec from container handling. [Microsoft's XAudio2 guide](https://learn.microsoft.com/en-us/windows/win32/xaudio2/xaudio2-redistributable) limits XMA support to Xbox One. Neither Opus nor XMA2 decoding is supplied by the Bink decoder. No additional codec library is bundled.
+Music stems with stream-format chunks, float PCM, ADPCM, XMA2, encrypted and big-endian banks remain unsupported. No decryption or protection bypass is performed. Stream IDs can be searched. Dialogue and effects are selected by stream ID without automatic classification.
 
+[SixNG](https://github.com/holdmysocks/SixNG/tree/8c78027fff030427d07b541190fae4183673de1c) was reviewed as a format reference. Its GPL-3.0 source is not bundled. The bank reader and bridge here are independently implemented. [rusty-opus 1.2.1](https://crates.io/crates/rusty-opus/1.2.1) supplies the BSD-3-Clause Opus decoder, pinned by Cargo.lock. Its license is in third_party/rusty-opus-LICENSE.txt. [Microsoft's XAudio2 guide](https://learn.microsoft.com/en-us/windows/win32/xaudio2/xaudio2-redistributable) limits XMA support to Xbox One. XMA2 decoding is unavailable here.
 ## Validation
 
 The Release build passes 25 CTest suites, including Rust bridge tests and C++ PCM and AWC directory tests. Synthetic tests cover seeking, repeat decoding, truncated input, color endpoints, PCM mono/stereo containers, and encrypted AWC rejection. An original synthetic BK2 fixture and generated PCM tones are used for local testing only. The application screenshot in docs/images/media is an actual capture with synthetic input. No game media is bundled.

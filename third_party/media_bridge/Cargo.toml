@@ -8,6 +8,8 @@ crate-type = ["staticlib", "rlib"]
 
 [dependencies]
 bink2 = { path = "../bink2_decoder" }
+rusty-opus = "=1.2.1"
 
 [profile.release]
 panic = "unwind"
+

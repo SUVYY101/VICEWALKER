@@ -29,6 +29,7 @@ void vw_media_close(void*);
 bool vw_media_track(void*,uint32_t,MediaTrack*);
 bool vw_media_frame(void*,uint32_t,uint8_t*,size_t);
 void* vw_media_audio(void*,uint32_t,uint32_t*,uint32_t*);
+void* vw_media_opus(const uint8_t*,size_t,uint32_t,uint32_t*,uint32_t*);
 const int16_t* vw_media_pcm(const void*,size_t*);
 void vw_media_pcm_close(void*);
 void vw_media_error(uint8_t*,size_t);
@@ -105,7 +106,16 @@ struct Worker {
                     for(uint32_t i=0;i<info.tracks;++i) {MediaTrack t{};if(vw_media_track(dec.get(),i,&t)) e.info.tracks.push_back(t);else e.info.tracks.push_back({});}
                 } else if(j.gen!=current) continue;
                 else if(j.kind==Kind::BankTrack) {
-                    if(j.index>=bank.size() || !BankPcm(bankBytes,bank[j.index],e.pcm))
+                    if(j.index>=bank.size()) throw std::runtime_error("Invalid AWC stream.");
+                    const auto& t=bank[j.index];
+                    if(t.playable && t.codec==11 && t.offset<=bankBytes.size() && t.size<=bankBytes.size()-t.offset) {
+                        uint32_t rate=0,ch=0;
+                        std::unique_ptr<void,void(*)(void*)> raw(vw_media_opus(bankBytes.data()+t.offset,t.size,t.samples,&rate,&ch),vw_media_pcm_close);
+                        if(!raw) throw std::runtime_error(decoderError());
+                        size_t n=0;auto* samples=vw_media_pcm(raw.get(),&n);
+                        if(!samples || !n) throw std::runtime_error("Empty Opus audio.");
+                        e.pcm.rate=rate;e.pcm.channels=ch;e.pcm.samples.assign(samples,samples+n);
+                    } else if(!BankPcm(bankBytes,t,e.pcm))
                         throw std::runtime_error("This AWC stream is encrypted, compressed or unsupported.");
                     e.peaks=Waveform(e.pcm);
                 } else if(!dec) continue;
@@ -126,7 +136,7 @@ struct Worker {
 };
 struct Player {
     Worker worker;uint64_t gen=0;
-    std::vector<std::string> catalog;char search[256]{};
+    std::vector<std::string> catalog,archiveCatalog;std::vector<size_t> filtered;char search[256]{};bool filterDirty=true, catalogLoading=false;std::string catalogStatus;
     std::string name,status="Open a BK2 or PCM WAV file, or scan a folder.";
     OpenInfo info;Pcm pcm;std::vector<float> peaks;bool autoplay=false;bool ready=false,playing=false,loop=false,mute=false,full=false,audioPending=false;
     float volume=0.8f,speed=1;double time=0,duration=0,anchorTime=0,anchorClock=0;
@@ -247,6 +257,9 @@ void preview(Player& p,float width,float height,bool audioOnly=false) {
     } else {ImGui::TextWrapped("%s",p.status.c_str());ImGui::Dummy(ImVec2(width,std::max(0.f,height-35)));}
 }
 }
+void MediaCatalogReset() {auto& p=player();p.archiveCatalog.clear();p.filtered.clear();p.filterDirty=true;p.catalogStatus.clear();p.catalogLoading=false;}
+void MediaCatalogPage(const std::vector<std::string>& paths) {auto& p=player();p.archiveCatalog.insert(p.archiveCatalog.end(),paths.begin(),paths.end());p.filterDirty=true;}
+void MediaCatalogStatus(std::string status,bool loading) {auto& p=player();p.catalogStatus=std::move(status);p.catalogLoading=loading;}
 void MediaAutoplay() {auto& p=player();p.autoplay=true;p.loop=true;p.mute=true;}
 void MediaOpenFile(std::string name) {auto& p=player();remember(p,name);p.open(std::move(name));}
 void MediaOpenArchive(std::string name,std::vector<uint8_t> bytes) {
@@ -254,7 +267,7 @@ void MediaOpenArchive(std::string name,std::vector<uint8_t> bytes) {
 }
 void MediaSuspend() {auto& p=player();if(p.playing) p.play(false);}
 void MediaDraw(ID3D11Device* dev,ID3D11DeviceContext* ctx,float height) {
-    auto& p=player();p.poll();upload(p,dev,ctx);
+    auto& p=player();Rpf9MediaCatalogStart();p.poll();upload(p,dev,ctx);
     if(p.autoplay && p.ready && !p.audioPending && p.duration>0) {p.autoplay=false;p.play(true);}
     if(p.playing) {
         p.time=p.anchorTime+(ImGui::GetTime()-p.anchorClock)*p.speed;
@@ -280,13 +293,45 @@ void MediaDraw(ID3D11Device* dev,ID3D11DeviceContext* ctx,float height) {
         ImGui::TableSetupColumn("Preview",ImGuiTableColumnFlags_WidthStretch,.54f);
         ImGui::TableSetupColumn("Inspector",ImGuiTableColumnFlags_WidthStretch,.23f);
         ImGui::TableNextColumn();ImGui::BeginChild("media-browser",ImVec2(0,body),ImGuiChildFlags_Borders);
-        ImGui::TextUnformatted("Resource browser");ImGui::InputTextWithHint("##search","Search media",p.search,sizeof p.search);
-        std::string query=p.search;std::transform(query.begin(),query.end(),query.begin(),[](unsigned char c){return char(std::tolower(c));});
-        for(const auto& f:p.catalog) {
-            auto lower=f;std::transform(lower.begin(),lower.end(),lower.begin(),[](unsigned char c){return char(std::tolower(c));});
-            if(lower.find(query)==std::string::npos) continue;
-            auto label=fs::u8path(f).filename().u8string();ImGui::PushID(f.c_str());
-            if(ImGui::Selectable(label.c_str(),f==p.name)) p.open(f);ImGui::PopID();
+        ImGui::TextUnformatted("Resource browser");
+        if(ImGui::InputTextWithHint("##search","Search media",p.search,sizeof p.search)) p.filterDirty=true;
+        if(ImGui::BeginTabBar("media-sources")) {
+            if(ImGui::BeginTabItem("Game archives")) {
+                ImGui::TextWrapped("%s",p.catalogStatus.c_str());
+                ImGui::BeginDisabled(p.catalogLoading); if(ImGui::Button("Refresh index")) Rpf9MediaCatalogRefresh(); ImGui::EndDisabled();
+                ImGui::SameLine();if(ImGui::Button("Game settings")) Rpf9MediaSettings();
+                if(p.filterDirty) {
+                    p.filtered.clear();std::string q=p.search;
+                    std::transform(q.begin(),q.end(),q.begin(),[](unsigned char c){return char(std::tolower(c));});
+                    for(size_t i=0;i<p.archiveCatalog.size();++i) {
+                        auto t=p.archiveCatalog[i];std::transform(t.begin(),t.end(),t.begin(),[](unsigned char c){return char(std::tolower(c));});
+                        if(t.find(q)!=std::string::npos) p.filtered.push_back(i);
+                    }
+                    p.filterDirty=false;
+                }
+                ImGuiListClipper clip;clip.Begin((int)p.filtered.size());
+                while(clip.Step()) for(int j=clip.DisplayStart;j<clip.DisplayEnd;++j) {
+                    const auto& path=p.archiveCatalog[p.filtered[j]];
+                    auto label=fs::u8path(path).filename().u8string();
+                    ImGui::PushID(path.c_str());
+                    if(ImGui::Selectable(label.c_str(),path==p.name)) Rpf9MediaOpen(path);
+                    if(ImGui::IsItemHovered()) ImGui::SetTooltip("%s",path.c_str());
+                    ImGui::PopID();
+                }
+                ImGui::EndTabItem();
+            }
+            if(ImGui::BeginTabItem("Local files")) {
+                std::string query=p.search;std::transform(query.begin(),query.end(),query.begin(),[](unsigned char c){return char(std::tolower(c));});
+                for(const auto& f:p.catalog) {
+                    auto lower=f;std::transform(lower.begin(),lower.end(),lower.begin(),[](unsigned char c){return char(std::tolower(c));});
+                    if(lower.find(query)==std::string::npos) continue;
+                    auto label=fs::u8path(f).filename().u8string();ImGui::PushID(f.c_str());
+                    if(ImGui::Selectable(label.c_str(),f==p.name)) p.open(f);
+                    ImGui::PopID();
+                }
+                ImGui::EndTabItem();
+            }
+            ImGui::EndTabBar();
         }
         ImGui::EndChild();ImGui::TableNextColumn();
         ImGui::BeginChild("media-preview",ImVec2(0,body),ImGuiChildFlags_Borders);

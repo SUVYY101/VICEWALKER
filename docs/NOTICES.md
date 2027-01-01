@@ -96,3 +96,6 @@ Animation decoder and hash names from https://github.com/Ahmet-Dedeler/rage9-re,
 
 ## Bink 2 decoder
 The [Bink 2 decoder](https://github.com/codingkoala/bink2-decoder) is included under Apache-2.0. Its license and pinned revision are in third_party/bink2_decoder.
+
+## rusty-opus
+The Opus decoder uses [rusty-opus 1.2.1](https://crates.io/crates/rusty-opus/1.2.1) under BSD-3-Clause. See third_party/rusty-opus-LICENSE.txt. SixNG was consulted as a format reference and its GPL code is not bundled.

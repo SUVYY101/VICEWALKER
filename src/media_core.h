@@ -58,15 +58,20 @@ inline std::vector<uint8_t> WaveBytes(const Pcm& p) {
     for(auto x:p.samples) u16((uint16_t)x); return b;
 }
 struct BankTrack {
-    uint32_t id=0,rate=0,samples=0,offset=0,size=0;
+    uint32_t id=0,rate=0,samples=0,offset=0,size=0,channels=0;
     uint8_t codec=255;bool playable=false;
 };
-// ADAT little-endian directory only. Encrypted and multichannel payloads are never decoded.
+// Read the directory only. Offsets are relative to the supplied bank.
 inline bool Bank(const std::vector<uint8_t>& b,std::vector<BankTrack>& tracks,std::string& error) {
     if(b.size()<16 || memcmp(b.data(),"ADAT",4)) {error="Unsupported AWC header or byte order";return false;}
-    uint16_t flags=U16(b.data()+6);uint32_t count=U32(b.data()+8), data=U32(b.data()+12);
-    if(U16(b.data()+4)!=1 || count>100000 || data>b.size() || data<16) {error="Invalid AWC directory";return false;}
-    size_t pos=16+((flags&1)?size_t(count)*2:0);
+    uint32_t flags=U32(b.data()+4), count=U32(b.data()+8), data=U32(b.data()+12);
+    if((flags&65535)!=1 || count==0 || count>20000 || data>b.size() || data<16) {error="Invalid AWC directory";return false;}
+    bool vi=(flags>>24)==255;
+    size_t pos=16;
+    if(vi && (flags&0x00400000)) pos+=4;
+    bool indices=vi?(flags&0x00010000)!=0:((flags>>16)&1)!=0;
+    if(indices) pos+=size_t(count)*2;
+    if(vi && (flags&0x00200000)) pos+=size_t(count+1)*4;
     if(pos>data || count>(data-pos)/4) {error="Truncated AWC stream table";return false;}
     size_t chunks=pos+size_t(count)*4;
     std::vector<BankTrack> result;result.reserve(count);
@@ -74,24 +79,29 @@ inline bool Bank(const std::vector<uint8_t>& b,std::vector<BankTrack>& tracks,st
         uint32_t v=U32(b.data()+pos+i*4);BankTrack t;t.id=v&0x1fffffff;
         for(uint32_t j=0;j<(v>>29);++j) {
             if(chunks>data || data-chunks<8) {error="Truncated AWC chunk table";return false;}
-            uint32_t lo=U32(b.data()+chunks),hi=U32(b.data()+chunks+4);chunks+=8;
-            uint64_t raw=uint64_t(lo)|(uint64_t(hi)<<32);
+            uint64_t raw=uint64_t(U32(b.data()+chunks))|(uint64_t(U32(b.data()+chunks+4))<<32);chunks+=8;
             uint32_t off=raw&0xfffffff, len=(raw>>28)&0xfffffff;uint8_t type=raw>>56;
-            if(off>b.size() || len>b.size()-off || off<data) {error="Invalid AWC chunk bounds";return false;}
+            if(len && (off<data || off>b.size() || len>b.size()-off)) {error="Invalid AWC chunk bounds";return false;}
             if(type==0x55) {t.offset=off;t.size=len;}
-            if(type==0xfa && len>=20) {
-                t.samples=U32(b.data()+off);t.rate=U16(b.data()+off+8);t.codec=b[off+19];
+            if((type==0x76 || type==0xfa) && len>=20) {
+                t.samples=U32(b.data()+off);t.rate=U16(b.data()+off+8);
+                if(vi && len>=30) {t.codec=b[off+28];t.channels=b[off+29];}
+                else if(!vi) {t.codec=b[off+19];t.channels=1;}
             }
         }
-        t.playable=!(flags&0x0e) && t.codec==0 && t.rate>=8000 && t.samples>0 &&
-            uint64_t(t.samples)*2<=t.size && t.size<=256u*1024*1024;
+        bool protectedLegacy=!vi && (flags&0x000e0000)!=0;
+        bool pcm=t.codec==0 && t.channels>=1 && t.channels<=2 && uint64_t(t.samples)*2<=t.size;
+        bool opus=vi && t.codec==11 && t.size>2;
+        t.playable=!protectedLegacy && (pcm || opus) && t.samples>0 && t.samples<=128u*1024*1024 && t.size<=256u*1024*1024;
         result.push_back(t);
     }
+    if(vi && chunks!=data) {error="Unexpected AWC directory size";return false;}
     tracks=std::move(result);return true;
 }
 inline bool BankPcm(const std::vector<uint8_t>& b,const BankTrack& t,Pcm& p) {
-    if(!t.playable || t.offset>b.size() || uint64_t(t.samples)*2>b.size()-t.offset) return false;
-    p={};p.rate=t.rate;p.channels=1;p.samples.resize(t.samples);
+    if(!t.playable || t.codec!=0 || t.offset>b.size() || uint64_t(t.samples)*2>b.size()-t.offset) return false;
+    p={};p.rate=t.rate;p.channels=t.channels;p.samples.resize(t.samples);
     for(size_t i=0;i<p.samples.size();++i) p.samples[i]=(int16_t)U16(b.data()+t.offset+2*i);
     return true;
-}}
+}
+}

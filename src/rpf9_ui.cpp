@@ -436,7 +436,9 @@ void PrepareTables(const std::map<std::string, std::wstring>& archives) {
     }));
     std::string error; for (auto& w : work) try { w.get(); } catch (std::exception& e) { error = e.what(); } if (!error.empty()) throw std::runtime_error("The list of the game's files could not be written to " + Utf8(own) + ": " + error);
 }
+static bool mediaIndexStarted=false; static uint64_t mediaIndexGeneration=0;
 void StartFiles() {
+    mediaIndexStarted=false;++mediaIndexGeneration;MediaCatalogReset();
     V.Clear();
     ResetTree(); S.started = true; S.native.reset(); S.files.reset(); S.meshes.reset(); S.filesError.clear();
     std::error_code ec; auto& game = S.cfg.b.game;
@@ -3242,6 +3244,46 @@ world_index::Paths Rpf9AnimationPrepare(world_index::Paths p) {
     throw std::runtime_error("No matching anim.rpf table. Open RPF9 settings and check the game version and archive reader.");
 }
 int Rpf9Screen() { return S.cfg.screen; }
+static void RequestMediaPage(int offset,uint64_t generation) {
+    Ask("media_catalog","\"offset\":"+std::to_string(offset),[generation,offset](Reply& r) {
+        if(generation!=mediaIndexGeneration) return;
+        if(!r.ok) {MediaCatalogStatus("Archive scan failed: "+r.error,false);return;}
+        std::vector<std::string> paths;
+        for(auto& p:r.head["paths"].arr) paths.push_back(p.str());
+        MediaCatalogPage(paths);
+        int next=r.head["next"].i32(),total=r.head["total"].i32();
+        MediaCatalogStatus("Game archives: "+std::to_string(next)+" / "+std::to_string(total)+" media files",next<total);
+        if(next>offset && next<total) RequestMediaPage(next,generation);
+    });
+}
+void Rpf9MediaCatalogStart() {
+    if(mediaIndexStarted) return;
+    if(!S.started) StartFiles();
+    mediaIndexStarted=true;
+    if(!S.files) {MediaCatalogStatus(S.filesError.empty()?"Configure your game folder to scan archives.":S.filesError,false);return;}
+    MediaCatalogStatus("Scanning game archive index...",true);
+    RequestMediaPage(0,mediaIndexGeneration);
+}
+void Rpf9MediaCatalogRefresh() {
+    ++mediaIndexGeneration;mediaIndexStarted=false;MediaCatalogReset();
+    StartFiles();
+    Rpf9MediaCatalogStart();
+}
+static bool mediaSettingsOpen=false;
+void Rpf9MediaSettings() { mediaSettingsOpen=true; S.settingsOpen=true; }
+void Rpf9MediaOpen(std::string path) {
+    MediaCatalogStatus("Opening "+path,false);
+    Ask("open_path","\"path\":"+json::Quote(path),[path](Reply& r) {
+        if(!r.ok) {MediaCatalogStatus("Cannot resolve media: "+r.error,false);return;}
+        int node=r.head["row"]["id"].i32(-1);
+        if(node<0) {MediaCatalogStatus("Media member unavailable.",false);return;}
+        Ask("media_bytes","\"node\":"+std::to_string(node),[path](Reply& data) {
+            if(!data.ok) {MediaCatalogStatus("Cannot read media: "+data.error,false);return;}
+            MediaOpenArchive(path,std::move(data.bin));
+            MediaCatalogStatus("Game archive media selected.",false);
+        });
+    });
+}
 void Rpf9Init(const std::wstring& exeDir) { S.exeDir = exeDir; LoadSettings(); }
 
 void Rpf9CommandLine(const std::wstring& openPath, const std::wstring& tab, int lod) {
@@ -4609,6 +4651,10 @@ void Rpf9SettingsMenu() {
     if (ImGui::MenuItem("RT shadows", nullptr, S.world.rtShadows, rt::Available())) S.world.rtShadows = !S.world.rtShadows;
 }
 void Rpf9SettingsWindow() {
+    if(mediaSettingsOpen) {
+        DrawSettings();
+        if(!ImGui::IsPopupOpen("Set up")) mediaSettingsOpen=false;
+    }
     if(S.files) S.files->Poll();
     // Keep graphics controls modeless so the viewport remains visible and
     // interactive while tuning effects.

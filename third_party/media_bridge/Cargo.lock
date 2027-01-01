@@ -7,8 +7,15 @@ name = "bink2"
 version = "0.1.0"
 
 [[package]]
+name = "rusty-opus"
+version = "1.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3255d1fe9772031f725ddb6207044332972ce62ec16f838fc41eeace8983fba8"
+
+[[package]]
 name = "vicewalker_media"
 version = "0.1.0"
 dependencies = [
  "bink2",
+ "rusty-opus",
 ]

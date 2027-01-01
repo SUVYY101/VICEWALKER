@@ -314,7 +314,7 @@ mod playback_tests {
             let bytes = fixture();
             let mut info = Info::default();
             let p = vw_media_open(bytes.as_ptr(), bytes.len(), &mut info);
-            assert!(!p.is_null());
+            assert!(!p.is_null(), "{}", ERROR.with(|e|e.borrow().clone()));
             let mut rgba = vec![0; 32 * 32 * 4];
             for i in [0, 1, 2, 0, 2, 1, 0] {
                 assert!(
@@ -330,6 +330,75 @@ mod playback_tests {
             if !p.is_null() {
                 assert!(!vw_media_frame(p, 2, rgba.as_mut_ptr(), rgba.len()));
                 vw_media_close(p);
+            }
+        }
+    }
+}
+
+/// Decode length-prefixed Opus packets in 2 KiB AWC blocks. No archive decryption is performed.
+#[no_mangle]
+pub unsafe extern "C" fn vw_media_opus(data: *const u8, len: usize, samples: u32, rate: *mut u32, channels: *mut u32) -> *mut c_void {
+    guard(|| {
+        if data.is_null() || rate.is_null() || channels.is_null() || len > 256*1024*1024 || samples == 0 || samples > 128*1024*1024 {
+            return Err("Invalid Opus bank input".into());
+        }
+        let bytes=slice::from_raw_parts(data,len);
+        let mut packets=Vec::new();
+        for block in bytes.chunks(2048) {
+            let mut pos=0;
+            while pos+2<=block.len() {
+                let n=u16::from_le_bytes([block[pos],block[pos+1]]) as usize;
+                pos+=2;
+                if n==0 {break}
+                if n>block.len()-pos {return Err("Truncated Opus packet".into())}
+                packets.push(&block[pos..pos+n]);pos+=n;
+            }
+        }
+        if packets.is_empty() {return Err("No Opus packets".into())}
+        let ch=if packets.iter().any(|p| p[0]&4!=0) {2} else {1};
+        if samples as usize % ch != 0 {return Err("Invalid Opus sample count".into())}
+        let mut decoder=rusty_opus::OpusDecoder::new(48000,ch).map_err(|e|e.to_string())?;
+        let mut tmp=vec![0.0f32;5760*ch];
+        let mut pcm=Vec::<i16>::new();
+        let target=samples as usize;
+        for packet in packets {
+            let n=decoder.decode(packet,5760,&mut tmp).map_err(|e|format!("Opus packet: {e}"))?;
+            pcm.extend(tmp[..n*ch].iter().map(|v| (v*32768.0).round().clamp(-32768.0,32767.0) as i16));
+            if pcm.len()>target+5760*ch+312*ch {break}
+        }
+        if pcm.len()<target {return Err("Opus stream shorter than declared sample count".into())}
+        let skip=if pcm.len()>=target+312*ch {312*ch} else {0};
+        pcm.copy_within(skip..skip+target,0);pcm.truncate(target);
+        *rate=48000;*channels=ch as u32;
+        Ok(Box::into_raw(Box::new(Pcm{samples:pcm,rate:48000,channels:ch as u32})) as *mut c_void)
+    }).unwrap_or(ptr::null_mut())
+}
+
+#[cfg(test)]
+mod opus_tests {
+    use super::*;
+    #[test]
+    fn original_mono_stereo_packets() {
+        for ch in [1usize,2] {
+            let mut enc=rusty_opus::OpusEncoder::new(48000,ch,rusty_opus::Application::Audio).unwrap();
+            enc.bitrate_bps=128000;
+            let mut bank=Vec::new();
+            for _ in 0..4 {
+                let mut packet=[0u8;1500];
+                let signal:Vec<f32>=(0..960*ch).map(|i| {let f=if ch==2 && i%2==1 {710.0} else {330.0}; 0.25*(2.0*std::f32::consts::PI*f*(i/ch) as f32/48000.0).sin()}).collect();
+                let n=enc.encode(&signal,960,&mut packet).unwrap();
+                bank.extend((n as u16).to_le_bytes());bank.extend(&packet[..n]);bank.resize((bank.len()+2047)/2048*2048,0);
+            }
+            unsafe {
+                let (mut rate,mut channels)=(0,0);
+                let p=vw_media_opus(bank.as_ptr(),bank.len(),(960*3*ch) as u32,&mut rate,&mut channels);
+                assert!(!p.is_null(), "{}", ERROR.with(|e|e.borrow().clone()));
+                assert_eq!(rate,48000);
+                // An encoder may choose mono coding for identical stereo inputs.
+                assert_eq!(channels,ch as u32);
+                vw_media_pcm_close(p);
+                let bad=[255u8,255,1];
+                assert!(vw_media_opus(bad.as_ptr(),bad.len(),960,&mut rate,&mut channels).is_null());
             }
         }
     }
