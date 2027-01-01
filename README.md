@@ -29,26 +29,6 @@
 
 ## Gallery
 
-### Animation Studio 2.0 preview
-
-![Actual ViceWalker cinematic timeline preview](docs/images/animation-studio-2-preview.png)
-
-The local preview supports layered clips and camera keys for one character. [Validation](docs/ANIMATION_STUDIO_2_VALIDATION.md) · [Limitations](docs/ANIMATION_STUDIO_2_LIMITATIONS.md)
-
-### Media Center
-
-![ViceWalker Media player with the video library, playback timeline and metadata inspector](docs/images/media-center/media-player.png)
-
-Browse indexed media, play supported BK2 videos, inspect audio tracks and explore waveforms and spectra. Playback uses buffered frames to improve pacing.
-
-![Animated tour of the Media Center video and audio views](docs/images/media-center/media-center-preview.gif)
-
-<sub>Animated tour of actual application screenshots. Audio spectrum shown with an original stereo test signal.</sub>
-
-[Media Center guide](docs/MEDIA_CENTER_2_GUIDE.md) · [Format support and validation](docs/MEDIA_CENTER_2_VALIDATION.md)
-
-
-
 ### World · Cinematic gallery
 
 Gallery previews link to actual ViceWalker exports at 3840 × 2160, captured after visible world loading settled. The captures use a custom high-quality configuration with 200% render scale, 1.28× geometry distance, 16× anisotropy, high AO with a 4× radius, clouds, fog, bloom and ray-traced sun shadows. Camera positions and weather are approximate where reference settings are unavailable. Cloud coverage, lighting and some viewpoints differ from the references.
@@ -159,6 +139,24 @@ Animation reads local clip dictionaries and previews matching skeletal channels 
 Showroom RC3 passed 16/16 regression suites on an Intel i7-11700F, Radeon RX 6750 XT and 32 GB RAM. The alpha and this hotfix pass 17/17 suites, including sanitized diagnostics. See [validation details](docs/VALIDATION.md) for scope and limitations.
 
 Validated Showroom previews include studio and HDR lighting, shadow maps, ambient occlusion, floor reflections, camera presets, depth of field and 16-sample 4K/8K capture. Material assignments and wheel fitting remain experimental.
+
+## Animation Studio 2.0 preview
+
+![Actual ViceWalker cinematic timeline preview](docs/images/animation-studio-2-preview.png)
+
+The local preview supports layered clips and camera keys for one character. [Validation](docs/ANIMATION_STUDIO_2_VALIDATION.md) · [Limitations](docs/ANIMATION_STUDIO_2_LIMITATIONS.md)
+
+## Media Center
+
+![ViceWalker Media player with the video library, playback timeline and metadata inspector](docs/images/media-center/media-player.png)
+
+Browse indexed media, play supported BK2 videos, inspect audio tracks and explore waveforms and spectra. Playback uses buffered frames to improve pacing.
+
+![Animated tour of the Media Center video and audio views](docs/images/media-center/media-center-preview.gif)
+
+<sub>Animated tour of actual application screenshots. Audio spectrum shown with an original stereo test signal.</sub>
+
+[Media Center guide](docs/MEDIA_CENTER_2_GUIDE.md) · [Format support and validation](docs/MEDIA_CENTER_2_VALIDATION.md)
 
 ## Interface themes
 
