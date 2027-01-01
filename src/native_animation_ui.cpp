@@ -70,16 +70,22 @@ std::vector<rig::M4> characterPose(const rig::Skeleton& rig, State& s) {
     s.matchedBones=0;
     if(!s.loaded.decoder || rig.bones.empty()) return {};
     std::vector<Transform> local(rig.bones.size());
+    std::vector<Matrix> original(rig.bones.size());
+    std::vector<int> parents(rig.bones.size());
+    std::vector<bool> decomposed(rig.bones.size(),false);
     std::vector<Matrix> bind,pose;
     bind.reserve(rig.bones.size()); pose.reserve(rig.bones.size());
     for(size_t i=0;i<rig.bones.size();++i) {
         const auto& b=rig.bones[i];
-        if(b.parent>=static_cast<int>(i)) return {};
+        if(b.parent < -1 || b.parent>=static_cast<int>(rig.bones.size())) return {};
+        parents[i]=b.parent;
         bind.push_back(b.world);
         auto m=b.parent<0?b.world:Multiply(b.world,rig::Inverse(rig.bones[b.parent].world));
+        original[i]=m;
         XMFLOAT4X4 f; for(int r=0;r<4;++r) for(int c=0;c<4;++c) f.m[r][c]=(float)m[r*4+c];
         XMVECTOR scale,rot,trans;
-        if(!XMMatrixDecompose(&scale,&rot,&trans,XMLoadFloat4x4(&f))) return {};
+        if(!XMMatrixDecompose(&scale,&rot,&trans,XMLoadFloat4x4(&f))) continue;
+        decomposed[i]=true;
         XMFLOAT3 sc,tr; XMFLOAT4 q;
         XMStoreFloat3(&sc,scale); XMStoreFloat3(&tr,trans); XMStoreFloat4(&q,rot);
         local[i].scale={sc.x,sc.y,sc.z}; local[i].translation={tr.x,tr.y,tr.z}; local[i].rotation={q.x,q.y,q.z,q.w};
@@ -89,6 +95,7 @@ std::vector<rig::M4> characterPose(const rig::Skeleton& rig, State& s) {
         VwTrack t{};
         if(!vw_anim_sample(s.loaded.decoder.get(),s.clip,track,s.time,&t)) continue;
         auto it=rig.at.find(t.bone); if(it==rig.at.end()) continue;
+        if(!decomposed[it->second]) continue;
         auto& b=local[it->second];
         if(t.kind==0x98e1750c && t.value_type==0) b.rotation={t.value[0],t.value[1],t.value[2],t.value[3]};
         else if(t.kind==0xf791a95f && t.value_type==2) b.translation={t.value[0],t.value[1],t.value[2]};
@@ -98,11 +105,9 @@ std::vector<rig::M4> characterPose(const rig::Skeleton& rig, State& s) {
     }
     s.matchedBones=matched;
     if(!matched) return {};
-    for(size_t i=0;i<local.size();++i) {
-        auto m=LocalMatrix(local[i]); int parent=rig.bones[i].parent;
-        if(parent>=0) m=Multiply(m,pose[parent]);
-        pose.push_back(m);
-    }
+    std::vector<Matrix> localMatrices=original;
+    for(size_t i=0;i<local.size();++i) if(decomposed[i]) localMatrices[i]=LocalMatrix(local[i]);
+    if(!WorldMatrices(localMatrices,parents,pose)) return {};
     std::vector<Matrix> skin;
     if(!SkinMatrices(bind,pose,skin)) return {};
     return skin;

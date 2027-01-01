@@ -29,6 +29,12 @@ int main() {
     check(!Valid(broken,bones),"duplicate time");
     broken=actor; broken.tracks.push_back(root); check(!Valid(broken,bones),"duplicate bone track");
     auto badBones=bones; badBones[0].parent=1; check(!Valid(actor,badBones),"parent cycle");
+    // A fitted accessory may be parented to a joint stored later in the rig.
+    std::vector<Matrix> locals={LocalMatrix(Transform{}),LocalMatrix(Transform{}),LocalMatrix(Transform{})}, worlds;
+    locals[0][12]=2; locals[2][12]=5;
+    check(WorldMatrices(locals,{2,-1,1},worlds) && near(worlds[0][12],7),"unordered accessory hierarchy");
+    check(!WorldMatrices(locals,{2,0,1},worlds) && worlds.empty(),"reject cyclic accessory hierarchy");
+    check(!WorldMatrices(locals,{9,-1,1},worlds),"reject invalid accessory parent");
     Transport transport; transport.playing=true; transport.Advance(2.5,2);
     check(near(transport.position,.5),"loop playback");
     transport.Step(12,24,2); check(!transport.playing && near(transport.position,1),"frame step");

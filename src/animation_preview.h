@@ -5,6 +5,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <functional>
 #include <utility>
 #include <vector>
 
@@ -123,6 +124,29 @@ inline bool Inverse(const Matrix& m,Matrix& out) {
 inline Vec3 Point(const Vec3& p,const Matrix& m) {
     Vec3 r{}; for(int j=0;j<3;++j) r[j]=p[0]*m[j]+p[1]*m[4+j]+p[2]*m[8+j]+m[12+j];
     return r;
+}
+// Resolve arbitrary joint order, including attachments reparented to a later
+// joint. Reject invalid parents and cycles without publishing a partial pose.
+inline bool WorldMatrices(const std::vector<Matrix>& local,const std::vector<int>& parent,
+                          std::vector<Matrix>& world) {
+    world.clear();
+    if(local.size()!=parent.size()) return false;
+    std::vector<Matrix> result(local.size());
+    std::vector<unsigned char> state(local.size(),0);
+    std::function<bool(size_t)> visit=[&](size_t i) {
+        if(state[i]==2) return true;
+        if(state[i]==1) return false;
+        state[i]=1;
+        int p=parent[i];
+        if(p < -1 || p>=static_cast<int>(local.size())) return false;
+        if(p>=0) {
+            if(!visit(static_cast<size_t>(p))) return false;
+            result[i]=Multiply(local[i],result[p]);
+        } else result[i]=local[i];
+        state[i]=2; return true;
+    };
+    for(size_t i=0;i<local.size();++i) if(!visit(i)) return false;
+    world=std::move(result); return true;
 }
 // Row-vector skin matrices take bind-space vertices to animated world space.
 inline bool SkinMatrices(const std::vector<Matrix>& bind,const std::vector<Matrix>& pose,

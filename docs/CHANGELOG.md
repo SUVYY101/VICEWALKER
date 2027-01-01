@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Evaluate animation hierarchies in arbitrary joint order so NPCs with fitted accessories can play clips. Preserve non-decomposable bind transforms per bone.
+
 - Reparent the fitted watch skeleton to the wrist during character animation playback.
 
 - Keep hair attached to the animated head and evaluate body material masks in bind space during character playback.
