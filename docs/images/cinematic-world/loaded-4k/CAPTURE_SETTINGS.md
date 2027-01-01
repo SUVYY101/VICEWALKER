@@ -19,4 +19,4 @@ kitchen : 2005,1597,27,303,-20,0,1,1,1,10,0
 hall : 2017,1597,27,184,-15,0,1,1,1,10,0
 ```
 
-The waterfall GIF uses 12 settled 3840 × 2160 captures, excluding the initial streaming frames. A 1920 × 1080 version is also available for faster loading. Reference framing, weather and cloud coverage remain approximate. The comparison uses reference images retained in the original gallery.
+The waterfall GIF uses 12 settled 3840 × 2160 captures, excluding the initial streaming frames. Reference framing, weather and cloud coverage remain approximate. The comparison uses reference images retained in the original gallery.

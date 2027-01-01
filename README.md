@@ -74,7 +74,7 @@ Actual ViceWalker exports at 3840 × 2160, captured after visible world loading 
 </tr>
 <tr>
 <td width="50%"><a href="docs/images/cinematic-world/loaded-4k/harbour.jpg"><img src="docs/images/cinematic-world/loaded-4k/harbour.jpg" alt="Harbour"></a><br><sub>Harbour</sub></td>
-<td width="50%"><a href="docs/images/cinematic-world/loaded-4k/golf-waterfall-4k.gif"><img src="docs/images/cinematic-world/loaded-4k/golf-waterfall-preview.gif" alt="Mini golf and waterfall animation preview"></a><br><sub>Mini golf and waterfall · <a href="docs/images/cinematic-world/loaded-4k/golf-waterfall-4k.gif">4K GIF</a> · <a href="docs/images/cinematic-world/loaded-4k/golf-waterfall.gif">1080p GIF</a></sub></td>
+<td width="50%"><a href="docs/images/cinematic-world/loaded-4k/golf-waterfall-4k.gif"><img src="docs/images/cinematic-world/loaded-4k/golf.jpg" alt="Mini golf alligator and waterfall"></a><br><sub>Mini golf and waterfall · <a href="docs/images/cinematic-world/loaded-4k/golf-waterfall-4k.gif">4K GIF</a></sub></td>
 </tr>
 <tr>
 <td width="50%"><a href="docs/images/cinematic-world/loaded-4k/street-sunset.jpg"><img src="docs/images/cinematic-world/loaded-4k/street-sunset.jpg" alt="Downtown at sunset"></a><br><sub>Downtown at sunset</sub></td>
