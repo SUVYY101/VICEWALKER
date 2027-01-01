@@ -1,5 +1,15 @@
 # Development roadmap
 
+## World graphics follow-up
+
+- Completed locally — World graphics controls, presets, persistence, spatial supersampling, adjustable post-processing and AO, and World/Interior photo capture. Release CTest passed 18/18.
+- Next — Implement stable cascaded raster shadows, foliage casting and local contact shadows. Validate against matched loaded scenes.
+- Investigate world reflection probes and SSR, water classification and shoreline transitions, interior lighting and exposure transitions.
+- Implement temporal AA with motion and disocclusion handling and optional world depth of field.
+- Improve texture residency and LOD scheduling with verified native data. Preserve the CPU decoder and native material interpretation.
+- Validate 4K/8K captures, remaining locations and individual effect toggles. Benchmark matched presets, streaming and GPU timings across supported hardware.
+
+See [world graphics audit](WORLD_GRAPHICS_OVERHAUL.md) and [limitations](LIMITATIONS.md). The candidate remains local pending review.
 Development by suvyy.
 
 ## Showroom and workspace follow-up

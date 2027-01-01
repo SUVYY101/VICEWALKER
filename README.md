@@ -55,34 +55,43 @@ Validated Showroom previews include studio and HDR lighting, shadow maps, ambien
 
 ## Gallery
 
-<table>
-<tr>
-<td width="50%"><img src="docs/film/city.gif" alt="Camera circling round the towers on the bay under big clouds"><br><sub>Round the towers on the bay</sub></td>
-<td width="50%"><img src="docs/film/sky.gif" alt="Above a sea of clouds, the city in a gap between them"><br><sub>Above the game's volumetric clouds</sub></td>
-</tr>
-<tr>
-<td><img src="docs/film/beach.gif" alt="Along the beach, seen from the sea, with hotels and clouds behind it"><br><sub>Along the beach</sub></td>
-<td><img src="docs/film/sunset.gif" alt="The sun going down behind clouds over winding rivers"><br><sub>Sunset over the wetlands</sub></td>
-</tr>
-</table>
+### World · Cinematic candidate
 
-<img src="docs/img/harbour.jpg" alt="The harbour in the morning, seen from the air, with a cruise ship and the city behind it" width="100%">
+Actual ViceWalker captures using the Cinematic preset. The original gallery is
+retained in [film](docs/film) and [images](docs/img). Camera positions and weather
+are approximate where the original settings are unavailable. These previews
+do not establish native rendering parity.
+
+[Compare the reference gallery with the candidate](docs/images/cinematic-world/reference-comparison.jpg)
+
+![Cinematic downtown aerial](docs/images/cinematic-world/downtown-4k.png)
 
 <table>
 <tr>
-<td width="50%"><img src="docs/img/sunset.jpg" alt="City streets at sunset with long shadows"><br><sub>Sunset downtown, ray traced shadows</sub></td>
-<td width="50%"><img src="docs/img/night.jpg" alt="The same streets at night under orange and white street lamps"><br><sub>The same place at night, lit by the map's own lamps</sub></td>
+<td width="50%"><img src="docs/images/cinematic-world/city.gif" alt="Cinematic skyline"><br><sub>Bay skyline</sub></td>
+<td width="50%"><img src="docs/images/cinematic-world/sky.gif" alt="Aerial cloud view"><br><sub>Cloud layer study</sub></td>
 </tr>
 <tr>
-<td><img src="docs/img/golf.jpg" alt="Mini golf course with a giant alligator and waterfalls"><br><sub>Mini golf: rock, foliage, flowing water</sub></td>
-<td><img src="docs/img/beach.jpg" alt="Beach with sunshades in front of hotels"><br><sub>The beach</sub></td>
+<td><img src="docs/images/cinematic-world/beach.gif" alt="Beach from the water"><br><sub>Beach from the water</sub></td>
+<td><img src="docs/images/cinematic-world/sunset.gif" alt="Wetlands at sunset"><br><sub>Wetlands at sunset</sub></td>
 </tr>
 <tr>
-<td><img src="docs/img/marina.jpg" alt="Boats on storage racks at a marina"><br><sub>Marina: vehicle paint and wear</sub></td>
-<td><img src="docs/img/kitchen.jpg" alt="Modern kitchen inside an apartment"><br><sub>Inside an apartment</sub></td>
+<td><img src="docs/images/cinematic-world/harbour-ref-b.jpg" alt="Harbour and cruise ship"><br><sub>Harbour</sub></td>
+<td><img src="docs/images/cinematic-world/golf.jpg" alt="Mini golf course"><br><sub>Mini golf</sub></td>
+</tr>
+<tr>
+<td><img src="docs/images/cinematic-world/street-gold.jpg" alt="Downtown at sunset"><br><sub>Downtown at sunset</sub></td>
+<td><img src="docs/images/cinematic-world/street-night.jpg" alt="Downtown at night"><br><sub>Same camera at night</sub></td>
+</tr>
+<tr>
+<td><img src="docs/images/cinematic-world/beach-a.jpg" alt="Aerial beach view"><br><sub>Beach aerial</sub></td>
+<td><img src="docs/images/cinematic-world/marina.jpg" alt="Marina boat racks"><br><sub>Marina</sub></td>
+</tr>
+<tr>
+<td><img src="docs/images/cinematic-world/interior-kitchen.jpg" alt="Apartment kitchen"><br><sub>Apartment kitchen</sub></td>
+<td><img src="docs/images/cinematic-world/interior-hall.jpg" alt="Interior hall"><br><sub>Interior hall</sub></td>
 </tr>
 </table>
-
 ### Clothes
 
 <img src="docs/img/clothes.jpg" alt="The Clothes mode: pictures of jackets at the left, a character wearing one in the middle, its colours at the right" width="100%">

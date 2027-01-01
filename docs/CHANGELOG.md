@@ -1,5 +1,15 @@
 # Changelog
 
+## World graphics overhaul — local candidate
+
+- Made World graphics a modeless window so opening it no longer dims the viewport and surrounding panels.
+
+- Added World graphics presets from Performance through Cinematic, persistent settings, render scaling, anisotropic filtering, and adjustable AO, sharpening, contrast, saturation, exposure and white balance.
+- Exposed cloud, fog and bloom controls and optional supported ray-traced sun shadows.
+- Extended clean asynchronous photo capture to World and Interior views with configurable resolution, sample count and memory checks.
+- Windows Release built and 18/18 CTest tests passed. A 1080p four-sample capture passed. Matched loaded-world and interior captures and a downtown benchmark are recorded in the local candidate.
+- See [world graphics audit and validation](WORLD_GRAPHICS_OVERHAUL.md) for outstanding work and limitations.
+
 ## v0.1.1 hotfix
 
 - Make the name list optional when starting supported previews.

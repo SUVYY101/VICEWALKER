@@ -10,7 +10,7 @@ public:
         ID3D11ShaderResourceView *scene;                        // one sample: the picture
         ID3D11RenderTargetView *target;                         // several samples: multiplied
         float right[4], up[4], fwd[4], amb[4][4];               // sky.h
-        int W, H; bool room;
+        int W, H; bool room; int quality=2; float radius=1;
     };
     void Draw(ID3D11Device* dev, ID3D11DeviceContext* ctx, const View& v);      // the constants of grade.h must be bound
     void Release();                         // the pictures

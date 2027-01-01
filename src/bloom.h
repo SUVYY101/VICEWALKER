@@ -11,7 +11,7 @@ public:
     // stops: the exposure now (log2, per cd/m2), least: its lower end, around: how far each place goes to the exposure of its own surroundings,
     // gain: the picture's unit in cd/m2 for that.
     // false: nothing was drawn. The constants of grade.h must be bound
-    bool Draw(ID3D11Device* dev, ID3D11DeviceContext* ctx, ID3D11ShaderResourceView* scene, ID3D11RenderTargetView* target, int w, int h, float share, float stops, float least, float around, float gain);
+    bool Draw(ID3D11Device* dev, ID3D11DeviceContext* ctx, ID3D11ShaderResourceView* scene, ID3D11RenderTargetView* target, int w, int h, float share, float stops, float least, float around, float gain, bool toneWithoutBloom=false, float sharpness=0, float contrast=1, float saturation=1);
     void Release();                         // the pictures
     void Shutdown();
 private:

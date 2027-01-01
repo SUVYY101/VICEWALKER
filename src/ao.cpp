@@ -10,7 +10,7 @@
 #include <string>
 namespace {
 const char* kHlsl = GRADE_HLSL R"(
-cbuffer B : register(b0) { float4 kRight, kUp, kFwd, kAmb[4], kSize, kCone; };       // size: W, H, radius in pixels, thickness; cone: share, exponent near 0, near 1, height of 5 cm at 1 m
+cbuffer B : register(b0) { float4 kRight, kUp, kFwd, kAmb[4], kSize, kCone, kOptions; };       // size: W, H, radius in pixels, thickness; cone: share, exponent near 0, near 1, height of 5 cm at 1 m
 Texture2DMS<float> depth : register(t0); Texture2DMS<float4> light : register(t1); Texture2DMS<float4> normal : register(t2);
 Texture2D scene : register(t3); Texture2D direct : register(t4); Texture2D<float> ahead : register(t5); Texture2D bent : register(t6);
 struct VO { float4 p : SV_Position; };
@@ -48,12 +48,13 @@ float4 cones(VO i) : SV_Target {
     float r = clamp(kSize.z, 1, 64), t = tanh(min(0.02 * P.z, 10)); r += t * t * (kSize.z - r);
     // the game takes two lines a frame and lets the frames average out; here the lines of eight of its frames at once
     float n0 = frac(52.9829189 * frac(dot(at, float2(0.0671106, 0.00583715)))), n1 = frac(52.9829189 * frac(dot(at.yx + 47, float2(0.0671106, 0.00583715)))); float3 sum = 0;
-    for (int k = 0; k < 8; k++) {
-        float a = (k + n0) / 8 * 1.5707963, u = frac(n1 + k * 0.618034), open = 0;
+    int lines = (int)kOptions.x;
+    for (int k = 0; k < lines; k++) {
+        float a = (k + n0) / lines * 1.5707963, u = frac(n1 + k * 0.618034), open = 0;
         float3 b = Slice(P, V, N, at, a, u, r, open) + Slice(P, V, N, at, a + 1.5707963, u, r, open);
         sum += b * rsqrt(max(dot(b, b), 1e-12)) * max(open * 0.125, 0.01);
     }
-    sum /= 8; return float4(kRight.xyz * sum.x - kUp.xyz * sum.y + kFwd.xyz * sum.z, 1);
+    sum /= lines; return float4(kRight.xyz * sum.x - kUp.xyz * sum.y + kFwd.xyz * sum.z, 1);
 }
 struct TO { float4 c : SV_Target0; };
 TO use(VO i) {
@@ -94,7 +95,7 @@ bool Occlusion::Size(ID3D11Device* dev, int w, int h) {
 }
 void Occlusion::Draw(ID3D11Device* dev, ID3D11DeviceContext* ctx, const View& v) {
     if (failed_ || !v.depth || !v.light || !v.normal || !v.scene || !v.target) return;
-    struct CB { float right[4], up[4], fwd[4], amb[4][4], size[4], cone[4]; };
+    struct CB { float right[4], up[4], fwd[4], amb[4][4], size[4], cone[4], options[4]; };
     if (!vs_) {
         const char* names[4] = {"vs", "far", "cones", "use"};
         for (int i = 0; i < 4; i++) {
@@ -114,8 +115,9 @@ void Occlusion::Draw(ID3D11Device* dev, ID3D11DeviceContext* ctx, const View& v)
     CB c = {}; const float tx = sqrtf(v.right[0] * v.right[0] + v.right[1] * v.right[1] + v.right[2] * v.right[2]), ty = sqrtf(v.up[0] * v.up[0] + v.up[1] * v.up[1] + v.up[2] * v.up[2]);
     for (int a = 0; a < 3; a++) { c.right[a] = v.right[a] / tx; c.up[a] = v.up[a] / ty; c.fwd[a] = v.fwd[a]; }
     c.right[3] = tx; c.up[3] = ty; c.fwd[3] = v.room ? 1.0f : 0.0f; memcpy(c.amb, v.amb, sizeof c.amb);
-    c.size[0] = (float)v.W; c.size[1] = (float)v.H; c.size[2] = v.H * kFalloff * kRadius; c.size[3] = v.H * 0.5f * kThin / ty;
+    c.size[0] = (float)v.W; c.size[1] = (float)v.H; c.size[2] = v.H * kFalloff * kRadius * (v.radius<.25f?.25f:v.radius>4.f?4.f:v.radius); c.size[3] = v.H * 0.5f * kThin / ty;
     c.cone[0] = kShare; c.cone[1] = kLengthMin; c.cone[2] = v.room ? kLengthRoom : kLengthOut; c.cone[3] = 0.05f / ty * v.H;
+    c.options[0] = v.quality<=0?2.f:v.quality==1?4.f:8.f;
     ctx->UpdateSubresource((ID3D11Buffer*)cb_, 0, nullptr, &c, 0, 0);
     ID3D11Buffer* old = nullptr; ctx->PSGetConstantBuffers(0, 1, &old); ID3D11ShaderResourceView *was[7] = {}, *none[7] = {}; ctx->PSGetShaderResources(0, 7, was);
     ctx->IASetInputLayout(nullptr); ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST); ctx->VSSetShader((ID3D11VertexShader*)vs_, nullptr, 0); ctx->PSSetConstantBuffers(0, 1, (ID3D11Buffer**)&cb_);

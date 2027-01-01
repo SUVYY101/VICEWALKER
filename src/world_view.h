@@ -258,6 +258,14 @@ public:
     Clouds clouds; bool cloudsOn = true;
     effects::Particles particles; bool particlesOn = true;      // falling and splashing water
     Rain rain; bool rainOn = true; bool raining() const { return wet_; }
+    // World-only presentation controls. Defaults preserve the native preview.
+    struct Graphics {
+        float scale=1, exposure=0, temperature=6500, bloom=1, aoRadius=1, sharpness=0, contrast=1, saturation=1, fov=57.29578f;
+        int anisotropy=8, aoQuality=2;
+        bool ambientOcclusion=true, clouds=true, fog=true, bloomEnabled=true;
+
+    } graphics;
+    bool worldPhoto=false;
     float exposureNow = 0;      // what the picture is exposed with
     static bool On(const char* n) { const char* v = getenv(n); return v && *v == '1'; }
     bool interiors = true;      // draw what is inside buildings
@@ -469,6 +477,7 @@ private:
     void *vs_ = nullptr, *ps_ = nullptr, *layout_ = nullptr, *cb_ = nullptr, *instVb_ = nullptr;
     void *lineVs_ = nullptr, *linePs_ = nullptr, *lineLayout_ = nullptr, *lineVb_ = nullptr;
     void *waterVb_ = nullptr, *waterIb_ = nullptr, *waterInst_ = nullptr;
+    int samplerAnisotropy_=8;
     void *sampler_ = nullptr, *rsSolid_ = nullptr, *rsWire_ = nullptr, *dsState_ = nullptr, *dsLine_ = nullptr;
     void *blendAlpha_ = nullptr, *blendGlass_ = nullptr, *rsDecal_ = nullptr, *blendCover_ = nullptr, *blendRelief_ = nullptr;   // soft-alpha pass (decals)
     // ray tracing: depth, resolved colour and resolved direct sunlight are Direct3D 12 textures (rt_shadow)

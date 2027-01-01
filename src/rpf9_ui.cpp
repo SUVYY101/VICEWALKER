@@ -1,3 +1,4 @@
+#include "world_graphics_quality.h"
 #include "preview_hdr.h"
 #include "showroom_pick.h"
 #include "showroom_preset.h"
@@ -109,6 +110,7 @@ struct Preview {
 struct Settings {
     struct { std::wstring lists, game, exe, keybank, cryptCfg; } b;      // lists: the folder with OpenVI's lists of names
     std::wstring file;
+    int graphicsPreset = -1;
     int loadThreads = 0; int screen = 0;       // world models read by this many threads at once (0: chosen from the CPU)
 };
 int DefaultLoadThreads() { return std::clamp((int)std::thread::hardware_concurrency() / 2, 1, 8); }
@@ -327,6 +329,23 @@ void LoadSettings() {
         else if (k == "load_threads") S.cfg.loadThreads = std::clamp(_wtoi(v.c_str()), 0, 64);
         else if (k == "parallax") S.world.parallax = _wtoi(v.c_str()) != 0;
         else if (k == "translucency") S.world.translucency = _wtoi(v.c_str()) != 0;
+        else if (k == "world_graphics") {
+            auto& g=S.world.graphics; int preset=-1, aniso=8, ao=2, flags=31;
+            float scale=1, exposure=0, temp=6500, bloom=1;
+            if(sscanf_s(Utf8(v).c_str(), "%d %f %f %f %f %d %d %d", &preset,&scale,&exposure,&temp,&bloom,&aniso,&ao,&flags)==8 &&
+               std::isfinite(scale) && std::isfinite(exposure) && std::isfinite(temp) && std::isfinite(bloom)) {
+                S.cfg.graphicsPreset=std::clamp(preset,-1,4);
+                g.scale=std::clamp(scale,.5f,2.f); g.exposure=std::clamp(exposure,-4.f,4.f);
+                g.temperature=std::clamp(temp,2500.f,12000.f); g.bloom=std::clamp(bloom,0.f,2.f);
+                g.anisotropy=std::clamp(aniso,1,16); g.aoQuality=std::clamp(ao,0,2);
+                g.ambientOcclusion=(flags&1)!=0; g.clouds=(flags&2)!=0; g.fog=(flags&4)!=0;
+                g.bloomEnabled=(flags&8)!=0; S.world.rtShadows=(flags&16)!=0;
+                float radius=1; if(sscanf_s(Utf8(v).c_str(), "%*d %*f %*f %*f %*f %*d %*d %*d %f", &radius)==1 && std::isfinite(radius)) g.aoRadius=std::clamp(radius,.25f,4.f);
+                float sharp=0; if(sscanf_s(Utf8(v).c_str(), "%*d %*f %*f %*f %*f %*d %*d %*d %*f %f", &sharp)==1 && std::isfinite(sharp)) g.sharpness=std::clamp(sharp,0.f,1.f);
+                float contrast=1,saturation=1; if(sscanf_s(Utf8(v).c_str(), "%*d %*f %*f %*f %*f %*d %*d %*d %*f %*f %f %f",&contrast,&saturation)==2 && std::isfinite(contrast) && std::isfinite(saturation)) { g.contrast=std::clamp(contrast,.8f,1.3f); g.saturation=std::clamp(saturation,.5f,1.5f); }
+                float fov=57.29578f; if(sscanf_s(Utf8(v).c_str(), "%*d %*f %*f %*f %*f %*d %*d %*d %*f %*f %*f %*f %f", &fov)==1 && std::isfinite(fov)) g.fov=std::clamp(fov,15.f,110.f);
+            }
+        }
         else if (k == "lod_scale") {
             wchar_t* end = nullptr;
             float value = wcstof(v.c_str(), &end);
@@ -348,6 +367,10 @@ void SaveSettings() {
     if (S.cfg.loadThreads > 0) f << "load_threads=" << S.cfg.loadThreads << "\n";
     f << "parallax=" << S.world.parallax << "\ntranslucency=" << S.world.translucency << "\n";
     f << "lod_scale=" << S.world.lodScale << "\n";
+    const auto& g=S.world.graphics;
+    int flags=(g.ambientOcclusion?1:0)|(g.clouds?2:0)|(g.fog?4:0)|(g.bloomEnabled?8:0)|(S.world.rtShadows?16:0);
+    f << "world_graphics=" << S.cfg.graphicsPreset << ' ' << g.scale << ' ' << g.exposure << ' '
+      << g.temperature << ' ' << g.bloom << ' ' << g.anisotropy << ' ' << g.aoQuality << ' ' << flags << " " << g.aoRadius << " " << g.sharpness << " " << g.contrast << " " << g.saturation << " " << g.fov << "\n";
 }
 void CopyField(char* dst, const std::wstring& v) { strncpy_s(dst, 512, Utf8(v).c_str(), _TRUNCATE); }
 
@@ -1934,6 +1957,47 @@ static void WorldObjectMenu(WorldView& w) {
     }
     ImGui::EndPopup();
 }
+struct WorldPhotoState {
+    int size=0, width=1920, height=1080, samples=4;
+    bool requested=false, writing=false;
+    std::wstring path;
+};
+static WorldPhotoState worldPhotoState;
+// Opt-in benchmark. GPU stage timestamps are collected separately by TTPF_PERF.
+static void WorldGraphicsBench(WorldView& w) {
+    static const wchar_t* path=_wgetenv(L"TTPF_WORLD_BENCH");
+    if(!path) return;
+    static bool finished=false;
+    static int warm=0;
+    static std::vector<float> frames;
+    static double cpu=0, draws=0;
+    if(finished) return;
+    if(S.worldLoading || w.empty()) {
+        warm=0; frames.clear(); cpu=draws=0; return;
+    }
+    if(++warm<60) return;
+    float ms=ImGui::GetIO().DeltaTime*1000.f;
+    if(!std::isfinite(ms) || ms<=0) return;
+    frames.push_back(ms); cpu+=w.cpuMs; draws+=w.draws;
+    if(frames.size()<300) return;
+    finished=true;
+    std::sort(frames.begin(),frames.end());
+    double total=0, tail=0;
+    for(float x:frames) total+=x;
+    for(size_t i=frames.size()-3;i<frames.size();++i) tail+=frames[i];
+    PROCESS_MEMORY_COUNTERS_EX pm={sizeof pm};
+    GetProcessMemoryInfo(GetCurrentProcess(),(PROCESS_MEMORY_COUNTERS*)&pm,sizeof pm);
+    DXGI_QUERY_VIDEO_MEMORY_INFO mem{}; IDXGIDevice* dev=nullptr; IDXGIAdapter* ad=nullptr; IDXGIAdapter3* ad3=nullptr;
+    bool gpu=g_dev && SUCCEEDED(g_dev->QueryInterface(&dev)) && SUCCEEDED(dev->GetAdapter(&ad)) &&
+        SUCCEEDED(ad->QueryInterface(&ad3)) && SUCCEEDED(ad3->QueryVideoMemoryInfo(0,DXGI_MEMORY_SEGMENT_GROUP_LOCAL,&mem));
+    if(ad3) ad3->Release(); if(ad) ad->Release(); if(dev) dev->Release();
+    if(FILE* f=_wfopen(path,L"w")) {
+        fprintf(f,"frames=%zu\navg_fps=%.2f\nlow_1pct_fps=%.2f\nmean_frame_ms=%.3f\nworld_cpu_ms=%.3f\nmean_draws=%.1f\nprivate_ram_mib=%.1f\ngpu_budget_known=%d\nlocal_vram_mib=%.1f\nlocal_budget_mib=%.1f\n",
+          frames.size(),1000.*frames.size()/total,3000./tail,total/frames.size(),cpu/frames.size(),
+          draws/frames.size(),pm.PrivateUsage/1048576.,gpu,mem.CurrentUsage/1048576.,mem.Budget/1048576.);
+        fclose(f);
+    }
+}
 void DrawWorld() {
     WorldView& w = S.world;
     if(!w.empty()) { world_editor_ui::Tick(w); w.collisionPicking=collision_ui::Mode()!=0; collision_ui::Native().enabled=(collision_ui::ShowNative() || collision_ui::ShowInterior()) && collision_ui::Mode()!=0; collision_ui::Native().Tick(S.meshes,IndexPaths(),w.cam,ImGui::GetTime(),w.yaw,w.pitch,ImGui::GetIO().DisplaySize.x/std::max(1.f,ImGui::GetIO().DisplaySize.y)); }
@@ -1955,12 +2019,45 @@ void DrawWorld() {
     }
     w.collisionPass=collision_ui::Mode()!=0; w.collectCollisionCandidates=collision_ui::Mode()!=0 && collision_ui::ShowEmbedded();
     auto& bench=collision_bench::Current();
-    w.cameraLocked=bench.Active();
-    if(w.cameraLocked) { memcpy(w.cam,bench.cam,sizeof(w.cam)); w.yaw=bench.yaw; w.pitch=bench.pitch; }
+    w.cameraLocked=bench.Active() || worldPhotoState.requested;
+    if(bench.Active()) { memcpy(w.cam,bench.cam,sizeof(w.cam)); w.yaw=bench.yaw; w.pitch=bench.pitch; }
     collision_ui::PrepareGpu(w,sz.x/std::max(1.f,sz.y));
     recovery_ui::Recovery().Tick(w.project);
     project_explorer_ui::TickImports(w);
-    w.Draw(sz.x, sz.y); collision_ui::UpdateInstances(w,S.meshes,IndexPaths().cache,ImGui::GetTime());
+    // Opt-in local integration test. Never enabled for normal launches.
+    static const wchar_t* photoTest=_wgetenv(L"TTPF_WORLD_PHOTO_TEST");
+    static int photoTestFrames=0;
+    if(photoTest && !worldPhotoState.requested && !worldPhotoState.writing && !S.worldLoading &&
+       !S.worldInflight && !w.waiting && ++photoTestFrames==60) {
+        worldPhotoState.path=photoTest; worldPhotoState.requested=true;
+        int photoWidth=1920, photoHeight=1080, photoSamples=4;
+        if(const char* size=getenv("TTPF_WORLD_PHOTO_SIZE")) {
+            int x=0,y=0; if(sscanf_s(size,"%dx%d",&x,&y)==2 && world_graphics::ValidPhoto(x,y)) {photoWidth=x; photoHeight=y;}
+        }
+        if(const char* samples=getenv("TTPF_WORLD_PHOTO_SAMPLES")) {
+            int n=atoi(samples); if(n==1 || n==4 || n==8 || n==16) photoSamples=n;
+        }
+        w.showroom.captureWidth=photoWidth; w.showroom.captureHeight=photoHeight;
+        w.showroom.photoSamples=photoSamples; w.showroom.photoSample=0; w.showroom.captureFailed=false;
+        w.cameraLocked=true;
+    }
+    w.worldPhoto=worldPhotoState.requested;
+    w.Draw(sz.x, sz.y, std::clamp(w.graphics.scale,.5f,2.f));
+    if(worldPhotoState.requested && (w.showroom.captureFailed || w.showroom.photoSample>=w.showroom.photoSamples)) {
+        bool ok=!w.showroom.captureFailed && w.QueueCapture(worldPhotoState.path);
+        worldPhotoState.writing=ok; worldPhotoState.requested=false;
+        w.showroom.captureWidth=w.showroom.captureHeight=0; w.showroom.photoSample=0; w.showroom.captureFailed=false;
+        S.status=ok?"Saving world photo...":"World photo capture failed.";
+        if(photoTest && !ok) { if(FILE* f=_wfopen((std::wstring(photoTest)+L".result").c_str(),L"w")) { fprintf(f,"FAIL capture\\n"); fclose(f); } PostQuitMessage(1); }
+    }
+    if(worldPhotoState.writing) {
+        int result=w.PollCapture();
+        if(result) { worldPhotoState.writing=false; S.status=result>0?"World photo saved.":"World photo could not be saved.";
+            if(photoTest) { if(FILE* f=_wfopen((std::wstring(photoTest)+L".result").c_str(),L"w")) { fprintf(f,"%s\\n",result>0?"PASS":"FAIL"); fclose(f); } PostQuitMessage(result>0?0:1); }
+        }
+    }
+    WorldGraphicsBench(w);
+    collision_ui::UpdateInstances(w,S.meshes,IndexPaths().cache,ImGui::GetTime());
     auto& nav=viewport_navigation::State();
     if(nav.transform>=0) {world_editor_ui::Mode()=nav.transform; nav.transform=-1;}
     if(bench.Active()) {
@@ -4333,14 +4430,96 @@ void Rpf9MenuItems() {
 }
 
 static bool worldSettingsRequested = false;
+static bool graphicsSettingsRequested = false;
+static void WorldGraphicsControls() {
+    auto& w=S.world; auto& g=w.graphics;
+    const auto& presets=world_graphics::presets;
+    int choice=S.cfg.graphicsPreset;
+    const char* preview=choice>=0 && choice<5?presets[choice].name:"Custom / native defaults";
+    if(ImGui::BeginCombo("World quality",preview)) {
+        for(int i=0;i<5;i++) if(ImGui::Selectable(presets[i].name,choice==i)) {
+            const auto& p=presets[i]; S.cfg.graphicsPreset=i; g.scale=p.scale; g.anisotropy=p.anisotropy; g.aoQuality=p.aoQuality;
+            g.ambientOcclusion=p.ao; g.clouds=p.clouds; g.fog=true; g.bloomEnabled=p.bloom;
+            w.rtShadows=p.rayShadows && rt::Available(); g.contrast=i==4?1.10f:1.f; g.saturation=i==4?1.06f:1.f; SaveSettings();
+        }
+        ImGui::EndCombo();
+    }
+    bool changed=false;
+    if(ImGui::CollapsingHeader("Resolution and materials",ImGuiTreeNodeFlags_DefaultOpen)) {
+        changed|=ImGui::SliderFloat("Render scale",&g.scale,.5f,2.f,"%.2fx");
+        changed|=ImGui::SliderFloat("Sharpening",&g.sharpness,0,1,"%.2f");
+        changed|=ImGui::SliderFloat("Vertical field of view",&g.fov,15,110,"%.1f deg");
+        changed|=ImGui::SliderInt("Anisotropy",&g.anisotropy,1,16);
+        changed|=ImGui::SliderFloat("Geometry distance",&w.lodScale,.25f,4.f,"%.2fx",ImGuiSliderFlags_Logarithmic);
+    }
+    if(ImGui::CollapsingHeader("Lighting and effects",ImGuiTreeNodeFlags_DefaultOpen)) {
+        changed|=ImGui::Checkbox("Ambient occlusion",&g.ambientOcclusion);
+        changed|=ImGui::Combo("AO quality",&g.aoQuality,"Low\0Medium\0High\0");
+        changed|=ImGui::SliderFloat("AO radius",&g.aoRadius,.25f,4.f,"%.2fx");
+        changed|=ImGui::Checkbox("Clouds",&g.clouds);
+        changed|=ImGui::Checkbox("Fog",&g.fog);
+        changed|=ImGui::Checkbox("Bloom",&g.bloomEnabled);
+        changed|=ImGui::SliderFloat("Bloom strength",&g.bloom,0,2,"%.2f");
+        changed|=ImGui::SliderFloat("Exposure compensation",&g.exposure,-4,4,"%.2f EV");
+        changed|=ImGui::SliderFloat("White balance",&g.temperature,2500,12000,"%.0f K");
+        changed|=ImGui::SliderFloat("Contrast",&g.contrast,.8f,1.3f,"%.2f");
+        changed|=ImGui::SliderFloat("Saturation",&g.saturation,.5f,1.5f,"%.2f");
+        ImGui::BeginDisabled(!rt::Available());
+        changed|=ImGui::Checkbox("Ray-traced sun shadows",&w.rtShadows);
+        ImGui::EndDisabled();
+    }
+    if(changed) { S.cfg.graphicsPreset=-1; SaveSettings(); }
+    ImGui::TextDisabled("World settings only. Native material data remains unchanged.");
+    if(ImGui::CollapsingHeader("World / interior photo")) {
+        auto& p=worldPhotoState;
+        ImGui::Combo("Photo size",&p.size,"1920 x 1080\0 2560 x 1440\0 3840 x 2160\0 7680 x 4320\0 Custom\0");
+        const int widths[]={1920,2560,3840,7680}, heights[]={1080,1440,2160,4320};
+        if(p.size<4) {p.width=widths[p.size]; p.height=heights[p.size];}
+        else { ImGui::InputInt("Width",&p.width); ImGui::InputInt("Height",&p.height); }
+        int samples=p.samples==16?3:p.samples==8?2:p.samples==4?1:0;
+        if(ImGui::Combo("Samples",&samples,"1\0 4\0 8\0 16\0")) { const int n[]={1,4,8,16}; p.samples=n[samples]; }
+        bool ready=S.inWorld && !w.empty() && !S.worldLoading && !p.requested && !p.writing;
+        ImGui::BeginDisabled(!ready);
+        if(ImGui::Button("Capture clean PNG...")) {
+            if(!world_graphics::ValidPhoto(p.width,p.height) || !ShowroomPhotoBudget(p.width,p.height))
+                S.status="Photo dimensions exceed the safe GPU budget.";
+            else {
+                auto path=SaveDialog(L"world_photo.png",L"PNG image (*.png)\0*.png\0",L"png");
+                if(!path.empty()) {
+                    p.path=path; p.requested=true; w.showroom.captureWidth=p.width; w.showroom.captureHeight=p.height;
+                    w.showroom.photoSamples=p.samples; w.showroom.photoSample=0; w.showroom.captureFailed=false;
+                    ImGui::CloseCurrentPopup();
+                }
+            }
+        }
+        ImGui::EndDisabled();
+        ImGui::TextWrapped("Open World or its interior editor first. The camera is held during accumulation.");
+    }
+}
 void Rpf9SettingsMenu() {
     if (ImGui::MenuItem("World options...")) worldSettingsRequested = true;
+    if (ImGui::MenuItem("World graphics...")) graphicsSettingsRequested = true;
     ImGui::Separator();
     if (ImGui::MenuItem("Parallax", nullptr, S.world.parallax)) { S.world.parallax = !S.world.parallax; SaveSettings(); }
     if (ImGui::MenuItem("Translucency", nullptr, S.world.translucency)) { S.world.translucency = !S.world.translucency; SaveSettings(); }
     if (ImGui::MenuItem("RT shadows", nullptr, S.world.rtShadows, rt::Available())) S.world.rtShadows = !S.world.rtShadows;
 }
 void Rpf9SettingsWindow() {
+    // Keep graphics controls modeless so the viewport remains visible and
+    // interactive while tuning effects.
+    static bool graphicsOpen=false;
+    if(std::exchange(graphicsSettingsRequested,false)) {
+        graphicsOpen=true;
+        ImGui::SetNextWindowFocus();
+    }
+    if(graphicsOpen) {
+        ImGui::SetNextWindowSize(ImVec2(520,580),ImGuiCond_FirstUseEver);
+        if(ImGui::Begin("World graphics",&graphicsOpen)) {
+            WorldGraphicsControls();
+            if(ImGui::Button("Close")) graphicsOpen=false;
+        }
+        ImGui::End();
+    }
     if (std::exchange(worldSettingsRequested, false)) ImGui::OpenPopup("World settings");
     ImGui::SetNextWindowSize(ImVec2(540, 560), ImGuiCond_FirstUseEver);
     if (ImGui::BeginPopupModal("World settings", nullptr)) {

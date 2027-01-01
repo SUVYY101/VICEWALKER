@@ -1,5 +1,14 @@
 # Known limitations
 
+## World graphics candidate
+
+- New controls reuse existing lighting and shading infrastructure. Native shader semantics and weather parity remain unverified.
+- Cascaded raster shadows, local contact-hardening shadows, world reflection probes and SSR remain outstanding. Ray-traced sun shadows require supported hardware.
+- Temporal AA with disocclusion, world depth of field, water-body differentiation, shoreline foam and underwater rendering remain outstanding. Supersampling increases rendering cost.
+- Texture residency and LOD scheduling are unchanged. Anisotropic filtering does not load missing mips.
+- A 1080p four-sample world capture passed. Full 4K/8K world capture, per-effect comparisons and all requested locations remain unvalidated. High-resolution capture may be refused by the memory budget check.
+- The 300-frame downtown Cinematic run measured 76.59 FPS average and 54.10 FPS 1% low on an i7-11700F / RX 6750 XT. Results vary by scene and settings; no matched performance improvement is established.
+- Original archives remain read-only and native export is disabled. See [world graphics audit](WORLD_GRAPHICS_OVERHAUL.md).
 Development by suvyy.
 
 ## Current showroom and turntable limits

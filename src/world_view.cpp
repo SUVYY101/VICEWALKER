@@ -3564,10 +3564,21 @@ int WorldView::RoomAt(const float p[3]) const {
 }
 
 void WorldView::Draw(float w, float h, float renderScale, bool eagerPreview) {
+    const float viewFov=orbit ? (showroom.enabled ? showroom.fov*0.01745329252f : kFov) : std::clamp(graphics.fov,15.f,110.f)*0.01745329252f;
+    const int aniso=std::clamp(graphics.anisotropy,1,16);
+    if(!orbit && dev_ && samplerAnisotropy_!=aniso) {
+        D3D11_SAMPLER_DESC sd={}; sd.Filter=D3D11_FILTER_ANISOTROPIC;
+        sd.MaxAnisotropy=aniso; sd.AddressU=sd.AddressV=sd.AddressW=D3D11_TEXTURE_ADDRESS_WRAP;
+        sd.MaxLOD=D3D11_FLOAT32_MAX;
+        ID3D11SamplerState* replacement=nullptr;
+        if(SUCCEEDED(dev_->CreateSamplerState(&sd,&replacement))) {
+            REL(ID3D11SamplerState,sampler_); sampler_=replacement; samplerAnisotropy_=aniso;
+        }
+    }
     // Vehicle previews can contain many alpha-tested parts. Avoid the
     // multisample and ray-shadow passes for this interactive workspace.
-    const bool photo = orbit && showroom.enabled && showroom.captureWidth>=16 && showroom.captureHeight>=16;
-    const int desiredSamples = (eagerPreview || photo) ? 1 : defaultSamples_;
+    const bool photo = ((orbit && showroom.enabled) || (!orbit && worldPhoto)) && showroom.captureWidth>=16 && showroom.captureHeight>=16;
+    const int desiredSamples = (eagerPreview || (photo && orbit)) ? 1 : defaultSamples_;
     if (samples_ != desiredSamples) {
         Release();
         samples_ = desiredSamples;
@@ -3791,7 +3802,7 @@ void WorldView::Draw(float w, float h, float renderScale, bool eagerPreview) {
 
     // view
     float at[3] = {cam[0] + f[0], cam[1] + f[1], cam[2] + f[2]}, up[3] = {0, 0, 1};
-    M4 vp = Mul(LookAtRH(cam, at, up), PerspectiveRevRH(orbit && showroom.enabled ? showroom.fov*0.01745329252f : kFov, (float)W / H, orbit ? std::clamp(orbitDist * 0.01f, 0.001f, kNear) : kNear, kFar));
+    M4 vp = Mul(LookAtRH(cam, at, up), PerspectiveRevRH(viewFov, (float)W / H, orbit ? std::clamp(orbitDist * 0.01f, 0.001f, kNear) : kNear, kFar));
     if(photo && showroom.photoSamples>1) {
         auto radical=[](int n,int base) { float x=0,f=1.f/base; while(n>0) { x+=(n%base)*f; n/=base; f/=base; } return x; };
         int sample=showroom.photoSample+1;
@@ -3845,7 +3856,7 @@ void WorldView::Draw(float w, float h, float renderScale, bool eagerPreview) {
     // nothing pops in grey: small versions of them all come first (atlas.h). After kTexWait seconds it is shown anyway
     // (fail-safe for a texture that never comes). Models out of view for a moment are looked up again: theirs may be gone
     const double kTexWait = 30.0, now = ImGui::GetTime();
-    const float perPixel = 2 * tanf(kFov / 2) / H;                  // metres a pixel covers at 1 m
+    const float perPixel = 2 * tanf(viewFov / 2) / H;                  // metres a pixel covers at 1 m
     auto ask = [&](const Seen& e, float d, float at) {       // what the entity's textures are asked for with
         float px = orbit ? 1e9f : 2 * e.radius / (std::max(d - e.radius, 1.0f) * perPixel);
         WorldModel& m = models_[e.model];
@@ -4281,7 +4292,7 @@ void WorldView::Draw(float w, float h, float renderScale, bool eagerPreview) {
         }
     }
     if (pick) {
-        editor::Viewport viewport(p0.x,p0.y,(float)W,(float)H,kFov,{cam[0],cam[1],cam[2]},yaw,pitch);
+        editor::Viewport viewport(p0.x,p0.y,(float)W,(float)H,viewFov,{cam[0],cam[1],cam[2]},yaw,pitch);
         auto ray=viewport.Ray(p0.x+pickX*W,p0.y+pickY*H);
         float dir[3]={ray[0],ray[1],ray[2]};
         Pick(dir, inst, gInst.empty() ? nullptr : gInst[0].r, sizeof(Inst));
@@ -4594,7 +4605,7 @@ void WorldView::Draw(float w, float h, float renderScale, bool eagerPreview) {
             exposureNow = timecycle.exposure; sc.cloud[3] = 1;
             const std::string kind = weather >= 0 && weather < (int)timecycle.names().size() ? timecycle.names()[weather] : "";
             static const bool kNoClouds = [] { const char* v = getenv("TTPF_CLOUDS"); return v && *v == '0'; }();      // testing aid
-            cloudy_ = cloudsOn && !kNoClouds && textured && !wire && depthSrv_ && sceneSrv_ && clouds.Ready() && clouds.Has(kind);
+            cloudy_ = cloudsOn && graphics.clouds && !kNoClouds && textured && !wire && depthSrv_ && sceneSrv_ && clouds.Ready() && clouds.Has(kind);
             if (float sky[4][4], open; cloudy_ && clouds.Ambient(sky, open)) {         // the light of the sky with its clouds, and the sun's behind them
                 auto lum = [](const float* c) { return 0.2125f * c[0] + 0.7154f * c[1] + 0.0721f * c[2]; };
                 const float pi = 3.14159265f, up0 = std::max(timecycle.lightDir()[2], 0.0f); float ground[3], clear[3], direct[3];
@@ -4619,7 +4630,7 @@ void WorldView::Draw(float w, float h, float renderScale, bool eagerPreview) {
             sc.more[2] = lampsOn && !kNoLamps ? exposureNow * 1e-3f : 0; sc.more[3] = std::clamp((sc.sunDir[2] + 0.02f) / 0.14f, 0.0f, 1.0f);
             for (int a = 0; a < 3; a++) { sc.sun[a] *= sc.more[0]; for (auto& m : sc.amb) m[a] *= sc.more[0]; }
             if (lit) {
-                Lamps::View lv = {}; const float t = tanf(kFov / 2), up3[3] = {-sinf(pitch) * cosf(yaw), -sinf(pitch) * sinf(yaw), cosf(pitch)};
+                Lamps::View lv = {}; const float t = tanf(viewFov / 2), up3[3] = {-sinf(pitch) * cosf(yaw), -sinf(pitch) * sinf(yaw), cosf(pitch)};
                 memcpy(lv.cam, cam, 12); memcpy(lv.fwd, f, 12); memcpy(lv.right, rgt, 12); memcpy(lv.up, up3, 12);
                 lv.tanX = t * W / H; lv.tanY = t; lv.W = W; lv.H = H; lv.hour = (int)hour % 24;
                 lv.outside = sc.sunDir[2] < 0.15f; lv.inside = interiors; lv.scripts = scripts; lv.scale = exposureNow * 1e-3f / 3.14159265f * timecycle.Setting("light_intensity_mult", 1);
@@ -4627,7 +4638,7 @@ void WorldView::Draw(float w, float h, float renderScale, bool eagerPreview) {
                 lamps.Bind(dev_, ctx, lv, sc.lampGrid);
             } else lamps.lit = 0;
         }
-        float ty = tanf(orbit && showroom.enabled ? showroom.fov*0.00872664626f : kFov/2), u[3] = {-sinf(pitch) * cosf(yaw), -sinf(pitch) * sinf(yaw), cosf(pitch)};
+        float ty = tanf(viewFov/2), u[3] = {-sinf(pitch) * cosf(yaw), -sinf(pitch) * sinf(yaw), cosf(pitch)};
         for (int a = 0; a < 3; a++) { sc.fwd[a] = f[a]; sc.right[a] = rgt[a] * ty * W / H; sc.up[a] = u[a] * ty; }
         cloudy_ = cloudy_ && !orbit; memcpy(ov.right, sc.right, 16); memcpy(ov.up, sc.up, 16); memcpy(ov.fwd, sc.fwd, 16); memcpy(ov.amb, sc.amb, 64);
         if (cloudy_) {
@@ -4652,13 +4663,18 @@ void WorldView::Draw(float w, float h, float renderScale, bool eagerPreview) {
         static const bool kNoGrade = [] { const char* v = getenv("TTPF_GRADE"); return v && *v == '0'; }();      // testing aid
         Grade g = {{1, 1, 1, 0.01f}, {1, 1, 1, 0.5f}, {1, 1, 1, 0}, {0, 0, 0, 0}, {0, 0, 1000 / std::max(exposureNow, 1e-6f), 1.0f / H}};
         static const bool kNoBloom = [] { const char* v = getenv("TTPF_BLOOM"); return v && *v == '0'; }();      // testing aid
-        if (!orbit) bloomShare = kNoBloom ? 1e-6f : std::max(timecycle.Get("postfx_intensity_bloom", 0.15f), 1e-6f);
+        if (!orbit) bloomShare = (kNoBloom || !graphics.bloomEnabled) ? 0.f : std::max(timecycle.Get("postfx_intensity_bloom", 0.15f)*graphics.bloom, 1e-6f);
         if (!orbit && !kNoGrade) {
             auto colour = [&](float* o, const std::string& n) { const float m = timecycle.Get((n + "_col_mult").c_str(), 1); const char* c[3] = {"_col_r", "_col_g", "_col_b"}; for (int a = 0; a < 3; a++) o[a] = timecycle.Get((n + c[a]).c_str(), 1) * m; };
             colour(g.top, "postfx_grad_top"); colour(g.mid, "postfx_grad_middle"); colour(g.low, "postfx_grad_bottom"); g.mid[3] = timecycle.Get("postfx_grad_midpoint", 0.5f);
             g.top[3] = 0.01f * (1 - std::clamp((exposureNow * 1e-3f - 0.03125f) / (0.176777f - 0.03125f), 0.0f, 1.0f));      // 2^-5 .. 2^-2.5 (Tonemapping.bright, .dark)
             g.night[0] = timecycle.Get("postfx_scotopic_col_r", 0.368f); g.night[1] = timecycle.Get("postfx_scotopic_col_g", 0.535f); g.night[2] = timecycle.Get("postfx_scotopic_col_b", 1); g.night[3] = timecycle.Get("postfx_scotopic_blue_shift_intensity", 0.7f);
             g.eye[0] = timecycle.Get("postfx_scotopic_weight_scale", 0.3f); g.eye[1] = timecycle.Get("postfx_scotopic_weight_bias", -0.15f);
+        }
+        if(!orbit) {
+            const float gain=exp2f(std::clamp(graphics.exposure,-4.f,4.f));
+            const float warm=std::clamp((6500.f-graphics.temperature)/5500.f,-.45f,.75f);
+            for(float* col : {g.top,g.mid,g.low}) { col[0]*=gain*(1+warm*.35f); col[1]*=gain; col[2]*=gain*(1-warm*.35f); }
         }
         if (!gradeCb_) { D3D11_BUFFER_DESC d = {}; d.ByteWidth = sizeof g; d.BindFlags = D3D11_BIND_CONSTANT_BUFFER; dev_->CreateBuffer(&d, nullptr, (ID3D11Buffer**)&gradeCb_); }
         if (gradeCb_) { ctx->UpdateSubresource((ID3D11Buffer*)gradeCb_, 0, nullptr, &g, 0, 0); ctx->PSSetConstantBuffers(6, 1, (ID3D11Buffer**)&gradeCb_); }
@@ -4706,7 +4722,7 @@ void WorldView::Draw(float w, float h, float renderScale, bool eagerPreview) {
             D3D11_MAPPED_SUBRESOURCE mp;
             if (FAILED(ctx->Map((ID3D11Buffer*)slot->buf, 0, D3D11_MAP_WRITE_DISCARD, 0, &mp))) return;
             CB* c = (CB*)mp.pData; c->viewProj = vp;
-        c->cam[0] = cam[0]; c->cam[1] = cam[1]; c->cam[2] = cam[2]; c->cam[3] = fog ? 0.00022f : 0.0f;
+        c->cam[0] = cam[0]; c->cam[1] = cam[1]; c->cam[2] = cam[2]; c->cam[3] = fog && (orbit || graphics.fog) ? 0.00022f : 0.0f;
         c->sun[0] = sun[0]; c->sun[1] = sun[1]; c->sun[2] = sun[2]; c->sun[3] = normalMode;
         c->params[0] = textured; c->params[1] = alphaMode; c->params[2] = wirePass; c->params[3] = waterPass;
             memcpy(c->sky, sky, 16); c->sky[3] = layered;
@@ -4768,7 +4784,7 @@ void WorldView::Draw(float w, float h, float renderScale, bool eagerPreview) {
     if (cloudy_) if (ID3D11ShaderResourceView* s = clouds.sky()) ctx->PSSetShaderResources(28, 1, &s);        // what mirrors the sky mirrors its clouds
 
     static const bool kNoAo = [] { const char* v = getenv("TTPF_AO"); return v && *v == '0'; }();      // testing aid
-    const bool shaded = aoOn && !kNoAo && !orbit && textured && !wire && depthSrv_ && sceneSrv_ && wideSrv_[0] && wideSrv_[1];
+    const bool shaded = aoOn && (orbit || graphics.ambientOcclusion) && !kNoAo && !orbit && textured && !wire && depthSrv_ && sceneSrv_ && wideSrv_[0] && wideSrv_[1];
     if (shaded) {
         ID3D11RenderTargetView* t[4] = {rtvs[0], nRt > 1 ? rtvs[1] : nullptr, (ID3D11RenderTargetView*)wideRtv_[0], (ID3D11RenderTargetView*)wideRtv_[1]}; const float zero[4] = {};
         ctx->ClearRenderTargetView(t[2], zero); ctx->ClearRenderTargetView(t[3], zero); ctx->OMSetRenderTargets(4, t, (ID3D11DepthStencilView*)dsv_);
@@ -5188,7 +5204,7 @@ void WorldView::Draw(float w, float h, float renderScale, bool eagerPreview) {
         ctx->OMSetRenderTargets(0, nullptr, nullptr);
         ctx->CopyResource((ID3D11Texture2D*)depthCopy_, (ID3D11Texture2D*)depthTex_); ctx->ResolveSubresource((ID3D11Texture2D*)sceneTex_, 0, (ID3D11Texture2D*)msaaTex_, 0, DXGI_FORMAT_R16G16B16A16_FLOAT);
         ov.depth = (ID3D11ShaderResourceView*)depthSrv_; ov.light = (ID3D11ShaderResourceView*)wideSrv_[0]; ov.normal = (ID3D11ShaderResourceView*)wideSrv_[1]; ov.scene = (ID3D11ShaderResourceView*)sceneSrv_;
-        ov.target = rtvs[0]; ov.W = W; ov.H = H; ov.room = room >= 0;
+        ov.target = rtvs[0]; ov.W = W; ov.H = H; ov.room = room >= 0; ov.quality=graphics.aoQuality; ov.radius=graphics.aoRadius;
         ctx->RSSetState((ID3D11RasterizerState*)rsSolid_); ctx->OMSetDepthStencilState((ID3D11DepthStencilState*)dsLine_, 0);
         ao.Draw(dev_, ctx, ov);
         ctx->OMSetRenderTargets(nRt, rtvs, (ID3D11DepthStencilView*)dsv_); ctx->OMSetDepthStencilState((ID3D11DepthStencilState*)dsState_, 0);
@@ -5307,7 +5323,7 @@ void WorldView::Draw(float w, float h, float renderScale, bool eagerPreview) {
     }
     PERF("particles");
     if (heavy_ > 0 || !rain.items[0].empty()) {
-        const float t = tanf(kFov / 2); const Rain::Weather w = {heavy_, added ? 1.0f : timecycle.Get("gpu_fx_density", 1), timecycle.Var(weather, "rain.wind", 0), timecycle.Var(weather, "rain.angle", 0), timecycle.Var(weather, "wind_strength", 0)};
+        const float t = tanf(viewFov / 2); const Rain::Weather w = {heavy_, added ? 1.0f : timecycle.Get("gpu_fx_density", 1), timecycle.Var(weather, "rain.wind", 0), timecycle.Var(weather, "rain.angle", 0), timecycle.Var(weather, "wind_strength", 0)};
         const Rain::Ground g = {roofZ_.empty() ? nullptr : roofZ_.data(), kRoof, roofAt_[0], roofAt_[1], kRoofSize, waterLevel};
         rain.Move(cam, f, rgt, t * W / H, t, io.DeltaTime, w, g); setCB(1, 0); DrawRain(draws); boundCb = nullptr;
     }
@@ -5331,7 +5347,7 @@ void WorldView::Draw(float w, float h, float renderScale, bool eagerPreview) {
             ctx->PSSetShaderResources(0, 1, &t);
             // one: colour, radius | second colour, wind | least opacity, tiling, light | pixel size at 1 m
             const float k[16] = {s.one[0], s.one[1], s.one[2], s.one[3], s.one[4], s.one[7], s.one[5], s.one[6],
-                                 s.one[8], s.one[10], s.one[9], 0, 2 * tanf(kFov / 2) / H, 0, 0, 0};
+                                 s.one[8], s.one[10], s.one[9], 0, 2 * tanf(viewFov / 2) / H, 0, 0, 0};
             one = k;
             setCB(t ? 1.0f : 0.0f, 0, 2);          // 2: the shader's clock
             ctx->DrawIndexedInstanced(s.count, (UINT)(d.e - d.k), s.first, 0, (UINT)d.k);
@@ -5467,7 +5483,7 @@ void WorldView::Draw(float w, float h, float renderScale, bool eagerPreview) {
             finalScene=(ID3D11ShaderResourceView*)accumSrv_; ++showroom.photoSample;
         } else showroom.captureFailed=true;
     } else if(photo) showroom.photoSample=1;
-    bloom.Draw(dev_, ctx, finalScene, (ID3D11RenderTargetView*)outRtv_, W, H, bloomShare, log2f(std::max(exposureNow * 1e-3f, 1e-9f)), aroundLeast, kNoLocal ? 0 : timecycle.Get("postfx_exposure_perpixel_amount", 0.2f), aroundGain);
+    bloom.Draw(dev_, ctx, finalScene, (ID3D11RenderTargetView*)outRtv_, W, H, bloomShare, log2f(std::max(exposureNow * 1e-3f, 1e-9f)), aroundLeast, kNoLocal ? 0 : timecycle.Get("postfx_exposure_perpixel_amount", 0.2f), aroundGain, !orbit, !orbit?graphics.sharpness:0.f, !orbit?graphics.contrast:1.f, !orbit?graphics.saturation:1.f);
     if(orbit && showroom.enabled) { ID3D11ShaderResourceView* none=nullptr; ctx->PSSetShaderResources(59,1,&none); }
     if (meter && bloomShare > 0) lamps.Meter(dev_, ctx, skyVs_, meterPs_, sceneSrv_, exposureNow);
     if(showQuery) {
