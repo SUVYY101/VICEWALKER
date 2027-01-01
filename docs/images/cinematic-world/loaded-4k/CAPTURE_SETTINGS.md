@@ -16,7 +16,7 @@ street-night : -1500,-1500,65,46,-12,0,1,1,1,23,0
 beach-aerial : 1750,3000,45,215,-5,0,1,1,1,10,0
 marina : -959,-2087,22,85,-25,0,1,1,1,10,0
 kitchen : 2005,1597,27,303,-20,0,1,1,1,10,0
-hall : 2017,1597,27,184,-15,0,1,1,1,10,0
+hall : 2005,1597,27,220,-8,0,1,1,1,10,0
 ```
 
 The waterfall GIF uses 12 settled 3840 × 2160 captures, excluding the initial streaming frames. Reference framing, weather and cloud coverage remain approximate. The comparison uses reference images retained in the original gallery.
