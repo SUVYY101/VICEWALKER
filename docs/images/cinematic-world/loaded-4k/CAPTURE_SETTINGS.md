@@ -27,4 +27,4 @@ The waterfall GIF uses 12 settled 3840 × 2160 captures, excluding the initial s
 
 ## Beach aerial motion
 
-12 settled 3840 × 2160 captures at eight frames per second. Camera moves from (1750, 3000, 45) to (1783, 3022, 45), yaw 215, pitch -5, hour 10, weather index 0. The README uses a smaller animated WebP preview linked to the full 4K GIF.
+12 settled 3840 × 2160 captures at eight frames per second. The along-the-beach camera moves from (2650, 2450, 60) to (2540, 2351, 60), yaw 195 to 206, pitch -3, hour 10, weather index 0. The shoreline framing approximates the reference; water and cloud appearance differ. The README uses a smaller animated WebP preview linked to the full 4K GIF.
