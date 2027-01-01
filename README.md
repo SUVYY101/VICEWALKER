@@ -122,26 +122,6 @@ ViceWalker is a research and visualization toolkit while native resource interpr
 
 Join the [ViceWalker Fluxer community](https://fluxer.com/channels/1587898844031483908/1587898844031483940) for updates, support and discussion.
 
-## Feature status
-
-Animation reads local clip dictionaries and previews matching skeletal channels on the selected character. Cinematic Studio adds original scene timelines, layers and camera keys. Compatibility varies by rig. See the [Animation guide](docs/ANIMATION_STUDIO_2_GUIDE.md), [Cinematic guide](docs/CINEMATIC_STUDIO_GUIDE.md) and [limitations](docs/ANIMATION_STUDIO_2_LIMITATIONS.md).
-
-| Feature | Status |
-| --- | --- |
-| World and interiors | Preview; indexing needs a name list |
-| Vehicles and Showroom | Preview; native material mapping and wheel fit remain experimental |
-| Clothes and characters | Preview; some positioned graphics remain unresolved |
-| Models, collision and textures | Inspection available for supported resources |
-| Native resource writing | Disabled |
-
-[Report a bug](https://github.com/SUVYY101/VICEWALKER/issues/new?template=bug_report.yml) · [View issues](https://github.com/SUVYY101/VICEWALKER/issues)
-
-## Validation
-
-Showroom RC3 passed 16/16 regression suites on an Intel i7-11700F, Radeon RX 6750 XT and 32 GB RAM. The alpha and this hotfix pass 17/17 suites, including sanitized diagnostics. See [validation details](docs/VALIDATION.md) for scope and limitations.
-
-Validated Showroom previews include studio and HDR lighting, shadow maps, ambient occlusion, floor reflections, camera presets, depth of field and 16-sample 4K/8K capture. Material assignments and wheel fitting remain experimental.
-
 ## Animation Studio 2.0 preview
 
 ![Actual ViceWalker cinematic timeline preview](docs/images/animation-studio-2-preview.png)
@@ -187,6 +167,26 @@ The Collision inspector overlays decoded bounds on the streamed world. Colors di
 - **Textures** — Inspect channels, mips and subresources and export authorized textures.
 
 Project edits are saved separately. See the [technical notes](docs/TECHNICAL.md) for rendering approximations and supported formats.
+
+## Feature status
+
+Animation reads local clip dictionaries and previews matching skeletal channels on the selected character. Cinematic Studio adds original scene timelines, layers and camera keys. Compatibility varies by rig. See the [Animation guide](docs/ANIMATION_STUDIO_2_GUIDE.md), [Cinematic guide](docs/CINEMATIC_STUDIO_GUIDE.md) and [limitations](docs/ANIMATION_STUDIO_2_LIMITATIONS.md).
+
+| Feature | Status |
+| --- | --- |
+| World and interiors | Preview; indexing needs a name list |
+| Vehicles and Showroom | Preview; native material mapping and wheel fit remain experimental |
+| Clothes and characters | Preview; some positioned graphics remain unresolved |
+| Models, collision and textures | Inspection available for supported resources |
+| Native resource writing | Disabled |
+
+[Report a bug](https://github.com/SUVYY101/VICEWALKER/issues/new?template=bug_report.yml) · [View issues](https://github.com/SUVYY101/VICEWALKER/issues)
+
+## Validation
+
+Showroom RC3 passed 16/16 regression suites on an Intel i7-11700F, Radeon RX 6750 XT and 32 GB RAM. The alpha and this hotfix pass 17/17 suites, including sanitized diagnostics. See [validation details](docs/VALIDATION.md) for scope and limitations.
+
+Validated Showroom previews include studio and HDR lighting, shadow maps, ambient occlusion, floor reflections, camera presets, depth of field and 16-sample 4K/8K capture. Material assignments and wheel fitting remain experimental.
 
 ## Download
 
