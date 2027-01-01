@@ -10,6 +10,7 @@
 #include <string>
 #include <thread>
 #include <vector>
+#include <unordered_map>
 
 #include "decode.h"
 #include "native_mesh.h"
@@ -34,6 +35,8 @@ private:
     Place Node(const json::Value& id); Bytes Data(const json::Value& id, const Place& p);
     std::string Type(const Place& p); const rpf9::Names& names(); const rpf9::Archives::Catalogue& everything(); const decode::Names& words();
     Reply MediaCatalog(const json::Value& a); std::once_flag mediaOnce_; std::vector<std::string> mediaPaths_;
+    std::unordered_map<std::string,uint64_t> mediaSizes_;
+    std::unordered_map<std::string,std::string> mediaHashes_;
     Reply Shared(), Water(), Roots(), Tiles(), Children(const json::Value& a), Search(const json::Value& a), Preview(const json::Value& a), Texture(const json::Value& a), Mesh(const json::Value& a), Find(const json::Value& a), Model(const json::Value& a);
     Reply Vehicles(), VehicleThumb(const json::Value& a), VehicleInfo(const json::Value& a);
     void AddEstimatedWheels(Reply& reply, const std::string& source, const std::string& target);

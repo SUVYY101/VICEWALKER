@@ -118,15 +118,17 @@ Reply Service::MediaCatalog(const J& a) {
             auto dot=label.rfind('.');if(dot==std::string::npos) continue;
             auto ext=Lower(label.substr(dot));
             if(ext!=".bk2" && ext!=".awc" && ext!=".adat" && ext!=".wav") continue;
-            mediaPaths_.push_back(all.tables[i.table].head+label);
+            auto path=all.tables[i.table].head+label;
+            mediaPaths_.push_back(path);mediaSizes_[path]=i.decoded;
+            if(i.named) mediaHashes_[path]=HexOf(_byteswap_uint64(i.hash),"%016llx");
         }
         std::sort(mediaPaths_.begin(),mediaPaths_.end());
         mediaPaths_.erase(std::unique(mediaPaths_.begin(),mediaPaths_.end()),mediaPaths_.end());
     });
     size_t start=std::min(mediaPaths_.size(),size_t(std::max(0,a["offset"].i32())));
-    size_t end=std::min(mediaPaths_.size(),start+1000);J rows=Arr();
-    for(size_t i=start;i<end;++i) rows.arr.push_back(Str(mediaPaths_[i]));
-    Reply r;r.head=Obj({{"paths",rows},{"next",Num((double)end)},{"total",Num((double)mediaPaths_.size())}});return r;
+    size_t end=std::min(mediaPaths_.size(),start+1000);J rows=Arr(),sizes=Arr(),hashes=Arr();
+    for(size_t i=start;i<end;++i) {rows.arr.push_back(Str(mediaPaths_[i]));sizes.arr.push_back(Num((double)mediaSizes_[mediaPaths_[i]]));hashes.arr.push_back(Str(mediaHashes_[mediaPaths_[i]]));}
+    Reply r;r.head=Obj({{"paths",rows},{"sizes",sizes},{"hashes",hashes},{"next",Num((double)end)},{"total",Num((double)mediaPaths_.size())}});return r;
 }
 Reply Service::Search(const J& a) {
     const auto& all = everything(); const std::string low = Lower(a["text"].str()); J rows = Arr(); std::vector<std::string> heads; for (auto& t : all.tables) heads.push_back(Lower(t.head));

@@ -72,6 +72,7 @@ static bool g_vehicles = false;
 static bool g_animation = false;
 static bool g_media = false;
 void MediaActivate() { g_media=true; g_animation=g_rpf9=g_world=g_model=g_clothes=g_vehicles=false; }
+void MediaShowArchives() {g_media=g_animation=g_world=g_model=g_clothes=g_vehicles=false;g_rpf9=true;}
 bool g_modelRequest = false;
 static std::vector<std::wstring> g_dropped;
 std::vector<std::wstring> g_projectDrops;
@@ -1919,6 +1920,12 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
         else if (a == L"--media-play") { MediaAutoplay(); }
           else if (a == L"--media") { MediaActivate(); }
           else if (a == L"--media-file" && i+1<argc) { MediaActivate(); MediaOpenFile(std::filesystem::path(argv[++i]).u8string()); }
+        else if (a == L"--media-archive" && i+1<argc) {MediaActivate();MediaSelectArchive(std::filesystem::path(argv[++i]).u8string());}
+        else if (a == L"--media-grid") {MediaActivate();MediaGridPreview();}
+        else if (a == L"--media-fullscreen") {MediaActivate();MediaFullscreenPreview();}
+        else if (a == L"--media-test-export" && i+2<argc) {
+            std::wstring folder=argv[++i];bool mp4=std::wstring(argv[++i])==L"mp4";MediaTestExport(folder,mp4);
+        }
         else if (a == L"--animation-autoload") { g_animation=true; g_rpf9=g_world=g_model=g_clothes=g_vehicles=false; NativeAnimationAutoload(); }
         else if (a == L"--animation") { g_animation=true; g_rpf9=g_world=g_model=g_clothes=g_vehicles=false; }
         else if (a == L"--vehicles") { g_rpf9 = g_vehicles = true; }

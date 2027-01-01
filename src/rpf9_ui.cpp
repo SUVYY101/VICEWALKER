@@ -3250,7 +3250,10 @@ static void RequestMediaPage(int offset,uint64_t generation) {
         if(!r.ok) {MediaCatalogStatus("Archive scan failed: "+r.error,false);return;}
         std::vector<std::string> paths;
         for(auto& p:r.head["paths"].arr) paths.push_back(p.str());
-        MediaCatalogPage(paths);
+        std::vector<uint64_t> sizes;
+        for(auto& n:r.head["sizes"].arr) sizes.push_back((uint64_t)n.i64());
+        std::vector<std::string> hashes;for(auto& h:r.head["hashes"].arr) hashes.push_back(h.str());
+        MediaCatalogPage(paths,sizes,hashes);
         int next=r.head["next"].i32(),total=r.head["total"].i32();
         MediaCatalogStatus("Game archives: "+std::to_string(next)+" / "+std::to_string(total)+" media files",next<total);
         if(next>offset && next<total) RequestMediaPage(next,generation);
@@ -3271,6 +3274,17 @@ void Rpf9MediaCatalogRefresh() {
 }
 static bool mediaSettingsOpen=false;
 void Rpf9MediaSettings() { mediaSettingsOpen=true; S.settingsOpen=true; }
+void Rpf9MediaLocate(std::string path) { MediaShowArchives();OpenPath(path,-1); }
+void Rpf9MediaRead(std::string path,std::function<void(std::vector<uint8_t>)> done) {
+    Ask("open_path","\"path\":"+json::Quote(path),[done](Reply& r) {
+        if(!r.ok) {done({});return;}
+        int node=r.head["row"]["id"].i32(-1);
+        if(node<0) {done({});return;}
+        Ask("media_bytes","\"node\":"+std::to_string(node),[done](Reply& data) {
+            if(data.ok) done(std::move(data.bin)); else done({});
+        });
+    });
+}
 void Rpf9MediaOpen(std::string path) {
     MediaCatalogStatus("Opening "+path,false);
     Ask("open_path","\"path\":"+json::Quote(path),[path](Reply& r) {

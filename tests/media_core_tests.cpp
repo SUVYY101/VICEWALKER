@@ -11,6 +11,17 @@ int main() {
     check(SampleOffset(q,1)==6 && Duration(q)==3.0/48000,"sample bounds");
     check(Waveform(q,3)[1]==1,"wave peaks");
     check(FrameAt(1,30000,1001,100)==29 && FrameAt(99,30,1,10)==9,"frame timing");
+    check(Category("movies/movies/tv/show_trn_htl_p1.bk2")=="Television","TV category");
+    check(Category("movies/unknown.bk2")=="Other","unknown category");
+    check(MultipartKey("movies/show_trn_p2.bk2")=="movies/show_trn","multipart key");
+    check(MultipartKey("movies/show_trn_promo.bk2").empty(),"avoid false part grouping");
+    auto channels=ChannelWaveform(p,3);
+    check(channels.size()==2 && channels[0][1]==1 && channels[1][1]>.99f,"channel peaks");
+    std::vector<int16_t> tone(512);
+    for(size_t i=0;i<tone.size();++i) tone[i]=(int16_t)(12000*std::sin(6.283185307179586*16*i/512));
+    auto spectrum=Spectrum(tone,0,1);
+    check(*std::max_element(spectrum.begin(),spectrum.end())>.2f,"spectrum tone");
+    check(Spectrum({},0,0).size()==48,"empty spectrum");
     b.resize(20);check(!Wave(b,q,e),"reject truncated chunks");
     check(!Wave({},q,e),"reject empty input");
     std::vector<uint8_t> bank(58,0);

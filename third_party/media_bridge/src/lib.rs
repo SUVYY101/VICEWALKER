@@ -45,6 +45,16 @@ struct Handle {
     decoder: Decoder,
     next: usize,
 }
+fn playback_decoder(header: &bink2::Header) -> Result<Decoder, String> {
+    let mut decoder = Decoder::new(header).map_err(|e| e.to_string())?;
+    // Slice workers are scoped per frame. Bound thread creation on machines
+    // with many logical CPUs to reduce scheduling spikes during playback.
+    decoder.set_options(bink2::DecoderOptions {
+        threads: 4,
+        ..Default::default()
+    });
+    Ok(decoder)
+}
 #[no_mangle]
 pub unsafe extern "C" fn vw_media_error(out: *mut u8, cap: usize) {
     if out.is_null() || cap == 0 {
@@ -81,7 +91,7 @@ pub unsafe extern "C" fn vw_media_open(
         {
             return Err("Unsupported video dimensions or timing".into());
         }
-        let dec = Decoder::new(h).map_err(|e| e.to_string())?;
+        let dec = playback_decoder(h)?;
         *info = Info {
             width: h.width,
             height: h.height,
@@ -157,12 +167,16 @@ pub unsafe extern "C" fn vw_media_frame(
         if cap < need {
             return Err("Frame buffer too small".into());
         }
-        if target != h.next {
+        // Forward requests may skip presentation frames. Reconstruct them from
+        // the current reference instead of repeatedly decoding from a keyframe.
+        let nearer_keyframe = target > h.next
+            && (h.next..=target).rev().any(|i| h.header.frames[i].keyframe);
+        if target < h.next || nearer_keyframe {
             let start = (0..=target)
                 .rev()
                 .find(|&i| h.header.frames[i].keyframe)
                 .ok_or("No preceding keyframe")?;
-            h.decoder = Decoder::new(&h.header).map_err(|e| e.to_string())?;
+            h.decoder = playback_decoder(&h.header)?;
             h.next = start;
         }
         while h.next <= target {
@@ -316,6 +330,13 @@ mod playback_tests {
             let p = vw_media_open(bytes.as_ptr(), bytes.len(), &mut info);
             assert!(!p.is_null(), "{}", ERROR.with(|e|e.borrow().clone()));
             let mut rgba = vec![0; 32 * 32 * 4];
+            let mut sequential = vec![0; rgba.len()];
+            for i in 0..=2 {
+                assert!(vw_media_frame(p, i, sequential.as_mut_ptr(), sequential.len()));
+            }
+            assert!(vw_media_frame(p, 0, rgba.as_mut_ptr(), rgba.len()));
+            assert!(vw_media_frame(p, 2, rgba.as_mut_ptr(), rgba.len()));
+            assert_eq!(rgba, sequential, "forward skips must preserve frame reconstruction");
             for i in [0, 1, 2, 0, 2, 1, 0] {
                 assert!(
                     vw_media_frame(p, i, rgba.as_mut_ptr(), rgba.len()),

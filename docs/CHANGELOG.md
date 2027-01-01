@@ -1,5 +1,13 @@
 # Changelog
 
+## Media Center 2.0 — private candidate
+
+- Add thumbnail and list libraries, categories, folder browsing, hash search, favorites, recents, queue and metadata filters.
+- Buffer video frames, add playback shortcuts, aspect controls, loop regions, channel selection, waveform seeking and spectrum display.
+- Add cancellable PNG sequences and optional Windows H.264 video-only export, archive navigation and playback diagnostics.
+- Document supported formats and remaining limitations in Media Center 2.0 guide.
+
+
 ## 0.2.0-alpha — private Animation Update candidate
 
 - Add original scene timelines with layered and additive animation, fades, frame stepping and camera keys.

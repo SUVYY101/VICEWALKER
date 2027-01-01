@@ -3,9 +3,72 @@
 #include <cstdint>
 #include <cstring>
 #include <cmath>
+#include <complex>
+#include <cctype>
+#include <filesystem>
 #include <string>
 #include <vector>
 namespace media_core {
+inline std::string Lower(std::string s) {
+    for(auto& c:s) c=(char)std::tolower((unsigned char)c);
+    return s;
+}
+inline std::string Category(const std::string& path) {
+    auto n=Lower(std::filesystem::u8path(path).filename().u8string());
+    if(n.rfind("show_",0)==0) return "Television";
+    if(n.rfind("news_",0)==0) return "News";
+    if(n.rfind("ad_",0)==0) return "Advertisements";
+    if(n.rfind("promo_",0)==0) return "Promotional";
+    auto full=Lower(path);
+    std::replace(full.begin(),full.end(),'\\','/');
+    if(full.find("/cutscenes/")!=std::string::npos || full.find("/cinematics/")!=std::string::npos) return "Cinematics";
+    return "Other";
+}
+// Only group explicit _p<number> suffixes within the same directory.
+inline std::string MultipartKey(const std::string& path) {
+    auto p=std::filesystem::u8path(path);
+    auto s=p.stem().u8string();auto at=s.rfind("_p");
+    if(at==std::string::npos || at+2>=s.size()) return {};
+    for(size_t i=at+2;i<s.size();++i) if(!std::isdigit((unsigned char)s[i])) return {};
+    auto key=(p.parent_path()/std::filesystem::u8path(s.substr(0,at))).u8string();
+    std::replace(key.begin(),key.end(),'\\','/');return Lower(key);
+}
+// Windowed direct spectrum for a small, bounded set of display bands.
+inline std::vector<float> Spectrum(const std::vector<int16_t>& samples,size_t offset,uint32_t channels,size_t bands=48) {
+    constexpr size_t N=512;
+    std::vector<float> out(bands);
+    if(!channels || offset>=samples.size() || !bands) return out;
+    std::complex<double> x[N]{};
+    for(size_t i=0;i<N;++i) {
+        size_t at=offset+i*channels;
+        if(at>=samples.size() || channels>samples.size()-at) break;
+        double v=0;for(uint32_t c=0;c<channels;++c) v+=samples[at+c];
+        x[i]=v/channels/32768.0*(0.5-0.5*std::cos(6.283185307179586*i/(N-1)));
+    }
+    for(size_t i=1,j=0;i<N;++i) {
+        size_t bit=N>>1;for(;j&bit;bit>>=1) j^=bit;j^=bit;
+        if(i<j) std::swap(x[i],x[j]);
+    }
+    for(size_t len=2;len<=N;len<<=1) {
+        auto step=std::polar(1.0,-6.283185307179586/len);
+        for(size_t i=0;i<N;i+=len) {
+            std::complex<double> w(1,0);
+            for(size_t j=0;j<len/2;++j) {
+                auto u=x[i+j],v=x[i+j+len/2]*w;
+                x[i+j]=u+v;x[i+j+len/2]=u-v;w*=step;
+            }
+        }
+    }
+    for(size_t b=0;b<bands;++b) {
+        size_t lo=1+(b*b*254)/(bands*bands),hi=std::max(lo+1,1+((b+1)*(b+1)*254)/(bands*bands));
+        double peak=0;
+        for(size_t k=lo;k<hi && k<N/2;++k) {
+            peak=std::max(peak,std::abs(x[k])*4/N);
+        }
+        out[b]=(float)std::clamp(peak,0.,1.);
+    }
+    return out;
+}
 struct Pcm { uint32_t rate=0, channels=0; std::vector<int16_t> samples; };
 inline uint16_t U16(const uint8_t* p) {return uint16_t(p[0])|uint16_t(p[1])<<8;}
 inline uint32_t U32(const uint8_t* p) {return uint32_t(U16(p))|uint32_t(U16(p+2))<<16;}
@@ -45,6 +108,16 @@ inline std::vector<float> Waveform(const Pcm& p,size_t bins=512) {
         peaks[bin]=std::max(peaks[bin],std::abs((int)p.samples[i])/32768.f);
     }
     return peaks;
+}
+inline std::vector<std::vector<float>> ChannelWaveform(const Pcm& p,size_t bins=512) {
+    if(!p.channels || p.channels>8 || !bins) return {};
+    std::vector<std::vector<float>> out(p.channels,std::vector<float>(bins));
+    size_t frames=p.samples.size()/p.channels;
+    for(size_t i=0;i<frames;++i) for(uint32_t c=0;c<p.channels;++c) {
+        size_t b=std::min(bins-1,i*bins/std::max<size_t>(1,frames));
+        out[c][b]=std::max(out[c][b],std::abs((int)p.samples[i*p.channels+c])/32768.f);
+    }
+    return out;
 }
 inline std::vector<uint8_t> WaveBytes(const Pcm& p) {
     if(!p.rate || !p.channels || p.samples.size()>(UINT32_MAX-36)/2) return {};
