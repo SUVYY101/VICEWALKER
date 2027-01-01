@@ -13,6 +13,8 @@ int main() {
         CHECK(Matches(c, ""));
         CHECK(Matches(c, c.label));
     }
+    bool animation=false; for(const auto& c:List) if(c.id==Id::Animation) animation=Matches(c,"animation workspace");
+    CHECK(animation);
     CHECK(Matches(List[4], "cars workspace"));
     CHECK(Matches(List[5], "OUTFITS clothes"));
     CHECK(!Matches(List[4], "cars clothes"));

@@ -67,6 +67,7 @@ static bool g_world = false;    // world (map) viewer mode
 static bool g_model = false;    // single model viewer mode (g_world is off)
 static bool g_clothes = false;  // the clothes (g_world and g_model are off)
 static bool g_vehicles = false;
+static bool g_animation = false;
 bool g_modelRequest = false;
 static std::vector<std::wstring> g_dropped;
 std::vector<std::wstring> g_projectDrops;
@@ -1248,7 +1249,9 @@ static void AboutAlpha() {
 }
 static void RunCommand(commands::Id id) {
     using commands::Id;
+    if(id==Id::Textures || id==Id::Archives || id==Id::World || id==Id::Model || id==Id::Vehicles || id==Id::Clothes || id==Id::Showroom || id==Id::Interiors || id==Id::Collision || id==Id::Palette) g_animation=false;
     switch (id) {
+    case Id::Animation: g_animation=true; g_rpf9=g_world=g_model=g_clothes=g_vehicles=false; break;
     case Id::Textures: g_rpf9 = g_world = g_model = g_clothes = g_vehicles = false; break;
     case Id::Archives: g_rpf9 = true; g_world = g_model = g_clothes = g_vehicles = false; break;
     case Id::World: g_rpf9 = g_world = true; g_model = g_clothes = g_vehicles = false; break;
@@ -1506,10 +1509,10 @@ static void DrawFrame() {
         }
         if (ImGui::BeginMenu("Workspace")) {
             for (const auto& c : commands::List) if (!std::strcmp(c.group, "Workspace")) {
-                const bool active = c.id == commands::Id::Textures ? !g_rpf9 :
+                const bool active = c.id == commands::Id::Textures ? !g_rpf9 && !g_animation :
                     c.id == commands::Id::Archives ? g_rpf9 && !g_world && !g_model && !g_clothes && !g_vehicles :
                     c.id == commands::Id::World ? g_world : c.id == commands::Id::Model ? g_model :
-                    c.id == commands::Id::Vehicles ? g_vehicles : c.id == commands::Id::Clothes ? g_clothes : false;
+                    c.id == commands::Id::Vehicles ? g_vehicles : c.id == commands::Id::Clothes ? g_clothes : c.id == commands::Id::Animation ? g_animation : false;
                 if (ImGui::MenuItem(c.label, nullptr, active)) RunCommand(c.id);
             }
             ImGui::EndMenu();
@@ -1545,8 +1548,7 @@ static void DrawFrame() {
             if(ImGui::MenuItem("Model Materials and Skeleton")) RunCommand(commands::Id::Model);
             if(ImGui::MenuItem("Interior Editor")) RunCommand(commands::Id::Interiors);
             if(ImGui::MenuItem("Collision Editor")) RunCommand(commands::Id::Collision);
-            if(ImGui::MenuItem("Original animation preview",nullptr,animation_preview_ui::Open()))
-                animation_preview_ui::Open()=!animation_preview_ui::Open();
+            if(ImGui::MenuItem("Animation workspace")) RunCommand(commands::Id::Animation);
             ImGui::EndMenu();
         }
         ui_theme::Menu();
@@ -1602,14 +1604,15 @@ static void DrawFrame() {
             ImGui::EndMenu();
         }
         const int loadingPercent=Rpf9LoadingPercent();
-        const char* views[]={"TTPF textures","RPF9 archives","World","Model","Clothes","Vehicles"};
+        const char* views[]={"TTPF textures","RPF9 archives","World","Model","Clothes","Vehicles","Animation"};
         auto drawViews=[&]() {
-            if (ImGui::MenuItem(views[0], nullptr, !g_rpf9)) { g_rpf9 = g_world = g_model = g_clothes = g_vehicles = false; }
-            if (ImGui::MenuItem(views[1], nullptr, g_rpf9 && !g_world && !g_model && !g_clothes && !g_vehicles)) { g_rpf9 = true; g_world = g_model = g_clothes = g_vehicles = false; }
-            if (ImGui::MenuItem(views[2], nullptr, g_world)) { g_rpf9 = true; g_world = true; g_model = g_clothes = g_vehicles = false; }
-            if (ImGui::MenuItem(views[3], nullptr, g_model)) { g_rpf9 = g_model = true; g_world = g_clothes = g_vehicles = false; }
-            if (ImGui::MenuItem(views[5], nullptr, g_vehicles)) { g_rpf9 = g_vehicles = true; g_world = g_model = g_clothes = false; }
-            if (ImGui::MenuItem(views[4], nullptr, g_clothes)) { g_rpf9 = g_clothes = true; g_world = g_model = g_vehicles = false; }
+            if(ImGui::MenuItem(views[0],nullptr,!g_rpf9 && !g_animation)) RunCommand(commands::Id::Textures);
+            if(ImGui::MenuItem(views[1],nullptr,g_rpf9 && !g_world && !g_model && !g_clothes && !g_vehicles)) RunCommand(commands::Id::Archives);
+            if(ImGui::MenuItem(views[2],nullptr,g_world)) RunCommand(commands::Id::World);
+            if(ImGui::MenuItem(views[3],nullptr,g_model)) RunCommand(commands::Id::Model);
+            if(ImGui::MenuItem(views[5],nullptr,g_vehicles)) RunCommand(commands::Id::Vehicles);
+            if(ImGui::MenuItem(views[4],nullptr,g_clothes)) RunCommand(commands::Id::Clothes);
+            if(ImGui::MenuItem(views[6],nullptr,g_animation)) RunCommand(commands::Id::Animation);
         };
         float viewsWidth=0;
         for(const char* label:views)
@@ -1642,6 +1645,12 @@ static void DrawFrame() {
     float h = ImGui::GetContentRegionAvail().y - statusH - 4;
 
     Rpf9SettingsWindow();
+    if(g_rpf9) g_animation=false;
+    if(g_animation) {
+        animation_preview_ui::DrawWorkspace(h);
+        ImGui::Separator(); ImGui::TextUnformatted("Animation | Original preview");
+        ImGui::End(); return;
+    }
     if (g_rpf9) {
         if (g_modelRequest) { g_modelRequest = false; g_model = true; g_world = g_clothes = g_vehicles = false; }
         if (g_world) Rpf9WorldDraw(h); else if (g_model) Rpf9ModelDraw(h); else if (g_clothes) Rpf9ClothesDraw(h); else if (g_vehicles) Rpf9VehiclesDraw(h); else Rpf9Draw(h);
@@ -1897,6 +1906,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
         else if (a == L"--rpf9-tab" && i + 1 < argc) rpf9Tab = argv[++i];
         else if (a == L"--rpf9-lod" && i + 1 < argc) rpf9Lod = _wtoi(argv[++i]);
         else if (a == L"--model") { g_rpf9 = g_model = true; if (i + 1 < argc && argv[i + 1][0] != L'-') modelName = argv[++i]; }
+        else if (a == L"--animation") { g_animation=true; g_rpf9=g_world=g_model=g_clothes=g_vehicles=false; }
         else if (a == L"--vehicles") { g_rpf9 = g_vehicles = true; }
         else if (a == L"--clothes") { g_rpf9 = g_clothes = true; if (i + 1 < argc && argv[i + 1][0] != L'-') clothesOf = argv[++i]; }      // lucia, jason or a kit file's name
         else if (a == L"--clothes-outfit" && i + 1 < argc) clothesOutfit = argv[++i];
@@ -2079,14 +2089,15 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
         DrawFrame();
         ui_theme::DrawSettings();
         DrawHelpWindow();
-        animation_preview_ui::Draw();
+
         presence_ui::Draw();
         static ULONGLONG presenceTick=0;
         const auto tick=GetTickCount64();
         if(tick-presenceTick>=500) {
             presenceTick=tick;
             auto activity=Rpf9Presence(g_world,g_vehicles,g_model);
-            if(g_clothes) activity={presence::Workspace::Clothes,{}};
+            if(g_animation) activity={presence::Workspace::Idle,{}};
+            else if(g_clothes) activity={presence::Workspace::Clothes,{}};
             else if(!g_world && !g_vehicles && !g_model)
                 activity={g_rpf9?presence::Workspace::Archives:presence::Workspace::Textures,{}};
             presence::Instance().Update(activity);

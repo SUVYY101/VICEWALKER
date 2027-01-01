@@ -4,11 +4,10 @@
 
 // An original procedural fixture. No game animation or model resources are read.
 namespace animation_preview_ui {
-inline bool& Open() { static bool open=false; return open; }
-inline void Draw() {
-    if(!Open()) return;
-    ImGui::SetNextWindowSize(ImVec2(760,570),ImGuiCond_FirstUseEver);
-    if(!ImGui::Begin("Original animation preview",&Open())) { ImGui::End(); return; }
+inline void DrawWorkspace(float height) {
+    ImGui::BeginChild("Animation workspace",ImVec2(0,height),ImGuiChildFlags_Borders);
+    ImGui::TextUnformatted("Animation");
+    ImGui::Separator();
     static animation_preview::Transport transport;
     static bool orbit=true;
     static float cameraYaw=25;
@@ -98,6 +97,6 @@ inline void Draw() {
         dl->AddCircleFilled(point(0,joint[0]),6,color);
     }
     dl->PopClipRect();
-    ImGui::End();
+    ImGui::EndChild();
 }
 }
