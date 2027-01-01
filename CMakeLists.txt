@@ -3,6 +3,14 @@ project(LeonidaWalker CXX)
 
 include(CTest)
 if(BUILD_TESTING)
+    if(WIN32)
+        add_executable(discord_presence_tests tests/discord_presence_tests.cpp src/discord_presence.cpp)
+        target_include_directories(discord_presence_tests PRIVATE src)
+        target_compile_features(discord_presence_tests PRIVATE cxx_std_17)
+        target_link_libraries(discord_presence_tests PRIVATE psapi)
+        target_compile_definitions(discord_presence_tests PRIVATE VICEWALKER_PRESENCE_TEST_PIPE _CRT_SECURE_NO_WARNINGS)
+        add_test(NAME discord_presence_tests COMMAND discord_presence_tests)
+    endif()
     add_executable(world_graphics_tests tests/world_graphics_tests.cpp)
     target_include_directories(world_graphics_tests PRIVATE src)
     target_compile_features(world_graphics_tests PRIVATE cxx_std_17)
@@ -90,7 +98,7 @@ add_custom_command(
 add_executable(LeonidaWalker WIN32
     src/collision_gpu.cpp src/editor_world.cpp src/model_asset.cpp src/project_textures.cpp
     src/editor_selection.cpp src/preview_hdr.cpp
-    src/main.cpp
+    src/main.cpp src/discord_presence.cpp
     src/ttpf.cpp
     src/mesh_view.cpp
     src/rpf9_ui.cpp src/atlas.cpp src/world_view.cpp src/sky.cpp src/clouds.cpp src/ao.cpp src/bloom.cpp src/rain.cpp src/lamps.cpp src/rt_shadow.cpp src/d3d12_layer.cpp src/rpf9.cpp src/places.cpp src/native_mesh.cpp src/special.cpp src/world_index.cpp src/timecycle_files.cpp src/pso.cpp src/readers.cpp src/texdict.cpp src/service.cpp src/effects.cpp src/rig.cpp src/clothes.cpp src/clothes_data.cpp src/hair.cpp

@@ -35,6 +35,10 @@ struct GpuTex {
 bool SavePNG(const std::wstring& path, int w, int h, const uint8_t* rgba);
 ImFont* MonoFont();
 
+#include "discord_presence.h"
+namespace presence { }
+presence::Activity Rpf9Presence(bool world, bool vehicles, bool model);
+
 // RPF9 görünümü (rpf9_ui.cpp)
 void Rpf9Init(const std::wstring& exeDir);
 int Rpf9Screen();                          // the settings' screen to open on: 0, 1: the main one

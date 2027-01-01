@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Add opt-in Discord Rich Presence, workspace activity, persistent integration settings and Help community links. Register the ViceWalker application and artwork, and verify a local Discord connection.
+
+
 ## World graphics overhaul — local candidate
 
 - Made World graphics a modeless window so opening it no longer dims the viewport and surrounding panels.

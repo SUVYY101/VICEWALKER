@@ -3098,6 +3098,26 @@ void DrawSettings() {
 }
 } // namespace
 
+presence::Activity Rpf9Presence(bool world,bool vehicles,bool model) {
+    using W=presence::Workspace;
+    if(world) {
+        if(S.world.interiorTool) return {W::Interiors,{}};
+        if(!S.world.projectPath.empty()) return {W::Project,{}};
+        return {W::World,{}};
+    }
+    if(vehicles) {
+        std::string name;
+        for(const auto& row:V.rows) if(row.path==V.selected && !row.name.empty() && row.name[0]!='#') {name=row.name;break;}
+        return {V.showroom?W::Showroom:W::Vehicles,name};
+    }
+    if(model) {
+        std::string name;
+        for(const auto& row:S.mvRows) if(row.path==S.mvModel.path && !row.name.empty() && row.name[0]!='#') {name=row.name;break;}
+        return {W::Model,name};
+    }
+    return {};
+}
+
 void Rpf9ShowroomCommand(int command) { ApplyShowroomCommand(command); }
 
 void Rpf9OpenWorldTool(bool collision) {

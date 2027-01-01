@@ -20,6 +20,8 @@
 #include <fstream>
 
 #include "alpha_diagnostics.h"
+#include "discord_presence.h"
+#include "discord_presence_ui.h"
 #include "perf.h"
 #include "toolbar_performance.h"
 #include "workspace_commands.h"
@@ -1551,11 +1553,18 @@ static void DrawFrame() {
         }
         if (ImGui::BeginMenu("Settings")) {
             Rpf9SettingsMenu();
+            if(ImGui::BeginMenu("Integrations")) {
+                if(ImGui::MenuItem("Discord Rich Presence...")) presence_ui::Open()=true;
+                ImGui::EndMenu();
+            }
             if(ImGui::MenuItem("Save Showroom Defaults")) Rpf9ShowroomCommand(7);
             if(ImGui::MenuItem("Load Showroom Defaults")) Rpf9ShowroomCommand(8);
             ImGui::EndMenu();
         }
         if (ImGui::BeginMenu("Help")) {
+            if(ImGui::MenuItem("GitHub")) ShellExecuteW(g_hwnd,L"open",L"https://github.com/SUVYY101/VICEWALKER",nullptr,nullptr,SW_SHOWNORMAL);
+            if(ImGui::MenuItem("Fluxer Community")) ShellExecuteW(g_hwnd,L"open",L"https://fluxer.com/channels/1587898844031483908/1587898844031483943",nullptr,nullptr,SW_SHOWNORMAL);
+            ImGui::Separator();
             if(ImGui::MenuItem("Documentation")) OpenLocalDoc(L"README.md");
             if(ImGui::MenuItem("Changelog")) OpenLocalDoc(L"docs/CHANGELOG.md");
             if(ImGui::MenuItem("Known limitations")) OpenLocalDoc(L"docs/LIMITATIONS.md");
@@ -1971,6 +1980,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
     A.patternsFile = (fs::path(exe).parent_path() / L"ttpf_patterns.txt").wstring();
     LearnLoad(A.patternsFile);
     Rpf9Init(fs::path(exe).parent_path().wstring());
+    presence::Instance().Start(fs::path(exe).parent_path()/L"vicewalker_presence.ini");
     // Start in the lightweight texture workspace on a clean installation.
     // Opening the world requires an explicitly selected game folder.
     if (!rpf9Open.empty() || !rpf9Tab.empty()) Rpf9CommandLine(rpf9Open, rpf9Tab, rpf9Lod);
@@ -2047,6 +2057,17 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
         DrawFrame();
         ui_theme::DrawSettings();
         DrawHelpWindow();
+        presence_ui::Draw();
+        static ULONGLONG presenceTick=0;
+        const auto tick=GetTickCount64();
+        if(tick-presenceTick>=500) {
+            presenceTick=tick;
+            auto activity=Rpf9Presence(g_world,g_vehicles,g_model);
+            if(g_clothes) activity={presence::Workspace::Clothes,{}};
+            else if(!g_world && !g_vehicles && !g_model)
+                activity={g_rpf9?presence::Workspace::Archives:presence::Workspace::Textures,{}};
+            presence::Instance().Update(activity);
+        }
         QueryPerformanceCounter(&tk[2]);
         PERF("after");
         ImGui::Render();
@@ -2082,6 +2103,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
         g_occluded = hr == DXGI_STATUS_OCCLUDED;
     }
 
+    presence::Instance().Stop();
     panels::Save();
     world_workspace::Get().Save(true);
     Rpf9Shutdown();
