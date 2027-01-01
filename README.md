@@ -41,6 +41,18 @@ Join the [ViceWalker Fluxer community](https://fluxer.com/channels/1587898844031
 
 The local preview supports layered clips and camera keys for one character. [Validation](docs/ANIMATION_STUDIO_2_VALIDATION.md) · [Limitations](docs/ANIMATION_STUDIO_2_LIMITATIONS.md)
 
+## Media Center
+
+![ViceWalker Media player with the video library, playback timeline and metadata inspector](docs/images/media-center/media-player.png)
+
+Browse indexed media, play supported BK2 videos, inspect audio tracks and explore waveforms and spectra. Playback uses buffered frames to improve pacing.
+
+![Animated tour of the Media Center video and audio views](docs/images/media-center/media-center-preview.gif)
+
+<sub>Animated tour of actual application screenshots. Audio spectrum shown with an original stereo test signal.</sub>
+
+[Media Center guide](docs/MEDIA_CENTER_2_GUIDE.md) · [Format support and validation](docs/MEDIA_CENTER_2_VALIDATION.md)
+
 ## Feature status
 
 Animation reads local clip dictionaries and previews matching skeletal channels on the selected character. Cinematic Studio adds original scene timelines, layers and camera keys. Compatibility varies by rig. See the [Animation guide](docs/ANIMATION_STUDIO_2_GUIDE.md), [Cinematic guide](docs/CINEMATIC_STUDIO_GUIDE.md) and [limitations](docs/ANIMATION_STUDIO_2_LIMITATIONS.md).
