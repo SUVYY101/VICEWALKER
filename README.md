@@ -74,14 +74,14 @@ Gallery previews link to actual ViceWalker exports at 3840 × 2160, captured aft
 </tr>
 <tr>
 <td width="50%"><a href="docs/images/cinematic-world/loaded-4k/harbour.jpg"><img src="docs/images/cinematic-world/previews/harbour.jpg" loading="lazy" alt="Harbour"></a><br><sub>Harbour</sub></td>
-<td width="50%"><a href="docs/images/cinematic-world/loaded-4k/golf-waterfall-4k.gif"><img src="docs/images/cinematic-world/previews/golf-waterfall.webp" loading="lazy" alt="Mini golf alligator and waterfall" width="100%"></a><br><sub>Mini golf and waterfall · <a href="docs/images/cinematic-world/loaded-4k/golf-waterfall-4k.gif">4K GIF</a></sub></td>
+<td width="50%"><a href="docs/images/cinematic-world/loaded-4k/golf-waterfall-4k.gif"><img src="docs/images/cinematic-world/previews/golf-waterfall.webp" loading="lazy" alt="Mini golf alligator and waterfall" width="100%"></a><br><sub>Mini golf and waterfall</sub></td>
 </tr>
 <tr>
 <td width="50%"><a href="docs/images/cinematic-world/loaded-4k/street-sunset.jpg"><img src="docs/images/cinematic-world/previews/street-sunset.jpg" loading="lazy" alt="Downtown at sunset"></a><br><sub>Downtown at sunset</sub></td>
 <td width="50%"><a href="docs/images/cinematic-world/loaded-4k/street-night.jpg"><img src="docs/images/cinematic-world/previews/street-night.jpg" loading="lazy" alt="Same camera at night"></a><br><sub>Same camera at night</sub></td>
 </tr>
 <tr>
-<td width="50%"><a href="docs/images/cinematic-world/loaded-4k/along-the-beach-4k.gif"><img src="docs/images/cinematic-world/previews/along-the-beach.webp" loading="lazy" alt="Along the beach from the sea"></a><br><sub>Along the beach · <a href="docs/images/cinematic-world/loaded-4k/along-the-beach-4k.gif">4K GIF</a> · <a href="docs/images/cinematic-world/loaded-4k/beach-aerial.jpg">Still</a></sub></td>
+<td width="50%"><a href="docs/images/cinematic-world/loaded-4k/along-the-beach-4k.gif"><img src="docs/images/cinematic-world/previews/along-the-beach.webp" loading="lazy" alt="Along the beach from the sea"></a><br><sub>Along the beach</sub></td>
 <td width="50%"><a href="docs/images/cinematic-world/loaded-4k/marina.jpg"><img src="docs/images/cinematic-world/previews/marina.jpg" loading="lazy" alt="Marina"></a><br><sub>Marina</sub></td>
 </tr>
 <tr>
