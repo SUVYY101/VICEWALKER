@@ -35,9 +35,15 @@ ViceWalker is a research and visualization toolkit while native resource interpr
 
 Join the [ViceWalker Fluxer community](https://fluxer.com/channels/1587898844031483908/1587898844031483940) for updates, support and discussion.
 
+## Animation Studio 2.0 preview
+
+![Actual ViceWalker cinematic timeline preview](docs/images/animation-studio-2-preview.png)
+
+The local preview supports layered clips and camera keys for one character. [Validation](docs/ANIMATION_STUDIO_2_VALIDATION.md) · [Limitations](docs/ANIMATION_STUDIO_2_LIMITATIONS.md)
+
 ## Feature status
 
-Animation reads clip dictionaries from your local anim.rpf. Open Animation, select Read anim.rpf, then choose a dictionary and clip. Channel playback is available. Skinned character playback requires a matching rig and is not yet implemented. See [native animation](docs/NATIVE_ANIMATION.md).
+Animation reads local clip dictionaries and previews matching skeletal channels on the selected character. Cinematic Studio adds original scene timelines, layers and camera keys. Compatibility varies by rig. See the [Animation guide](docs/ANIMATION_STUDIO_2_GUIDE.md), [Cinematic guide](docs/CINEMATIC_STUDIO_GUIDE.md) and [limitations](docs/ANIMATION_STUDIO_2_LIMITATIONS.md).
 
 | Feature | Status |
 | --- | --- |

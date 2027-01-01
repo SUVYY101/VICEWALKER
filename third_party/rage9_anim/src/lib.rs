@@ -48,6 +48,23 @@ pub unsafe extern "C" fn vw_anim_clip(p:*const CrClipDictionary, i:usize, name:*
             .map_or(0,|a|a.tracks.len())
     })
 }
+// Shortest-arc spherical interpolation, with normalized linear fallback near equality.
+fn rotation_sample(x:[f32;4], y:[f32;4], t:f32)->[f32;4] {
+    let normalize=|mut q:[f32;4]| {
+        let n=q.iter().map(|v|v*v).sum::<f32>().sqrt();
+        if !n.is_finite() || n<1e-6 { return [0.,0.,0.,1.]; }
+        for v in &mut q { *v/=n; } q
+    };
+    let a=normalize(x); let mut b=normalize(y);
+    let mut dot=(0..4).map(|i|a[i]*b[i]).sum::<f32>();
+    if dot<0. { dot=-dot; for v in &mut b { *v= -*v; } }
+    let t=t.clamp(0.,1.); let dot=dot.clamp(-1.,1.);
+    let (u,v)=if dot<0.9995 {
+        let angle=dot.acos(); let sn=angle.sin();
+        (((1.-t)*angle).sin()/sn,(t*angle).sin()/sn)
+    } else { (1.-t,t) };
+    normalize(std::array::from_fn(|i|u*a[i]+v*b[i]))
+}
 #[no_mangle]
 pub unsafe extern "C" fn vw_anim_sample(p:*const CrClipDictionary, i:usize, ti:usize, seconds:f32, out:*mut TrackSample) -> bool {
     guarded(|| {
@@ -64,10 +81,7 @@ pub unsafe extern "C" fn vw_anim_sample(p:*const CrClipDictionary, i:usize, ti:u
         let value=match fr {
             DecodedTrackFrames::Quaternions(v) => {
                 let (Some(x),Some(y))=(v.get(lo),v.get(hi)) else { return false };
-                let sign=if (0..4).map(|k|x[k]*y[k]).sum::<f32>()<0.0 {-1.0} else {1.0};
-                let mut q=[0.0;4]; for k in 0..4 {q[k]=lerp(x[k],y[k]*sign);}
-                let norm=q.iter().map(|x|x*x).sum::<f32>().sqrt();
-                if norm>1e-6 { for v in &mut q {*v/=norm;} } q
+                rotation_sample(*x,*y,f)
             },
             DecodedTrackFrames::Vectors(v) => {
                 let (Some(x),Some(y))=(v.get(lo),v.get(hi)) else { return false };
@@ -86,6 +100,12 @@ pub unsafe extern "C" fn vw_anim_sample(p:*const CrClipDictionary, i:usize, ti:u
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test] fn shortest_arc_rotation() {
+        let q=rotation_sample([0.,0.,0.,1.],[0.,0.,0.,-1.],0.5);
+        assert!((q[3]-1.).abs()<1e-5);
+        let q=rotation_sample([0.,0.,0.,1.],[0.,0.,1.,0.],0.5);
+        assert!((q[2]-0.7071068).abs()<1e-5);
+    }
     #[test] fn decodes_synthetic_clip_and_samples_rotation() {
         let mut b=vec![0u8;0x380];
         fn u16v(b:&mut [u8],p:usize,v:u16){b[p..p+2].copy_from_slice(&v.to_le_bytes());}

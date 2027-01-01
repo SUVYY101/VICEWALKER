@@ -1,0 +1,21 @@
+Native preview compatibility probes, one clip per character
+jason : bones=596 matched=96 missing=3
+lucia : bones=596 matched=96 missing=3
+cs_ali : bones=596 matched=96 missing=3
+cs_andrea : bones=596 matched=96 missing=3
+cs_andres_deleon : bones=596 matched=96 missing=3
+cs_andy : bones=596 matched=96 missing=3
+cs_annabelle : bones=596 matched=96 missing=3
+cs_artim : bones=596 matched=96 missing=3
+cs_asher_billysgang : bones=596 matched=96 missing=3
+cs_bailey : bones=596 matched=96 missing=3
+cs_benedict_halifax : bones=596 matched=96 missing=3
+cs_billy : bones=596 matched=96 missing=3
+cs_blair : bones=596 matched=96 missing=3
+cs_bledar : bones=596 matched=96 missing=3
+cs_boobie_ike : bones=596 matched=96 missing=3
+cs_bret_vogel : bones=596 matched=96 missing=3
+cs_brian_heder : bones=596 matched=96 missing=3
+cs_briana : bones=596 matched=96 missing=3
+cs_bush : bones=596 matched=96 missing=3
+cs_cal : bones=596 matched=96 missing=3

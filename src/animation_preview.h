@@ -51,6 +51,22 @@ inline Transform Interpolate(const Transform& a,const Transform& b,double t) {
     }
     r.rotation=Slerp(a.rotation,b.rotation,t); return r;
 }
+inline Quat Product(Quat a,Quat b) {
+    return Normalize({{a[3]*b[0]+a[0]*b[3]+a[1]*b[2]-a[2]*b[1],
+                       a[3]*b[1]-a[0]*b[2]+a[1]*b[3]+a[2]*b[0],
+                       a[3]*b[2]+a[0]*b[1]-a[1]*b[0]+a[2]*b[3],
+                       a[3]*b[3]-a[0]*b[0]-a[1]*b[1]-a[2]*b[2]}});
+}
+inline Transform Additive(const Transform& current,const Transform& bind,const Transform& sample,double w) {
+    w=std::clamp(w,0.0,1.0); Transform out=current;
+    for(int i=0;i<3;++i) {
+        out.translation[i]+=w*(sample.translation[i]-bind.translation[i]);
+        if(std::abs(bind.scale[i])>1e-9) out.scale[i]*=1+w*(sample.scale[i]/bind.scale[i]-1);
+    }
+    auto inverse=Normalize(bind.rotation); for(int i=0;i<3;++i) inverse[i]=-inverse[i];
+    auto delta=Product(inverse,Normalize(sample.rotation));
+    out.rotation=Product(current.rotation,Slerp({{0,0,0,1}},delta,w)); return out;
+}
 // Reject malformed clips before sampling. Parents must precede children.
 inline bool Valid(const Clip& clip,const std::vector<Bone>& bones) {
     if(!std::isfinite(clip.duration) || clip.duration<=0 || bones.empty()) return false;

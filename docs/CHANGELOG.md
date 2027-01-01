@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.0-alpha — private Animation Update candidate
+
+- Add original scene timelines with layered and additive animation, fades, frame stepping and camera keys.
+- Save and reopen scene projects with recovery copies.
+- Add clip filtering, session favorites and recent clips, root translation control and manual bone hash overrides.
+- Improve native quaternion sampling with shortest-arc spherical interpolation.
+
+
+
 ## Unreleased
 
 - Evaluate animation hierarchies in arbitrary joint order so NPCs with fitted accessories can play clips. Preserve non-decomposable bind transforms per bone.

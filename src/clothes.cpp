@@ -1860,6 +1860,13 @@ void FinishSaving() {
 }
 
 void SetPoseProvider(PoseProvider p) { poseProvider=std::move(p); }
+PreviewCamera GetPreviewCamera() {
+    return {A.yaw,A.pitch,A.dist,A.fov,A.exposure,{A.target[0],A.target[1],A.target[2]}};
+}
+void SetPreviewCamera(const PreviewCamera& c) {
+    A.yaw=c.yaw; A.pitch=c.pitch; A.dist=c.distance; A.fov=c.fov; A.exposure=c.exposure;
+    for(int i=0;i<3;++i) A.target[i]=c.target[i];
+}
 void Draw(float height, const std::shared_ptr<NativeMeshes>& meshes, const world_index::Paths& paths) {
     if (!meshes) { ImGui::BeginChild("cnone", ImVec2(0, height), ImGuiChildFlags_Borders); ImGui::TextWrapped("The game's files are not open. RPF9 > Settings says where they are."); ImGui::EndChild(); return; }
     if (A.meshes != meshes) { A.meshes = meshes; A.paths = paths; } MakePipeline(); Step();

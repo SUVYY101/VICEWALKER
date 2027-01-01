@@ -3,7 +3,7 @@
 #include <string>
 int main() {
     auto s=alpha::Report(alpha::Workspace::Vehicles, alpha::Backend::D3D12, 42);
-    if(s.find("0.1.3-alpha")==std::string::npos ||
+    if(s.find("0.2.0-alpha")==std::string::npos ||
        s.find("workspace: vehicles")==std::string::npos ||
        s.find("uptime_seconds: 42")==std::string::npos ||
        s.find("native_resource_writing: disabled")==std::string::npos ||
