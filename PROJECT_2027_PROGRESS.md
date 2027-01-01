@@ -16,8 +16,8 @@ Source revision `2508ce8`. Stable executable SHA-256 `D294E097CA98BACCCEAC4014C2
 | 3 Showroom RC4 | In progress | Fixed explicit glass routing for hidden and inactive LOD surfaces. Visibility regression covered; visual glass validation remains. |
 | 4 Vehicle native research | Blocked | Requires independently verified native bindings and the separately supplied reader. |
 | 5 Clothing | Not started | Existing preview retained. |
-| 6 Texture | Not started | Existing inspector retained. |
-| 7 Editor | Not started | Existing project tools retained. |
+| 6 Texture | In progress | DDS export preflights mip and array layouts and size limits. Synthetic tests pass; native export still needs the reader. See [DDS validation](docs/PROJECT_2027_DDS_EXPORT.md). |
+| 7 Editor | In progress | Multi-selection duplication now uses one undo step and remaps selected parents. Project-level regression tests pass. Interactive validation remains. |
 | 8 Animation | Fixture verified | Original two-actor skeletal fixture, skin matrices, transport and camera controls under Tools. No native animation decoding. |
 | 9 Portability | Implemented, awaiting validation | Portable-only CMake test configuration added. Native Linux application remains unverified. |
 | 10 Discord | Not started | Existing integration retained; live credentials and artwork verification remain. |

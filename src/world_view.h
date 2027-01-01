@@ -398,6 +398,7 @@ public:
     bool OpenProject(const std::filesystem::path& path);
     int EditItem(int entity);
     int DuplicateItem(int entity);
+    std::vector<int> DuplicateItems(const std::vector<int>& entities);
     void Derive();                         // recomputes entity matrices (after invertRot changes)
     void BoundParents();
 

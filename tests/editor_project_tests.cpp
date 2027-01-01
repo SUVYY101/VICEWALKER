@@ -4,6 +4,7 @@
 #include "resource_description.h"
 #include "image_uri.h"
 #include "editor_project.h"
+#include "editor_duplicate.h"
 #include "project_inspection.h"
 #include "project_resource.h"
 #include "editor_transform.h"
@@ -16,6 +17,22 @@
 static void check(bool ok,const char* message) { if(!ok) throw std::runtime_error(message); }
 int main() {
     try {
+        {
+            editor::Project p;
+            editor::Item parent, child;
+            parent.matrix=editor::Identity(); child.matrix=editor::Identity();
+            parent.source=4; child.parent=0; child.lodChild=true;
+            p.items={parent,child};
+            auto copies=editor::AppendDuplicates(p,{{1,child},{0,parent}});
+            check(copies==std::vector<int>({2,3}) && p.items[2].parent==3 &&
+                  p.items[2].lodChild && p.items[3].source==-1 &&
+                  p.items[2].matrix[3]==1,"batch duplicate remaps selected parents");
+            p.Undo(); check(p.items.size()==2,"batch duplicate uses one undo");
+            p.Redo(); check(p.items.size()==4 && p.items[2].parent==3,"batch duplicate redo");
+            auto detached=editor::AppendDuplicates(p,{{1,child}});
+            check(detached.size()==1 && p.items.back().parent==-1 &&
+                  !p.items.back().lodChild,"external parent detached");
+        }
         {
             float speed=camera_speed::Adjust(60,1);
             check(std::abs(speed-75)<.001f,"speed increase matches wheel");

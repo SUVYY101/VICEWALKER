@@ -121,9 +121,8 @@ inline void Controls(WorldView& w) {
         auto e=w.Entity(w.editSelected);
         ImGui::Text("%zu selected | %s",w.editSelection.size(),e.model>=0 ? w.models()[e.model].path.c_str() : "Unknown");
         if(ImGui::Button("Duplicate")) {
-            auto selected=w.editSelection; std::vector<int> copies;
-            for(int id:selected) if(w.DuplicateItem(id)>=0) copies.push_back(w.editSelected);
-            w.ClearSelection(); for(int id:copies) { w.editSelection.push_back(id); w.editSelected=id; }
+            auto selected=w.editSelection;
+            w.DuplicateItems(selected);
         }
         auto visibility=[&](bool remove) {
             auto ids=w.editSelection; w.project.Checkpoint();

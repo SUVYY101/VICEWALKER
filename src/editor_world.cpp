@@ -1,4 +1,5 @@
 #include "world_view.h"
+#include "editor_duplicate.h"
 #include "project_textures.h"
 #include "image_uri.h"
 #include "world_index.h"
@@ -148,17 +149,36 @@ int WorldView::EditItem(int entity) {
     hits.clear(); hitSel=-1; return (int)project.items.size()-1;
 }
 
-int WorldView::DuplicateItem(int entity) {
-    editor::Item q;
-    if(int p=ProjectIndex(entity);p>=0) q=project.items[p];
-    else {
-        if(entity<0 || (size_t)entity>=entityCount()) return -1;
-        auto e=Entity(entity); if(e.model<0 || (size_t)e.model>=models_.size()) return -1;
-        q.model=e.model; q.path=models_[e.model].path; memcpy(q.matrix.data(),e.m,48);
+std::vector<int> WorldView::DuplicateItems(const std::vector<int>& entities) {
+    std::vector<std::pair<int,editor::Item>> sources;
+    std::unordered_set<int> seen;
+    for(int entity:entities) {
+        int p=ProjectIndex(entity);
+        if(p<0 && entity>=0 && (size_t)entity<entityCount()) p=project.FindSource(entity);
+        int key=p>=0 ? (int)entityCount()+p : entity;
+        if(!seen.insert(key).second) continue;
+        editor::Item q;
+        if(p>=0) q=project.items[p];
+        else {
+            if(entity<0 || (size_t)entity>=entityCount()) continue;
+            auto e=Entity(entity); if(e.model<0 || (size_t)e.model>=models_.size()) continue;
+            q.model=e.model; q.path=models_[e.model].path; memcpy(q.matrix.data(),e.m,48);
+        }
+        sources.push_back({p,std::move(q)});
     }
-    project.Checkpoint(); q.source=-1; q.signature=0; q.hidden=q.removed=false; q.parent=-1; q.lodChild=false;
-    q.matrix[3]+=1;
-    project.items.push_back(std::move(q));
-    SelectEntity((int)(entityCount()+project.items.size()-1)); hits.clear(); hitSel=-1;
-    return (int)project.items.size()-1;
+    auto slots=editor::AppendDuplicates(project,sources);
+    std::vector<int> ids;
+    if(slots.empty()) return ids;
+    ClearSelection();
+    for(int p:slots) {
+        int id=(int)entityCount()+p;
+        SelectEntity(id,!ids.empty()); ids.push_back(id);
+    }
+    hits.clear(); hitSel=-1;
+    return ids;
+}
+
+int WorldView::DuplicateItem(int entity) {
+    auto ids=DuplicateItems({entity});
+    return ids.empty() ? -1 : ProjectIndex(ids.front());
 }
