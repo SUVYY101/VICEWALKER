@@ -2,7 +2,7 @@
 #include <string>
 
 namespace alpha {
-inline constexpr const char* Version = "0.1.2-alpha";
+inline constexpr const char* Version = "0.1.3-alpha";
 enum class Workspace { Textures, Archives, World, Model, Vehicles, Clothes };
 enum class Backend { Unknown, D3D11, D3D12 };
 inline const char* Name(Workspace w) {

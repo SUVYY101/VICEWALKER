@@ -1235,7 +1235,7 @@ static void ExportAlphaDiagnostics() {
     if (!out) MessageBoxW(g_hwnd,L"Could not save the diagnostic report.",L"ViceWalker",MB_OK|MB_ICONWARNING);
 }
 static void AboutAlpha() {
-    MessageBoxW(g_hwnd,L"ViceWalker 0.1.2-alpha\nPublic alpha preview\nUnofficial research tool. Native resource writing is disabled.",L"About ViceWalker",MB_OK|MB_ICONINFORMATION);
+    MessageBoxW(g_hwnd,L"ViceWalker 0.1.3-alpha\nPublic alpha preview\nUnofficial research tool. Native resource writing is disabled.",L"About ViceWalker",MB_OK|MB_ICONINFORMATION);
 }
 static void RunCommand(commands::Id id) {
     using commands::Id;
@@ -1565,7 +1565,7 @@ static void DrawFrame() {
             ImGui::Separator();
             if (ImGui::MenuItem("About ViceWalker")) AboutAlpha();
             if (ImGui::MenuItem("Export sanitized diagnostics...")) ExportAlphaDiagnostics();
-            ImGui::TextColored(C_ACC, "ViceWalker 0.1.2-alpha");
+            ImGui::TextColored(C_ACC, "ViceWalker 0.1.3-alpha");
             ImGui::TextColored(C_DIM, "Map, model and texture explorer. Unofficial: not connected to Rockstar Games or Take-Two.");
             ImGui::TextColored(C_DIM, "Contains no game files; needs your own copy of the game.");
             ImGui::Separator();

@@ -86,7 +86,7 @@ Gallery previews link to actual ViceWalker exports at 3840 × 2160, captured aft
 </tr>
 <tr>
 <td width="50%"><a href="docs/images/cinematic-world/loaded-4k/kitchen.jpg"><img src="docs/images/cinematic-world/previews/kitchen.jpg" loading="lazy" alt="Apartment kitchen"></a><br><sub>Apartment kitchen</sub></td>
-<td width="50%"><a href="docs/images/cinematic-world/loaded-4k/hall.jpg"><img src="docs/images/cinematic-world/previews/hall.jpg" loading="lazy" alt="Interior hall"></a><br><sub>Interior hall</sub></td>
+<td width="50%"><a href="https://raw.githubusercontent.com/SUVYY101/VICEWALKER/main/docs/images/cinematic-world/loaded-4k/hall.jpg"><img src="docs/images/cinematic-world/previews/hall.jpg" loading="lazy" alt="Interior hall"></a><br><sub>Interior hall</sub></td>
 </tr>
 </table>
 
