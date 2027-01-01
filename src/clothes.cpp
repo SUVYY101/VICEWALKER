@@ -78,7 +78,7 @@ std::string Short(std::string n) { if (n.size() > 5 && !n.compare(n.size() - 5, 
 struct Part {
     ID3D11Buffer *vb = nullptr, *ib = nullptr; uint32_t count = 0; bool cloth = false, cut = false, lens = false, vertexIds = false; uint64_t colour = 0, normal = 0, mask = 0, ids = 0, spec = 0, fabricSpec = 0;
     raw::Worn mesh;
-    std::vector<float> posed; bool wasPosed = false;
+    std::vector<int> nearest; bool wasPosed = false;
     bool boundsReady = false; float lo[3] = {}, hi[3] = {};
 };
 struct Piece {                       // something worn
@@ -89,7 +89,7 @@ struct Piece {                       // something worn
 struct Loaded { int id; std::vector<raw::Worn> parts; std::shared_ptr<Cloth> cloth; std::shared_ptr<hair::Strands> strands; std::vector<raw::Bone> bones; std::string error; };
 struct Item { uint32_t model, category; std::string name, type; std::vector<std::pair<uint32_t, uint32_t>> kits, rawKits; };        // a model and its colour variants: kit and state
 
-struct Vertex { float p[3], n[3], uv[2], uv1[2], green; };
+struct Vertex { float p[3], n[3], uv[2], uv1[2], green, bind[3]; };
 struct Frame { float m[4][4]; float eye[4], key[4]; float bake[4], preview[4], effects[4], floorInfo[4], lightColor[4], envInfo[4], shadowM[4][4]; };
 struct Material { ClothSlot slot[8]; float all[4]; float mode[4]; float what[4]; float back[4]; float tint[4], surface[4], extra[4]; };
 
@@ -107,13 +107,13 @@ Texture2D specTex : register(t47);
 Texture2D printTex[8] : register(t48);
 Texture2D fabricSpecTex : register(t56);
 SamplerState wrap : register(s0); SamplerState points : register(s1); SamplerState border : register(s2); SamplerState mirrored : register(s3);
-struct VI { float3 p : POSITION; float3 n : NORMAL; float2 uv : TEXCOORD0; float2 uv1 : TEXCOORD1; float green : TEXCOORD2; };
-struct VO { float4 p : SV_POSITION; float3 w : WORLD; float3 n : NORMAL; float2 uv : TEXCOORD0; float2 uv1 : TEXCOORD1; float green : TEXCOORD2; };
+struct VI { float3 p : POSITION; float3 n : NORMAL; float2 uv : TEXCOORD0; float2 uv1 : TEXCOORD1; float green : TEXCOORD2; float3 bind : TEXCOORD3; };
+struct VO { float4 p : SV_POSITION; float3 w : WORLD; float3 n : NORMAL; float2 uv : TEXCOORD0; float2 uv1 : TEXCOORD1; float green : TEXCOORD2; float3 bind : TEXCOORD3; };
 VO vs(VI i) {
     VO o; o.p = mul(float4(i.p, 1), viewProj); o.w = i.p;
     // The preview's layer ordering is camera dependent. Shadow depth must
     // represent the actual geometry in light space.
-    if (back.x > 0 && envInfo.z >= 0) { const float4 q = mul(float4(i.p + normalize(i.p - eye.xyz) * back.x, 1), viewProj); o.p.z = q.z / q.w * o.p.w; } o.n = i.n; o.uv = i.uv; o.uv1 = i.uv1; o.green = i.green;
+    if (back.x > 0 && envInfo.z >= 0) { const float4 q = mul(float4(i.p + normalize(i.p - eye.xyz) * back.x, 1), viewProj); o.p.z = q.z / q.w * o.p.w; } o.n = i.n; o.uv = i.uv; o.uv1 = i.uv1; o.green = i.green; o.bind = i.bind;
     if (bake.x > 0.5) { const float2 at = i.uv - bake.yz; o.p = float4(at.x * 2 - 1, 1 - at.y * 2, 0.5, 1); }
     return o;
 }
@@ -244,7 +244,7 @@ PO ps(VO i, bool front : SV_IsFrontFace) {
     }
     if (extra.y > 0.5 && what.y > 0.5) alpha = maskTex.Sample(wrap, i.uv).a;
     // the body always has plain underwear on, whatever is worn over it
-    const bool plain = back.y > 0.5 && abs(i.w.x) < 0.19 && ((i.w.z > (back.y > 1.5 ? -0.2 : -0.25) && i.w.z < 0.0) || (back.y > 1.5 && i.w.z > 0.12 && i.w.z < 0.285)); if (plain) c = 0.09;
+    const bool plain = back.y > 0.5 && abs(i.bind.x) < 0.19 && ((i.bind.z > (back.y > 1.5 ? -0.2 : -0.25) && i.bind.z < 0.0) || (back.y > 1.5 && i.bind.z > 0.12 && i.bind.z < 0.285)); if (plain) c = 0.09;
     float coverage = 1;
     if (mode.y > 0.5) {
         if (floorInfo.w > 0.5) {
@@ -504,6 +504,7 @@ struct App {
     float yaw = -1.35f, pitch = 0.06f, dist = 3.6f, target[3] = {0, 0, -0.1f};
 } A;
 PoseProvider poseProvider;
+rig::M4 headPose = {1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1};
 
 
 void ReleaseTargets() { Drop(A.msaa); Drop(A.zbuf); Drop(A.flat); Drop(A.rtv); Drop(A.dsv); Drop(A.srv); Drop(A.post); Drop(A.postRtv); Drop(A.postSrv); Drop(A.depthSrv); Drop(A.ao); Drop(A.aoRtv); Drop(A.aoSrv); A.w = A.h = 0; }
@@ -542,8 +543,8 @@ void MakePipeline() {
     Drop(cp);
     const D3D11_INPUT_ELEMENT_DESC il[] = {{"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0}, {"NORMAL", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 12, D3D11_INPUT_PER_VERTEX_DATA, 0},
         {"TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 24, D3D11_INPUT_PER_VERTEX_DATA, 0}, {"TEXCOORD", 1, DXGI_FORMAT_R32G32_FLOAT, 0, 32, D3D11_INPUT_PER_VERTEX_DATA, 0},
-        {"TEXCOORD", 2, DXGI_FORMAT_R32_FLOAT, 0, 40, D3D11_INPUT_PER_VERTEX_DATA, 0}};
-    g_dev->CreateInputLayout(il, 5, v->GetBufferPointer(), v->GetBufferSize(), &A.layout); Drop(v); Drop(p);
+        {"TEXCOORD", 2, DXGI_FORMAT_R32_FLOAT, 0, 40, D3D11_INPUT_PER_VERTEX_DATA, 0}, {"TEXCOORD", 3, DXGI_FORMAT_R32G32B32_FLOAT, 0, 44, D3D11_INPUT_PER_VERTEX_DATA, 0}};
+    g_dev->CreateInputLayout(il, 6, v->GetBufferPointer(), v->GetBufferSize(), &A.layout); Drop(v); Drop(p);
     D3D11_BUFFER_DESC bd = {}; bd.Usage = D3D11_USAGE_DYNAMIC; bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER; bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
     bd.ByteWidth = sizeof(Frame); g_dev->CreateBuffer(&bd, nullptr, &A.frame); bd.ByteWidth = sizeof(Material); g_dev->CreateBuffer(&bd, nullptr, &A.material);
     const D3D11_TEXTURE_ADDRESS_MODE how[] = {D3D11_TEXTURE_ADDRESS_WRAP, D3D11_TEXTURE_ADDRESS_WRAP, D3D11_TEXTURE_ADDRESS_BORDER, D3D11_TEXTURE_ADDRESS_MIRROR};
@@ -602,7 +603,7 @@ void Fill(Piece& p, Loaded& l) {
         if (p.place == Place::Wrist && m.shader == 0x1F747353) continue;       // the glass over a watch's face
         if (m.idx.size() < 12) continue;                 // a stand-in for strands
         Part x; const size_t n = m.pos.size() / 3; std::vector<Vertex> v(n);
-        for (size_t k = 0; k < n; k++) { memcpy(v[k].p, &m.pos[k * 3], 12); memcpy(v[k].n, &m.nrm[k * 3], 12); memcpy(v[k].uv, &m.uv[k * 2], 8); memcpy(v[k].uv1, &m.uv1[k * 2], 8); v[k].green = m.colourGreen.empty() ? 0 : m.colourGreen[k]; }
+        for (size_t k = 0; k < n; k++) { memcpy(v[k].p, &m.pos[k * 3], 12); memcpy(v[k].bind, &m.pos[k * 3], 12); memcpy(v[k].n, &m.nrm[k * 3], 12); memcpy(v[k].uv, &m.uv[k * 2], 8); memcpy(v[k].uv1, &m.uv1[k * 2], 8); v[k].green = m.colourGreen.empty() ? 0 : m.colourGreen[k]; }
         x.vertexIds = !m.colourGreen.empty();
         D3D11_BUFFER_DESC bd = {}; bd.Usage = D3D11_USAGE_DYNAMIC; bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE; bd.BindFlags = D3D11_BIND_VERTEX_BUFFER; bd.ByteWidth = (UINT)(n * sizeof(Vertex)); D3D11_SUBRESOURCE_DATA sd = {v.data()}; g_dev->CreateBuffer(&bd, &sd, &x.vb);
         bd.Usage = D3D11_USAGE_IMMUTABLE; bd.CPUAccessFlags = 0; bd.BindFlags = D3D11_BIND_INDEX_BUFFER; bd.ByteWidth = (UINT)(m.idx.size() * 4); sd.pSysMem = m.idx.data(); g_dev->CreateBuffer(&bd, &sd, &x.ib); x.count = (uint32_t)m.idx.size();
@@ -938,6 +939,7 @@ void RenderShadows(Frame& f, bool covered, const D3D11_VIEWPORT& viewport) {
 }
 
 void UpdatePose() {
+    headPose = {1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1};
     bool needsRestore=false;
     for (auto& p:A.worn) for(auto& x:p.parts) needsRestore |= x.wasPosed;
     if(!poseProvider && !needsRestore) return;
@@ -948,6 +950,8 @@ void UpdatePose() {
             skeleton=rig::Main(A.meshes->files(),A.man);
             for(auto& p:A.worn) skeleton.Add(p.bones);
             skin=poseProvider(skeleton);
+            int head=skeleton.Find("SKEL_Head");
+            if(head>=0 && (size_t)head<skin.size()) headPose=skin[head];
         } catch(const std::exception&) { skin.clear(); }
     }
     for(auto& p:A.worn) for(auto& x:p.parts) {
@@ -964,18 +968,43 @@ void UpdatePose() {
         const size_t n=m.pos.size()/3;
         for(size_t v=0;v<n;++v) {
             Vertex& d=dst[v];
-            memcpy(d.p,&m.pos[v*3],12); memcpy(d.n,&m.nrm[v*3],12);
+            memcpy(d.p,&m.pos[v*3],12); memcpy(d.bind,&m.pos[v*3],12); memcpy(d.n,&m.nrm[v*3],12);
             memcpy(d.uv,&m.uv[v*2],8); memcpy(d.uv1,&m.uv1[v*2],8);
             d.green=m.colourGreen.empty()?0:m.colourGreen[v];
-            if(m.joints.size()<n*8 || m.weights.size()<n*8 || skin.empty()) continue;
+            if(skin.empty()) continue;
             double pos[3]={}, norm[3]={}, total=0;
-            for(int k=0;k<8;++k) {
+            for(int k=0;k<8 && m.joints.size()>=n*8 && m.weights.size()>=n*8;++k) {
                 const size_t a=v*8+k; int j=m.joints[a]<map.size()?map[m.joints[a]]:-1;
                 if(j<0 || !m.weights[a]) continue;
                 double w=m.weights[a]; const auto& t=skin[j]; total+=w;
                 for(int c=0;c<3;++c) {
                     pos[c]+=w*(m.pos[v*3]*t[c]+m.pos[v*3+1]*t[4+c]+m.pos[v*3+2]*t[8+c]+t[12+c]);
                     norm[c]+=w*(m.nrm[v*3]*t[c]+m.nrm[v*3+1]*t[4+c]+m.nrm[v*3+2]*t[8+c]);
+                }
+            }
+            if(total<=0) {
+                // Native rigid or incomplete skin bindings use the closest
+                // skeletal joint in bind space, as in the outfit GLB export.
+                if(x.nearest.size()!=n) x.nearest.assign(n,-2);
+                int& j=x.nearest[v];
+                if(j==-2) {
+                    double best=1e30; j=-1;
+                    for(size_t b=0;b<skeleton.bones.size();++b) {
+                        const auto& bone=skeleton.bones[b];
+                        if(bone.name.compare(0,5,"SKEL_")) continue;
+                        double d2=0;
+                        for(int c=0;c<3;++c) {
+                            double delta=m.pos[v*3+c]-bone.world[12+c]; d2+=delta*delta;
+                        }
+                        if(d2<best) best=d2,j=(int)b;
+                    }
+                }
+                if(j>=0 && (size_t)j<skin.size()) {
+                    const auto& t=skin[j]; total=1;
+                    for(int c=0;c<3;++c) {
+                        pos[c]=m.pos[v*3]*t[c]+m.pos[v*3+1]*t[4+c]+m.pos[v*3+2]*t[8+c]+t[12+c];
+                        norm[c]=m.nrm[v*3]*t[c]+m.nrm[v*3+1]*t[4+c]+m.nrm[v*3+2]*t[8+c];
+                    }
                 }
             }
             if(total>0) {
@@ -1078,6 +1107,7 @@ void Render(int w, int h) {
         if (p.strands) {
             if (p.category == HAIR) p.strands->Press(hats, hatted);
             hair::Lighting l; memcpy(l.m, f.m, 96);
+            if(poseProvider) for(int r=0;r<4;++r) for(int c=0;c<4;++c) l.pose[r][c]=(float)headPose[r*4+c];
             l.height = 2 * tanf(A.fov * 0.0087266463f) / h; l.lit = A.hover == p.id;
             l.preview[0]=A.environment; l.preview[1]=A.exposure; l.preview[2]=(float)A.tone;
             l.preview[3]=A.hairFilter && !A.legacy ? 1.0f : 0.0f;

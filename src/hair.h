@@ -61,6 +61,7 @@ struct Lighting {
     float preview[4] = {1,0,0,1}; // environment, exposure, tone curve, filtered coverage
     float tint[4] = {1,0.97f,0.92f,1.25f}; // key colour and intensity
     float envInfo[4] = {}; // HDR enabled and rotation
+    float pose[4][4] = {{1,0,0,0},{0,1,0,0},{0,0,1,0},{0,0,0,1}}; // bind-to-pose transform
 };
 void Draw(Strands& s, const Files& t, uint32_t colour, const Lighting& l); // into the bound targets
 void Ramp(const Tables& t, uint32_t colour, uint8_t (&rgb)[4][16][3]);

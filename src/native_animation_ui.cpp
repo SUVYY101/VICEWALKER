@@ -158,7 +158,7 @@ bool NativeAnimationBusy() {
 void NativeAnimationDraw(float height) {
     auto& s=state();
     if(ready(s.indexing)) { try{s.index=s.indexing.get(); s.filterDirty=true;}catch(const std::exception& e){s.index.error=e.what();} }
-    if(ready(s.loading)) { try{s.loaded=s.loading.get(); selectRotation(s); if(s.autoload && s.loaded.decoder) s.playing=true;}catch(const std::exception& e){s.loaded.error=e.what();} }
+    if(ready(s.loading)) { try{s.loaded=s.loading.get(); selectRotation(s); if(s.autoload && s.loaded.decoder) { s.playing=true; if(const char* t=getenv("VW_ANIM_CAPTURE_TIME")) { s.time=std::max(0.f,(float)atof(t)); s.playing=false; } }}catch(const std::exception& e){s.loaded.error=e.what();} }
     if(s.autoload && !s.autoStarted) { s.autoStarted=true; beginIndex(s); }
     if(s.autoload && !s.indexing.valid() && !s.loading.valid() && s.selected<0 && !s.index.rows.empty()) {
         auto it=std::find_if(s.index.rows.begin(),s.index.rows.end(),[](const auto& r){return namedDict(r.path);});

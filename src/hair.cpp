@@ -161,7 +161,7 @@ void Shade(Strands& s) {
 }
 
 const char* kShader = R"(
-cbuffer A : register(b0) { row_major float4x4 m; float4 eye, key; float height, lit; uint first, points; float4 preview, tint; float4 colour[64]; float4 shine[64]; float4 envInfo; };
+cbuffer A : register(b0) { row_major float4x4 m; float4 eye, key; float height, lit; uint first, points; float4 preview, tint; float4 colour[64]; float4 shine[64]; float4 envInfo; row_major float4x4 pose; };
 struct P { float3 p; uint what; uint light; uint up; };
 StructuredBuffer<P> strands : register(t0);
 Texture3D<float4> Along : register(t1); Texture3D<float4> Around : register(t2); Texture2D<float4> Through : register(t3); Texture3D<float> Seen : register(t4); SamplerState Edge : register(s0);
@@ -179,10 +179,11 @@ struct VO { float4 p : SV_POSITION; float3 w : WORLD; float3 t : TANGENT; float 
 VO vs(uint v : SV_VertexID, uint i : SV_InstanceID) {
     static const uint2 corner[6] = {uint2(0, 0), uint2(1, 0), uint2(0, 1), uint2(0, 1), uint2(1, 0), uint2(1, 1)};
     const uint at = first + i * points, j = v / 6 + corner[v % 6].y; const float side = corner[v % 6].x - 0.5; const P a = strands[at + j];
-    const float3 t = normalize(strands[at + min(j + 1, points - 1)].p - strands[at + (j ? j - 1 : 0)].p + 1e-9);
-    const float3 to = eye.xyz - a.p; const float3 across = normalize(cross(t, to) + 1e-9); float wide = (a.what & 0xFFFF) * 2e-8;
+    const float3 t = normalize(mul(float4(strands[at + min(j + 1, points - 1)].p - strands[at + (j ? j - 1 : 0)].p, 0), pose).xyz + 1e-9);
+    const float3 pos = mul(float4(a.p, 1), pose).xyz;
+    const float3 to = eye.xyz - pos; const float3 across = normalize(cross(t, to) + 1e-9); float wide = (a.what & 0xFFFF) * 2e-8;
     const float least = max(length(to) * height * (preview.w > 0.5 ? 2.25 : 1), 1e-8);
-    VO o; o.cover = saturate(wide / least); wide = max(wide, least); o.w = a.p + across * side * wide; o.p = mul(float4(o.w, 1), m); o.t = t; o.along = (a.what >> 16 & 255) / 255.0; o.side = side * 2; o.what = strands[at].what; o.up = normalize((float3(a.up & 255, a.up >> 8 & 255, a.up >> 16 & 255) - 128) / 127);
+    VO o; o.cover = saturate(wide / least); wide = max(wide, least); o.w = pos + across * side * wide; o.p = mul(float4(o.w, 1), m); o.t = t; o.along = (a.what >> 16 & 255) / 255.0; o.side = side * 2; o.what = strands[at].what; o.up = normalize(mul(float4((float3(a.up & 255, a.up >> 8 & 255, a.up >> 16 & 255) - 128) / 127, 0), pose).xyz);
     o.light = float4(a.light & 255, a.light >> 8 & 255, a.light >> 16 & 255, a.light >> 24) / 255.0; o.strand = at; return o;
 }
 // The game's light on hair (TL_PS_PBR_MATERIAL_HAIR): Chiang's model. Light goes four ways: off the strand, through it, through it with one turn
@@ -261,7 +262,7 @@ PO ps(VO i) {
     PO o; o.c = float4(r <= 0.0031308 ? r * 12.92 : 1.055 * pow(max(r, 1e-6), 1 / 2.4) - 0.055, 1); o.cover = bits; return o;
 }
 )";
-struct Constants { float m[4][4], eye[4], key[4]; float height, lit; uint32_t first, points; float preview[4], tint[4], colour[64][4], shine[64][4], envInfo[4]; };
+struct Constants { float m[4][4], eye[4], key[4]; float height, lit; uint32_t first, points; float preview[4], tint[4], colour[64][4], shine[64][4], envInfo[4], pose[4][4]; };
 ID3D11VertexShader* vs = nullptr; ID3D11PixelShader* ps = nullptr; ID3D11Buffer* constants = nullptr; bool made = false; ID3D11ShaderResourceView* light[4] = {}; ID3D11SamplerState* edge = nullptr; ID3D11SamplerState* envWrap = nullptr;
 template <class T> void Drop(T*& p) { if (p) { p->Release(); p = nullptr; } }
 float Linear(float v) { return v <= 0.04045f ? v / 12.92f : powf((v + 0.055f) / 1.055f, 2.4f); }
@@ -359,7 +360,7 @@ void Draw(Strands& s, const Files& files, uint32_t colour, const Lighting& l) {
     if (!vs || !ps || !constants || !s.Upload()) return;
     Constants c = {}; memcpy(c.m, l.m, 96); c.height = l.height; c.lit = l.lit;
     memcpy(c.preview,l.preview,sizeof c.preview); memcpy(c.tint,l.tint,sizeof c.tint);
-    memcpy(c.envInfo,l.envInfo,sizeof c.envInfo);
+    memcpy(c.envInfo,l.envInfo,sizeof c.envInfo); memcpy(c.pose,l.pose,sizeof c.pose);
     uint8_t rgb[4][16][3]; Ramp(t, colour, rgb);
     const auto kind = t.kindAt.find(s.kind);
     for (int i = 0; i < 64; i++) { for (int k = 0; k < 3; k++) c.colour[i][k] = Linear(rgb[i / 16][i % 16][k] / 255.0f); const uint32_t m = kind == t.kindAt.end() ? 0 : t.kinds[kind->second].material[i / 16]; if (m < t.materials.size()) { c.shine[i][0] = t.materials[m].rough[i % 16] / 255.0f; c.shine[i][1] = t.materials[m].clear[i % 16] / 255.0f; } }
