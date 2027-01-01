@@ -19,7 +19,7 @@ struct Project {
     editor::ModelAsset original;
     std::vector<Component> components;
     std::vector<editor::AssetPart> materials;
-    std::string name, notes; Vec low{}, high{}, collisionLow{}, collisionHigh{}, centerOfMass{}; bool collisionEnabled=false;
+    std::string name, notes; int profile=0, longitudinalAxis=1; Vec low{}, high{}, collisionLow{}, collisionHigh{}, centerOfMass{}; bool collisionEnabled=false;
 };
 inline std::string lower(std::string s) {
     for(auto& c:s) c=(char)std::tolower((unsigned char)c);
@@ -141,7 +141,7 @@ inline void save(const Project& p,const fs::path& destination) {
         report.close(); if(!report) throw std::runtime_error("Cannot write validation report");
         std::ofstream manifest(stage/"manifest.json",std::ios::binary);
         manifest<<std::setprecision(9)<<"{\"version\":1,\"checksumType\":\"fnv1a64\",\"vehicleChecksum\":"<<json::Quote(checksum(stage/"vehicle.json"))
-                <<",\"name\":"<<json::Quote(p.name)<<",\"notes\":"<<json::Quote(p.notes)<<",\"components\":[";
+                <<",\"profile\":"<<p.profile<<",\"longitudinalAxis\":"<<p.longitudinalAxis <<",\"name\":"<<json::Quote(p.name)<<",\"notes\":"<<json::Quote(p.notes)<<",\"components\":[";
         for(size_t i=0;i<p.components.size();++i) {
             if(i) manifest<<',';
             auto& c=p.components[i];
@@ -183,6 +183,7 @@ inline Project open(const fs::path& dir) {
         *ref=(fs::absolute(dir)/rel).u8string();
     }
     auto p=makeProject(std::move(a)); p.name=m["name"].str(); p.notes=m["notes"].str();
+    p.profile=std::clamp(m["profile"].i32(0),0,6); p.longitudinalAxis=std::clamp(m["longitudinalAxis"].i32(1),0,1);
     auto& col=m["collision"]; p.collisionEnabled=col["enabled"].boolean();
     if(col.isObj()) for(int k=0;k<3;++k) {
         p.collisionLow[k]=(float)col["low"][(size_t)k].num(p.low[k]);

@@ -47,3 +47,17 @@ Native YFT/YTD and GTA VI export are unavailable. Surface-based assignments
 cannot separate geometry already merged in the source. Skinning, LOD
 generation, material baking and native collision serialization are not
 supported by this path.
+
+## Phase 2 inspection and baking
+
+Open Tools > Vehicle Porter Studio and import an authorized model. Use Configuration
+to select a vehicle class and longitudinal axis. Map component roles in Components
+before reviewing the measured wheelbase. These measurements depend on the pivots
+you assign. Toggle comparison or wireframe in the preview.
+
+Select Blender path before opening Export > Bake colors to new folder. The bake
+runs in a separate Blender process and writes PNGs and a manifest to a new
+directory. Every mesh needs UV coordinates and a Principled material. Review UV
+overlap and transparency manually. Baked colors are not automatically applied
+to the project. Cancellation may leave partial output. Original assets remain
+unchanged. Native export remains disabled.

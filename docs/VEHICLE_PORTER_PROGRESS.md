@@ -1,21 +1,12 @@
 # Vehicle Porter progress
 
-## Checkpoint
+## Phase 2 checkpoint
+- Portable import and project editing remain available.
+- Class profiles, measured source dimensions and manually mapped wheelbase added.
+- WorldView comparison preview integrated with asynchronous asset upload.
+- Experimental Blender base-color bake writes separate PNGs and a manifest.
+- Research and licensing findings in VEHICLE_PORTER_PHASE2_RESEARCH.md.
+- Ped roadmap in PED_PORTER_PLAN.md.
 
-- Independent OpenSix audit completed. See VEHICLE_PORTER_RESEARCH.md.
-- OBJ/glTF/GLB import, surface naming, editable rigid components and
-  materials, paired inspection previews and project package implemented.
-- Experimental box collision metadata and overlay implemented.
-- Background Blender FBX/BLEND bridge, bounded ZIP import and folder discovery added.
-- Dedicated regression tests added. Windows candidate build and full
-  regression results are recorded in VEHICLE_PORTER_VALIDATION.md.
-
-## Remaining engineering
-
-- Native YFT/YTD reader and validated GTA VI serialization.
-- Full hierarchy, skin weights, bone mapping and native collision integration.
-- Texture-aware Ultra Showroom integration and synchronized photography.
-- Material baking and integrated LOD management. The Blender command-line
-  helper can generate experimental decimated GLBs for unskinned meshes.
-- Production vehicle fixtures, extended instrumented stress and visual
-  validation on the target hardware.
+## Remaining
+Acquire authorized custom vehicles, establish source hierarchy and material ground truth, implement independently licensed YFT/YTD reading, verify skeleton and pivots, then validate native resource serialization and metadata before enabling writes. Extend baking to normals and other channels and add UV overlap checks. Add a user-owned donor configuration catalog. Complete hardware and clean-install acceptance.

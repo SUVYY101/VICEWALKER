@@ -1,5 +1,11 @@
 # Development roadmap
 
+## Vehicle Porter Phase 2
+
+- Implemented — portable configuration analysis, showroom comparison and experimental color baking.
+- Next — authorized vehicle acceptance, source skeleton preservation, native import research and donor fitting.
+- Plan Ped Porter separately. Native writing remains disabled.
+
 ## World graphics follow-up
 
 - Completed locally — World graphics controls, presets, persistence, spatial supersampling, adjustable post-processing and AO, and World/Interior photo capture. Release CTest passed 18/18.

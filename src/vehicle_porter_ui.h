@@ -1,6 +1,8 @@
 #pragma once
 #include "vehicle_porter.h"
+#include "vehicle_porter_analysis.h"
 #include "vehicle_porter_zip.h"
+#include "vehicle_porter_showroom.h"
 #include "imgui.h"
 #include <future>
 #include <optional>
@@ -10,7 +12,7 @@
 namespace porter_ui {
 struct Edit {
     std::vector<porter::Component> components; std::vector<editor::AssetPart> materials;
-    std::string name,notes; porter::Vec low,high,center; bool collision;
+    std::string name,notes; int profile,axis; porter::Vec low,high,center; bool collision;
 };
 struct Raster {
     ID3D11Texture2D* texture=nullptr;
@@ -33,6 +35,7 @@ struct State {
     std::optional<porter::Project> project;
     std::vector<Edit> undo,redo;
     std::future<porter::Project> job;
+    std::future<std::string> bakeJob;
     std::atomic_bool cancelled{false};
     std::filesystem::path blender;
     std::filesystem::path lastExtracted;
@@ -42,14 +45,15 @@ struct State {
     ~State() {
         cancelled=true;
         if(job.valid()) job.wait();
+        if(bakeJob.valid()) bakeJob.wait();
         for(auto& path:temporary) {std::error_code ec; std::filesystem::remove_all(path,ec);}
     }
 };
 inline State& state() { static State s; return s; }
-inline Edit snapshot(const porter::Project& p) { return {p.components,p.materials,p.name,p.notes,p.collisionLow,p.collisionHigh,p.centerOfMass,p.collisionEnabled}; }
+inline Edit snapshot(const porter::Project& p) { return {p.components,p.materials,p.name,p.notes,p.profile,p.longitudinalAxis,p.collisionLow,p.collisionHigh,p.centerOfMass,p.collisionEnabled}; }
 inline void restore(porter::Project& p,Edit e) {
     p.components=std::move(e.components); p.materials=std::move(e.materials); p.name=std::move(e.name); p.notes=std::move(e.notes);
-    p.collisionLow=e.low; p.collisionHigh=e.high; p.centerOfMass=e.center; p.collisionEnabled=e.collision;
+    p.profile=e.profile; p.longitudinalAxis=e.axis; p.collisionLow=e.low; p.collisionHigh=e.high; p.centerOfMass=e.center; p.collisionEnabled=e.collision;
 }
 inline void checkpoint(State& s) {
     if(!s.project) return;
@@ -78,7 +82,7 @@ inline void blenderConvert(const std::filesystem::path& source,const std::filesy
     if(code || !std::filesystem::is_regular_file(output)) throw std::runtime_error("Blender conversion failed; check source and Blender version");
 }
 inline void start(const std::filesystem::path& path) {
-    auto& s=state(); if(s.job.valid()) return;
+    auto& s=state(); if(s.job.valid() || s.bakeJob.valid()) return;
     auto ext=porter::lower(path.extension().u8string());
     bool folder=std::filesystem::is_directory(path);
     std::filesystem::path staging;
@@ -124,7 +128,43 @@ inline void start(const std::filesystem::path& path) {
         return p;
     });
 }
+inline void bake(porter::Project p, std::filesystem::path destination) {
+    auto& s=state();
+    if(s.job.valid() || s.bakeJob.valid()) return;
+    wchar_t exe[32768]={}; GetModuleFileNameW(nullptr,exe,32768);
+    auto script=std::filesystem::path(exe).parent_path()/L"tools"/L"vehicle_porter_bake.py";
+    auto blender=s.blender;
+    if(!std::filesystem::is_regular_file(blender) || !std::filesystem::is_regular_file(script)) {
+        s.status="Select Blender and install the bake bridge first."; return;
+    }
+    if(std::filesystem::exists(destination)) {s.status="Choose a new output directory."; return;}
+    s.cancelled=false; s.status="Baking material colors...";
+    s.bakeJob=std::async(std::launch::async,[p=std::move(p),destination,script,blender,&s] {
+        auto temp=std::filesystem::temp_directory_path()/("ViceWalker-Bake-"+std::to_string(GetCurrentProcessId())+"-"+std::to_string(GetTickCount64()));
+        if(!std::filesystem::create_directory(temp)) throw std::runtime_error("Cannot create bake staging directory");
+        try {
+            auto glb=temp/L"input.glb";
+            editor::ExportGlb(porter::converted(p),glb);
+            std::wstring cmd=quoted(blender)+L" --background --factory-startup --disable-autoexec --python-exit-code 1 --python "+quoted(script)+L" -- "+quoted(glb)+L" "+quoted(destination);
+            STARTUPINFOW si{}; si.cb=sizeof si; PROCESS_INFORMATION pi{};
+            if(!CreateProcessW(nullptr,cmd.data(),nullptr,nullptr,FALSE,CREATE_NO_WINDOW,nullptr,nullptr,&si,&pi)) throw std::runtime_error("Cannot start Blender");
+            CloseHandle(pi.hThread);
+            while(WaitForSingleObject(pi.hProcess,100)==WAIT_TIMEOUT) {
+                if(s.cancelled) {TerminateProcess(pi.hProcess,1); WaitForSingleObject(pi.hProcess,INFINITE); break;}
+            }
+            DWORD code=1; GetExitCodeProcess(pi.hProcess,&code); CloseHandle(pi.hProcess);
+            if(s.cancelled) throw std::runtime_error("Bake cancelled; inspect the new output directory for partial files");
+            if(code || !std::filesystem::is_regular_file(destination/L"manifest.json")) throw std::runtime_error("Bake failed; check UVs and material support. Output may be partial.");
+            std::error_code ec; std::filesystem::remove_all(temp,ec);
+            return std::string("Color bake complete. Review UV overlap and alpha before use.");
+        } catch(...) {std::error_code ec; std::filesystem::remove_all(temp,ec); throw;}
+    });
+}
 inline void poll() {
+    auto& bs=state();
+    if(bs.bakeJob.valid() && bs.bakeJob.wait_for(std::chrono::seconds(0))==std::future_status::ready) {
+        try {bs.status=bs.bakeJob.get();} catch(const std::exception& e) {bs.status=e.what();}
+    }
     auto& s=state();
     if(s.job.valid() && s.job.wait_for(std::chrono::seconds(0))==std::future_status::ready) {
         try { s.project=s.job.get(); ++s.generation; s.undo.clear(); s.redo.clear(); s.selected=0; s.status="Import complete";
@@ -323,7 +363,32 @@ inline void draw() {
             size_t verts=0,tris=0; for(auto& m:p.original.parts) {verts+=m.vertices.size(); tris+=m.indices.size()/3;}
             ImGui::TextWrapped("%s",p.name.c_str()); ImGui::Text("%zu surfaces",p.original.parts.size());
             ImGui::Text("%zu vertices / %zu triangles",verts,tris);
-            ImGui::TextWrapped("Depth-tested geometry preview. Texture and HDR fidelity require the Showroom.");
+            ImGui::TextWrapped("Showroom preview uses the project material renderer. Compare the source and edited surfaces in one scene.");
+            ImGui::EndTabItem();
+        }
+        if(ImGui::BeginTabItem("Configuration")) {
+            auto& profiles=porter_analysis::profiles();
+            if(ImGui::BeginCombo("Vehicle class",profiles[p.profile].name)) {
+                for(size_t i=0;i<profiles.size();++i) if(ImGui::Selectable(profiles[i].name,p.profile==(int)i)) {
+                    checkpoint(s); p.profile=(int)i;
+                }
+                ImGui::EndCombo();
+            }
+            auto suggestion=porter_analysis::suggestProfile(p);
+            if(suggestion<profiles.size()) {
+                if(ImGui::Button("Use role-based suggestion")) {checkpoint(s); p.profile=(int)suggestion;}
+                ImGui::Text("Suggested class: %s",profiles[suggestion].name);
+            } else ImGui::TextWrapped("Map component roles to obtain a class suggestion.");
+            const char* axes[]={"X","Y"};
+            int axis=p.longitudinalAxis;
+            if(ImGui::Combo("Longitudinal axis",&axis,axes,2)) {checkpoint(s); p.longitudinalAxis=axis;}
+            auto a=porter_analysis::analyze(p,p.profile,p.longitudinalAxis);
+            ImGui::Text("Bounds XYZ: %.3f / %.3f / %.3f",a.dimensions[0],a.dimensions[1],a.dimensions[2]);
+            if(a.hasWheelbase) ImGui::Text("Pivot wheelbase: %.3f",a.wheelbase);
+            ImGui::TextUnformatted("Unmapped expected components");
+            for(auto& x:a.missing) ImGui::BulletText("%s",x.c_str());
+            if(a.missing.empty()) ImGui::TextUnformatted("All expected roles mapped.");
+            for(auto& x:a.warnings) ImGui::TextWrapped("%s",x.c_str());
             ImGui::EndTabItem();
         }
         if(ImGui::BeginTabItem("Components",nullptr,s.demoTab==1?ImGuiTabItemFlags_SetSelected:0)) {
@@ -334,7 +399,7 @@ inline void draw() {
                 if(ImGui::Selectable(label.c_str(),s.selected==(int)i)) s.selected=(int)i;
             }
             auto& c=p.components[(size_t)std::clamp(s.selected,0,(int)p.components.size()-1)];
-            int role=0; auto& roles=porter::roles();
+            int role=0; auto roles=porter::roles(); for(auto& r:porter_analysis::extraRoles()) roles.push_back(r);
             for(size_t i=0;i<roles.size();++i) if(roles[i]==c.role) role=(int)i;
             if(ImGui::BeginCombo("Role",roles[role].c_str())) {
                 for(size_t i=0;i<roles.size();++i) if(ImGui::Selectable(roles[i].c_str(),role==(int)i)) {checkpoint(s); c.role=roles[i];}
@@ -412,6 +477,14 @@ inline void draw() {
             ImGui::EndTabItem();
         }
         if(ImGui::BeginTabItem("Export")) {
+            ImGui::TextWrapped("Experimental Blender base-color bake exports separate PNGs. UV overlap and alpha need review.");
+            if(!s.bakeJob.valid() && !s.job.valid() && ImGui::Button("Bake colors to new folder...")) {
+                wchar_t file[32768]=L"vehicle-bake"; OPENFILENAMEW o={sizeof o}; o.hwndOwner=g_hwnd;
+                o.lpstrFile=file; o.nMaxFile=32768; o.Flags=OFN_NOCHANGEDIR;
+                o.lpstrTitle=L"Enter a new bake output folder name";
+                if(GetSaveFileNameW(&o)) try {bake(p,std::filesystem::path(file));} catch(const std::exception& e) {s.status=e.what();}
+            }
+            if(s.bakeJob.valid() && ImGui::Button("Cancel bake")) s.cancelled=true;
             ImGui::TextWrapped("GLB exports baked rigid transforms and material parameters. Native game export is disabled.");
             if(ImGui::Button("Export new GLB...")) {
                 wchar_t file[32768]=L"vehicle-converted.glb"; OPENFILENAMEW o={sizeof o}; o.hwndOwner=g_hwnd;
@@ -431,17 +504,7 @@ inline void draw() {
     }
     ImGui::EndChild(); ImGui::SameLine();
     ImGui::BeginChild("porter-preview",ImVec2(0,0),ImGuiChildFlags_Borders);
-    ImGui::Checkbox("Wireframe",&s.wire); ImGui::SameLine();
-    if(ImGui::Button("Reset camera")) {s.yaw=.65f;s.pitch=.38f;s.zoom=1;}
-    ImGui::SameLine(); if(ImGui::SmallButton("+X")) {s.yaw=-1.5707963f;s.pitch=0;s.zoom=1;}
-    ImGui::SameLine(); if(ImGui::SmallButton("-X")) {s.yaw=1.5707963f;s.pitch=0;s.zoom=1;}
-    ImGui::SameLine(); if(ImGui::SmallButton("+Y")) {s.yaw=3.1415926f;s.pitch=0;s.zoom=1;}
-    ImGui::SameLine(); if(ImGui::SmallButton("-Y")) {s.yaw=0;s.pitch=0;s.zoom=1;}
-    ImGui::SameLine(); if(ImGui::SmallButton("Top")) {s.pitch=1.5707963f;s.zoom=1;}
-    ImGui::TextUnformatted("Drag to orbit  /  Wheel to zoom");
-    auto avail=ImGui::GetContentRegionAvail();
-    float w=std::max(20.f,(avail.x-8)*.5f), h=std::max(20.f,avail.y-8);
-    preview(p,false,w,h,s); ImGui::SameLine(); preview(p,true,w,h,s);
+    porter_showroom::draw(p,s.generation,g_dev,g_ctx);
     ImGui::EndChild(); ImGui::End();
 }
 }

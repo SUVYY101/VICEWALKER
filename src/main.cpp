@@ -1912,7 +1912,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
             porter_ui::state().demo=true;
             porter_ui::start(std::filesystem::path(argv[++i]));
         }
-        else if(a==L"--porter-wire") porter_ui::state().wire=true;
+        else if(a==L"--porter-wire") porter_showroom::state().wire=true;
         else if(a==L"--porter-demo-edit") porter_ui::state().demoEdit=true;
         else if(a==L"--porter-components") porter_ui::state().demoTab=1;
         else if(a==L"--porter-collision") {porter_ui::state().demoTab=2; porter_ui::state().demoCollision=true;}
@@ -2180,6 +2180,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
     presence_ui::ReleaseArtwork();
     panels::Save();
     world_workspace::Get().Save(true);
+    porter_showroom::state().shutdown();
     MediaShutdown();
     NativeAnimationShutdown();
     Rpf9Shutdown();

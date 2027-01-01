@@ -1,5 +1,11 @@
 # Changelog
 
+## Vehicle Porter Phase 2 — private candidate
+
+- Add class-specific configuration checks and measured wheelbase inspection.
+- Add WorldView comparison preview and experimental Blender base-color baking.
+- Document OpenSix research, native compatibility limits and the Ped Porter plan.
+
 ## Vehicle Porter — private candidate
 
 - Add a standalone mesh inspection and portable vehicle project workflow.

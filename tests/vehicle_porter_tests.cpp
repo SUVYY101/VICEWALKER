@@ -1,4 +1,5 @@
 #include "vehicle_porter.h"
+#include "vehicle_porter_analysis.h"
 #include "vehicle_porter_zip.h"
 #include <iostream>
 #include <chrono>
@@ -59,10 +60,21 @@ int main(int argc,char** argv) {
         editor::ExportGlb(a,dir/"roundtrip.glb");
         auto glb=editor::ImportModel(dir/"roundtrip.glb","roundtrip");
         check(!glb.parts.empty() && glb.parts[0].indices.size()==3,"GLB round trip");
+        auto analysisProject=p; p.profile=3; p.longitudinalAxis=0;
+        analysisProject.components[0].role="Front wheel"; analysisProject.components[0].pivot={2,0,0};
+        auto analysis=porter_analysis::analyze(analysisProject,3,0);
+        check(!analysis.hasWheelbase && !analysis.missing.empty(),"Incomplete motorcycle analysis");
+        check(porter_analysis::suggestProfile(analysisProject)==3,"Role-based class suggestion");
+        auto two=analysisProject; two.components.push_back(two.components[0]);
+        two.components.back().role="Rear wheel"; two.components.back().pivot={-1,0,0};
+        auto measured=porter_analysis::analyze(two,3,0);
+        check(measured.hasWheelbase && std::abs(measured.wheelbase-3)<.001f,"Wheelbase measurement");
+        check(!porter_analysis::analyze(two,4,0).hasWheelbase,"Boat excludes wheelbase");
+        p.components[0].role="Unassigned";
         p.collisionEnabled=true; p.name="Fixture";
         save(p,dir/"car.vwvehicle");
         auto q=open(dir/"car.vwvehicle");
-        check(q.name=="Fixture" && q.collisionEnabled && q.components.size()==1,"Manifest round trip");
+        check(q.name=="Fixture" && q.collisionEnabled && q.components.size()==1 && q.profile==3 && q.longitudinalAxis==0,"Manifest round trip");
         check(q.original.parts[0].vertices[0].position==a.parts[0].vertices[0].position,"Baked transform");
         check(validate(q).empty(),"Packaged texture");
         rejects([&]{save(p,dir/"car.vwvehicle");},"Overwrite prevented");

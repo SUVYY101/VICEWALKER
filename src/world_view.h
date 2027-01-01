@@ -335,6 +335,8 @@ public:
     struct ShowTiming { void* disjoint=nullptr; void* start=nullptr; void* end=nullptr; bool pending=false; };
     ShowTiming showTiming_[4]; unsigned showTimingIndex_=0;
     float target[3] = {0, 0, 0}, orbitDist = 10;
+    // Install a read-only portable asset for dedicated preview scenes.
+    int InstallPreviewAsset(const editor::ModelAsset& asset) { return InstallProjectAsset(asset); }
     void Frame(const float* mn, const float* mx, float yawDeg, float pitchDeg);   // orbit camera: the box fills the view
     void FramePhoto(const float* mn,const float* mx,float yawDeg,float pitchDeg,float fov);
     bool SurfaceBounds(size_t surface,float* mn,float* mx);

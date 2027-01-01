@@ -16,17 +16,17 @@ Copy-Item -LiteralPath $exe -Destination (Join-Path $stage 'ViceWalker.exe')
 foreach($file in 'bone_names.tsv','hair.bin','places.bin','plants.bin','pso_names.json','ptfx_behaviour_members.tsv','rpf9_names.tsv','weathermaps.bin') {
     Copy-Item -LiteralPath (Join-Path $root "data/$file") -Destination (Join-Path $stage "data/$file")
 }
-foreach($file in 'VEHICLE_PORTER_GUIDE.md','VEHICLE_PORTER_RESEARCH.md','VEHICLE_PORTER_VALIDATION.md','VEHICLE_PORTER_PROGRESS.md','CHANGELOG.md','ROADMAP.md','LIMITATIONS.md') {
+foreach($file in 'VEHICLE_PORTER_PHASE2_RESEARCH.md','VEHICLE_PORTER_PHASE2_VALIDATION.md','PED_PORTER_PLAN.md','VEHICLE_PORTER_GUIDE.md','VEHICLE_PORTER_RESEARCH.md','VEHICLE_PORTER_VALIDATION.md','VEHICLE_PORTER_PROGRESS.md','CHANGELOG.md','ROADMAP.md','LIMITATIONS.md') {
     Copy-Item -LiteralPath (Join-Path $root "docs/$file") -Destination (Join-Path $stage "docs/$file")
 }
-foreach($file in 'vehicle_porter_blender.py','vehicle_porter_bridge.py') {
+foreach($file in 'vehicle_porter_blender.py','vehicle_porter_bridge.py','vehicle_porter_bake.py') {
     Copy-Item -LiteralPath (Join-Path $root "tools/$file") -Destination (Join-Path $stage "tools/$file")
 }
-$shots=Join-Path $root 'docs/images/vehicle-porter'
+$shots=Join-Path $root 'docs/images/vehicle-porter-phase2'
 if(Test-Path -LiteralPath $shots) {
-    [IO.Directory]::CreateDirectory((Join-Path $stage 'docs/images/vehicle-porter')) | Out-Null
+    [IO.Directory]::CreateDirectory((Join-Path $stage 'docs/images/vehicle-porter-phase2')) | Out-Null
     Get-ChildItem -LiteralPath $shots -File -Filter '*.png' | ForEach-Object {
-        Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $stage 'docs/images/vehicle-porter')
+        Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $stage 'docs/images/vehicle-porter-phase2')
     }
 }
 Copy-Item -LiteralPath (Join-Path $root 'LICENSE') -Destination $stage
