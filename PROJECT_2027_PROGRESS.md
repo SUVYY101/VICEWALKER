@@ -19,14 +19,14 @@ Source revision `2508ce8`. Stable executable SHA-256 `D294E097CA98BACCCEAC4014C2
 | 6 Texture | In progress | DDS export preflights mip and array layouts and size limits. Synthetic tests pass; native export still needs the reader. See [DDS validation](docs/PROJECT_2027_DDS_EXPORT.md). |
 | 7 Editor | In progress | Multi-selection duplication now uses one undo step and remaps selected parents. Project-level regression tests pass. Interactive validation remains. |
 | 8 Animation | Fixture verified | Original two-actor skeletal fixture, skin matrices, transport and camera controls under Tools. No native animation decoding. |
-| 9 Portability | Implemented, awaiting validation | Portable-only CMake test configuration added. Native Linux application remains unverified. |
+| 9 Portability | Partially verified | Seven portable-only tests pass on Windows, including project and interior round trips. WSL is unavailable. See [the migration plan](docs/PROJECT_2027_PORTABILITY.md). |
 | 10 Discord | Not started | Existing integration retained; live credentials and artwork verification remain. |
 | 11 UI | Not started | Existing UI retained. |
 | 12 Private README | Implemented, awaiting validation | See `docs/PROJECT_2027_README_PREVIEW.md`. Public README unchanged. |
 | 13 Performance | Partially measured | World soak CPU timings and memory are recorded in [the soak report](docs/PROJECT_2027_SOAK.md). No GPU timing comparison. |
-| 14 Stress | World soak completed | 3,600 seconds with watchdog, orbit and weather/quality changes. Other workspaces remain untested for an hour. |
+| 14 Stress | World soak completed | Latest executable completed 3,600 seconds with watchdog, orbit and weather/quality changes. See [r3 results](docs/PROJECT_2027_SOAK_R3.md). Other workspaces remain untested for an hour. |
 | 15 Visual comparisons | Partially verified | Two 4K matched stable/candidate world pairs captured and inspected locally. Full scene matrix remains outstanding. |
-| 16 Private candidate | Partially verified | Private r2 package extracted and started successfully. All 36 manifest hashes matched. Reader dependency remains absent. |
+| 16 Private candidate | Partially verified | Private r3 package extracted and started successfully. All 39 manifest hashes matched. Reader dependency remains absent. |
 
 ## Validation
 
