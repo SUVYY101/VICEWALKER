@@ -207,13 +207,13 @@ tables with `python make_tables.py OPENVI_FOLDER GAME_FOLDER` (`tools`); the **S
 
 ## Build
 
-Visual Studio 2022 (desktop development with C++), CMake, and Rust (`cargo`) for the BCPack and BC6H decoders. Then:
+Visual Studio 2022 (desktop development with C++), CMake, and Rust (`cargo`) for the BCPack, animation and media decoders. Then:
 
 ```
 build.bat
 ```
 
-This makes `ViceWalker.exe`, which needs no further DLLs. Without `cargo` it is built without those two decoders.
+This makes `ViceWalker.exe`. Rust and Cargo are required for the Windows build. The portable CMake test configuration can be built separately without the Windows renderer.
 
 ## Run
 

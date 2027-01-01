@@ -8,7 +8,7 @@ body:
     id: version
     attributes:
       label: ViceWalker version
-      placeholder: v0.1.1-alpha
+      placeholder: v0.1.4-alpha
     validations:
       required: true
   - type: dropdown
@@ -17,6 +17,10 @@ body:
       label: Workspace
       options:
         - Vehicles
+        - Showroom
+        - Animation Studio
+        - Cinematic Studio
+        - Media Center
         - Clothes
         - World or interiors
         - Model or collision

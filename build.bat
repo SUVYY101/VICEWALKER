@@ -8,18 +8,12 @@ rem NMake can fail on long folder paths, so the build folder is kept on a short 
 if not defined BUILD_DIR set BUILD_DIR=%TEMP%\LeonidaWalker_build
 call "%VSDIR%\VC\Auxiliary\Build\vcvars64.bat" >nul || exit /b 1
 where cargo >nul 2>nul || ( echo Rust Cargo is required for native animation decoding. & exit /b 1 )
-rem BCPack decoder (bcpack-rs, Rust). Without cargo the program builds without BCPack support.
-set BCPACK_LIB=
-where cargo >nul 2>nul
-if errorlevel 1 (
-  echo Warning: cargo not found, building without BCPack and BC6H support.
-) else (
-  pushd "%~dp0third_party\bcpack_ffi"
-  set CARGO_TARGET_DIR=%TEMP%\LeonidaWalker_cargo
-  cargo build --release || ( popd & exit /b 1 )
-  popd
-  set BCPACK_LIB=%TEMP%\LeonidaWalker_cargo\release\bcpack_ffi.lib
-)
+rem Cargo builds the BCPack, native animation and media decoders.
+pushd "%~dp0third_party\bcpack_ffi"
+set CARGO_TARGET_DIR=%TEMP%\LeonidaWalker_cargo
+cargo build --release --locked || ( popd & exit /b 1 )
+popd
+set BCPACK_LIB=%TEMP%\LeonidaWalker_cargo\release\bcpack_ffi.lib
 cmake -S "%~dp0." -B "%BUILD_DIR%" -G "NMake Makefiles" -DCMAKE_BUILD_TYPE=Release "-DBCPACK_LIB=%BCPACK_LIB%" || exit /b 1
 cmake --build "%BUILD_DIR%" || exit /b 1
 copy /y "%BUILD_DIR%\ViceWalker.exe" "%~dp0ViceWalker.exe" >nul || (

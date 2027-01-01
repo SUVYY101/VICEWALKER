@@ -35,6 +35,11 @@ jobs:
         run: |
           bash tools/release.sh "$VERSION" out || { tail -60 out/build.log; exit 1; }
           grep -i "warning C" out/build.log | sort -u || true
+      - name: Run all regression tests
+        shell: pwsh
+        run: |
+          ctest --test-dir out/build -C Release --output-on-failure --no-tests=error
+          if ($LASTEXITCODE -ne 0) { throw 'Regression tests failed; release blocked.' }
       - name: Start it once
         shell: pwsh
         timeout-minutes: 8

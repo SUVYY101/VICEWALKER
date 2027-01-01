@@ -9,13 +9,13 @@ home="$(cygpath -w "$USERPROFILE")"; here="$(cygpath -w "$PWD")"
 export CARGO_ENCODED_RUSTFLAGS="$(printf -- '--remap-path-prefix=%s=home\x1f--remap-path-prefix=%s=src' "$home" "$here")" BUILD_DIR="$(cygpath -w "$out/build")"
 mkdir -p "$out"; rm -f ViceWalker.exe; ./build.bat </dev/null > "$out/build.log" 2>&1 || { tail -20 "$out/build.log"; exit 1; }
 grep -q "building without BCPack" "$out/build.log" && { echo "cargo is missing"; exit 1; }
+ctest --test-dir "$out/build" -C Release --output-on-failure --no-tests=error || { echo "Regression tests failed; refusing to package."; exit 1; }
 # nothing in the program may name a folder of this computer (also as two-byte text, hence without the zeros)
 if tr -d '\000' < ViceWalker.exe | LC_ALL=C grep -aoiE "[A-Za-z]:[\\/]+(users|a)[\\/][ -~]{0,60}|[\\/]$(basename "$(cygpath -u "$USERPROFILE")")[\\/][ -~]{0,60}" | sort -u | head -5 | grep .; then echo "ViceWalker.exe names folders of this computer"; exit 1; fi
-p="$out/ViceWalker-$v"; rm -rf "$p"; mkdir -p "$p/licences"; cp ViceWalker.exe LeonidaWorld.cmd tools/make_tables.py LICENSE README.md "$p/"; mkdir "$p/docs"; cp docs/TECHNICAL.md docs/NOTICES.md docs/CHANGELOG.md docs/LIMITATIONS.md docs/ROADMAP.md docs/CONTRIBUTING.md "$p/docs/"; cp -r data "$p/data"; cp -r docs/img "$p/docs/"
-# the films stay on the web, they are bigger than the program
-sed -i 's|src="docs/film/|src="https://raw.githubusercontent.com/SUVYY101/VICEWALKER/main/docs/film/|' "$p/README.md"
-cp third_party/imgui/LICENSE.txt "$p/licences/DearImGui.txt"; for f in third_party/bcpack-rs/LICENSE-* third_party/bcpack-rs/THIRD_PARTY_NOTICES.md; do cp "$f" "$p/licences/bcpack-rs-$(basename "$f")"; done
-# the licences of the crates that end up in the program
-crates="$(cd third_party/bcpack_ffi && cargo tree --locked --prefix none -e normal | grep -v bcpack | sed 's/ v\([^ ]*\).*/-\1/' | sort -u)"; [ -n "$crates" ]
-for c in $crates; do cp "$(cygpath -u "${CARGO_HOME:-$USERPROFILE/.cargo}")"/registry/src/*/"$c"/LICENSE-MIT "$p/licences/$c-MIT.txt"; done
+p="$out/ViceWalker-$v"; rm -rf "$p"; mkdir -p "$p/licences"
+cp ViceWalker.exe LeonidaWorld.cmd tools/make_tables.py LICENSE "$p/"
+cp -r data "$p/data"
+pwin="$(cygpath -w "$p")"
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/package-docs.ps1 -Destination "$pwin" || exit 1
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/package-licenses.ps1 -Destination "$(cygpath -w "$p/licences")" || exit 1
 ( cd "$out" && rm -f "ViceWalker-$v-win64.zip" && powershell -NoProfile -Command "Compress-Archive -Path 'ViceWalker-$v' -DestinationPath 'ViceWalker-$v-win64.zip'" && sha256sum "ViceWalker-$v-win64.zip" )
