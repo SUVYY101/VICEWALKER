@@ -42,5 +42,15 @@ class AnnouncementTests(unittest.TestCase):
                 announce.main()
                 self.assertEqual(send.call_args.args[0].full_url, env[key])
                 self.assertIn(b"notification test", send.call_args.args[0].data)
+
+    def test_push(self):
+        p = announce.embed_payload("push", {
+            "repository": self.repo,
+            "compare": "https://example.com/compare",
+            "commits": [{"id": "abcdef123", "message": "Fix themes\nDetails"}],
+        })
+        self.assertIn("1 new commit", p["embeds"][0]["title"])
+        self.assertIn("Fix themes", p["embeds"][0]["description"])
+        self.assertEqual(p["embeds"][0]["url"], "https://example.com/compare")
 if __name__ == "__main__":
     unittest.main()

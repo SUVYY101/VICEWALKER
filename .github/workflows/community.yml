@@ -1,6 +1,8 @@
 name: Community announcements
 
 on:
+  push:
+    branches: [main]
   release:
     types: [published]
   pull_request_target:
@@ -9,7 +11,9 @@ on:
   workflow_dispatch:
     inputs:
       channel:
-        description: Notification channel to test
+        description:
+  push:
+    branches: [main] Notification channel to test
         required: true
         type: choice
         options:
@@ -21,7 +25,9 @@ permissions:
 
 jobs:
   announce:
-    runs-on: ubuntu-latest
+    runs-on:
+  push:
+    branches: [main] ubuntu-latest
     steps:
       # Run only the default branch's script. Never execute PR code with a webhook secret.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
