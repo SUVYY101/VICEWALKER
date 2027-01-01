@@ -4124,7 +4124,11 @@ static void VehicleCaptureRun() {
     else if(ultra && angle<2) { ++angle; if(qualityRun) V.quality=0; else V.lighting=0; phase=qualityRun?5:1; stable=0; timeout=0; }
     else { ++index; angle=0; phase=0; stable=0; timeout=0; }
 }
+extern void OpenVehiclePorter();
 void Rpf9VehiclesDraw(float h) {
+    if(ImGui::Button("Vehicle Porter Studio")) OpenVehiclePorter();
+    ImGui::SameLine(); ImGui::TextDisabled("Portable vehicle projects");
+    h=std::max(40.f,h-ImGui::GetFrameHeightWithSpacing());
     S.inWorld=S.inClothes=false; S.inModel=true;
     if(!EnsureModelViewer()) return; Rpf9Frame();
     if(!V.selected.empty() && S.mvModel.path!=V.selected)

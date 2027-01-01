@@ -107,3 +107,7 @@ and footprint shadows are presentation approximations. Wheel fitting remains
 experimental and off by default. Thumbnail materials use available diffuse
 textures and a representative paint colour where a supported kit exists.
 Native export remains disabled. See [validation](VEHICLE_SHOWROOM.md).
+
+## Vehicle Porter candidate
+
+Native YFT/YTD import and GTA VI export are unavailable. Skinning, complete hierarchy, LOD generation, native physics and Ultra Showroom parity are unverified or unsupported. See VEHICLE_PORTER_RESEARCH.md.

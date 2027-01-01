@@ -39,10 +39,12 @@ static ModelAsset obj(const std::filesystem::path& path,const std::string& id) {
     ModelAsset a{id,path.stem().u8string(),"OBJ Z-up",{}};
     std::vector<Vec> pos,nrm; std::vector<std::array<float,2>> uv;
     std::map<std::string,AssetPart> materialInfo;
-    std::map<std::string,size_t> mats; std::string material="default",line;
+    std::map<std::pair<std::string,std::string>,size_t> mats; std::string material="default",group,line;
     auto part=[&]() -> AssetPart& {
-        auto it=mats.find(material); if(it!=mats.end()) return a.parts[it->second];
-        size_t n=a.parts.size(); mats[material]=n; a.parts.emplace_back(); a.parts.back().material=material; return a.parts.back();
+        auto key=std::make_pair(group,material);
+        auto it=mats.find(key); if(it!=mats.end()) return a.parts[it->second];
+        size_t n=a.parts.size(); mats[key]=n; a.parts.emplace_back();
+        a.parts.back().material=material; a.parts.back().componentName=group; return a.parts.back();
     };
     auto index=[](int n,size_t size)->size_t {
         long long i=n>0 ? (long long)n-1 : (long long)size+n;
@@ -73,6 +75,9 @@ static ModelAsset obj(const std::filesystem::path& path,const std::string& id) {
             }
         } else if(tag=="vt") {
             std::array<float,2> v; require(!!(in>>v[0]>>v[1]),"Invalid OBJ UV"); uv.push_back(v);
+        } else if(tag=="o" || tag=="g") {
+            std::getline(in,group); auto start=group.find_first_not_of(" \t");
+            group=start==std::string::npos?"":group.substr(start);
         } else if(tag=="usemtl") { std::getline(in,material); auto start=material.find_first_not_of(" \t"); material=start==std::string::npos?"default":material.substr(start); }
         else if(tag=="f") {
             std::vector<AssetVertex> face; std::vector<bool> hasNormal; std::string token;
@@ -105,7 +110,10 @@ static ModelAsset obj(const std::filesystem::path& path,const std::string& id) {
     }
     for(auto& p:a.parts) {
         auto it=materialInfo.find(p.material);
-        if(it!=materialInfo.end()) {p.baseColor=it->second.baseColor; p.textureReference=it->second.textureReference;}
+        if(it!=materialInfo.end()) {
+            p.baseColor=it->second.baseColor; p.textureReference=it->second.textureReference;
+            if(p.baseColor[3]<1) p.alphaMode="BLEND";
+        }
     }
     ValidateAsset(a); return a;
 }
@@ -155,6 +163,7 @@ static ModelAsset gltf(const std::filesystem::path& path,const std::string& id) 
             }
             require(pos && pos->count<=2000000,"Invalid glTF positions");
             AssetPart p; p.material=prim.material && prim.material->name?prim.material->name:"default";
+            if(node.name) p.componentName=node.name;
             if(prim.material) {
                 p.normalTexture=imageUri(prim.material->normal_texture);
                 p.alphaMode=prim.material->alpha_mode==cgltf_alpha_mode_mask?"MASK":
@@ -244,7 +253,8 @@ static void ExportModelGltf(const ModelAsset& a,const std::filesystem::path& pat
         images<<"{\"uri\":"<<json::Quote(exported)<<"}";
         textures<<"{\"source\":"<<id<<"}"; return id;
     };
-    views<<"["; access<<"["; meshes<<"[{\"primitives\":["; materials<<"["; nodes<<"[{\"mesh\":0}]";
+    views<<"["; access<<"["; meshes<<"["; materials<<"["; nodes<<"[";
+    std::ostringstream sceneNodes; sceneNodes<<"[";
     auto align=[&](){while(bin.size()%4) bin.push_back(0);};
     auto append=[&](const void* data,size_t size){auto p=(const unsigned char*)data; bin.insert(bin.end(),p,p+size);};
     size_t vi=0,ai=0;
@@ -259,7 +269,10 @@ static void ExportModelGltf(const ModelAsset& a,const std::filesystem::path& pat
         return ai++;
     };
     for(size_t i=0;i<a.parts.size();++i) {
-        const auto& p=a.parts[i]; if(i) {meshes<<','; materials<<',';}
+        const auto& p=a.parts[i]; if(i) {meshes<<','; materials<<','; nodes<<','; sceneNodes<<',';}
+        auto name=p.componentName.empty()?p.material:p.componentName;
+        nodes<<"{\"mesh\":"<<i<<",\"name\":"<<json::Quote(name)<<"}";
+        sceneNodes<<i;
         align(); size_t start=bin.size();
         Vec lo={1e30f,1e30f,1e30f},hi={-1e30f,-1e30f,-1e30f};
         for(float n:p.baseColor) require(std::isfinite(n) && n>=0 && n<=1,"Invalid base color");
@@ -280,7 +293,7 @@ static void ExportModelGltf(const ModelAsset& a,const std::filesystem::path& pat
         auto uv=accessor(view(start,bin.size()-start),p.vertices.size(),5126,"VEC2","");
         align(); start=bin.size(); append(p.indices.data(),p.indices.size()*4);
         auto idx=accessor(view(start,bin.size()-start),p.indices.size(),5125,"SCALAR","");
-        meshes<<"{\"attributes\":{\"POSITION\":"<<pos<<",\"NORMAL\":"<<normal<<",\"TEXCOORD_0\":"<<uv<<"},\"indices\":"<<idx<<",\"material\":"<<i<<"}";
+        meshes<<"{\"primitives\":[{\"attributes\":{\"POSITION\":"<<pos<<",\"NORMAL\":"<<normal<<",\"TEXCOORD_0\":"<<uv<<"},\"indices\":"<<idx<<",\"material\":"<<i<<"}]}";
         materials<<std::setprecision(9)<<"{\"name\":"<<json::Quote(p.material)<<",\"pbrMetallicRoughness\":{\"baseColorFactor\":["
                  <<p.baseColor[0]<<','<<p.baseColor[1]<<','<<p.baseColor[2]<<','<<p.baseColor[3]
                  <<"],\"metallicFactor\":"<<p.metallic<<",\"roughnessFactor\":"<<p.roughness;
@@ -292,9 +305,9 @@ static void ExportModelGltf(const ModelAsset& a,const std::filesystem::path& pat
         materials<<",\"extras\":{\"lwRoughnessTexture\":"<<json::Quote(p.roughnessTexture)
                  <<",\"lwMetallicTexture\":"<<json::Quote(p.metallicTexture)<<"}}";
     }
-    views<<']'; access<<']'; meshes<<"]}]"; materials<<']'; align();
+    views<<']'; access<<']'; meshes<<']'; materials<<']'; nodes<<']'; sceneNodes<<']'; align();
     std::ostringstream js;
-    js<<"{\"asset\":{\"version\":\"2.0\",\"generator\":\"LeonidaWalker suvyy\"},\"scene\":0,\"scenes\":[{\"nodes\":[0]}],\"nodes\":"<<nodes.str()
+    js<<"{\"asset\":{\"version\":\"2.0\",\"generator\":\"ViceWalker\"},\"scene\":0,\"scenes\":[{\"nodes\":"<<sceneNodes.str()<<"}],\"nodes\":"<<nodes.str()
       <<",\"meshes\":"<<meshes.str()<<",\"materials\":"<<materials.str()<<",\"bufferViews\":"<<views.str()<<",\"accessors\":"<<access.str();
     if(!textureIds.empty()) js<<",\"images\":["<<images.str()<<"],\"textures\":["<<textures.str()<<']';
     js<<",\"buffers\":[{\"byteLength\":"<<bin.size()<<"}]}";

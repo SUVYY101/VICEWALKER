@@ -1448,6 +1448,10 @@ static panels::Workspace ActivePanels() {
 }
 
 
+#include "vehicle_porter_ui.h"
+
+void OpenVehiclePorter() { porter_ui::state().visible=true; }
+
 static void DrawFrame() {
     ImGuiIO& io = ImGui::GetIO();
     PumpPreview();
@@ -1550,6 +1554,7 @@ static void DrawFrame() {
             ImGui::EndMenu();
         }
         if (ImGui::BeginMenu("Tools")) {
+            if (ImGui::MenuItem("Vehicle Porter Studio")) OpenVehiclePorter();
             if (ImGui::MenuItem("Command palette", "Ctrl+Shift+P")) g_commandPalette = true;
             if(ImGui::MenuItem("Texture Inspector")) RunCommand(commands::Id::Textures);
             if(ImGui::MenuItem("Model Materials and Skeleton")) RunCommand(commands::Id::Model);
@@ -1902,6 +1907,15 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
         else if (a == L"--mip" && i + 1 < argc) argMip = _wtoi(argv[++i]);
         else if (a == L"--tab" && i + 1 < argc) { std::wstring t = argv[++i]; argTab = t == L"grid" ? 1 : t == L"hex" ? 2 : t == L"struct" ? 3 : 0; }
         else if (a == L"--capture" && i + 1 < argc) capture = argv[++i];
+        else if (a == L"--porter-preview" && i + 1 < argc) {
+            porter_ui::state().visible=true;
+            porter_ui::state().demo=true;
+            porter_ui::start(std::filesystem::path(argv[++i]));
+        }
+        else if(a==L"--porter-wire") porter_ui::state().wire=true;
+        else if(a==L"--porter-demo-edit") porter_ui::state().demoEdit=true;
+        else if(a==L"--porter-components") porter_ui::state().demoTab=1;
+        else if(a==L"--porter-collision") {porter_ui::state().demoTab=2; porter_ui::state().demoCollision=true;}
         else if (a == L"--shots" && i + 1 < argc) {
             // testing aid: more captures of the same world after --capture; a text file, "<png path>|<camera>" per line
             std::wifstream f(argv[++i]); std::wstring l;
@@ -2126,6 +2140,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
         }
         QueryPerformanceCounter(&tk[2]);
         PERF("after");
+        porter_ui::draw();
         ImGui::Render();
         const float clear[4] = {0.08f, 0.09f, 0.1f, 1};
         g_ctx->OMSetRenderTargets(1, &g_rtv, nullptr); g_ctx->ClearRenderTargetView(g_rtv, clear);
@@ -2136,6 +2151,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
         static const int asked = getenv("TTPF_QUIET") ? atoi(getenv("TTPF_QUIET")) : 20; const int quiet = rolling ? kTakes : asked;      // testing aid: frames drawn once all is loaded
         if (g_animation && (NativeAnimationBusy() || clothes::Busy())) frame = std::min(frame, captureFrames - quiet);
         if (g_rpf9 && Rpf9Busy()) frame = std::min(frame, captureFrames - quiet);    // until all has been read
+        if(porter_ui::state().job.valid()) frame=0;
         if (!capture.empty() && ++frame >= captureFrames && !A.finding) {
             CaptureBackbuffer(capture);
             if (shot < shots.size()) { capture = shots[shot].first; Rpf9WorldMoveTo(shots[shot++].second); frame = std::max(0, captureFrames - 90); if (film > 0) { rolling = true; frame = captureFrames - kTakes; } }
@@ -2178,5 +2194,3 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
     CoUninitialize();
     return 0;
 }
-
-

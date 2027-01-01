@@ -1,5 +1,13 @@
 # Changelog
 
+## Vehicle Porter — private candidate
+
+- Add a standalone mesh inspection and portable vehicle project workflow.
+- Add rigid component mapping, material editing, box collision metadata and GLB export.
+- Add optional Blender conversion and a bounded ZIP extraction helper.
+- Native vehicle export remains disabled. See the validation and research guides.
+
+
 ## 0.1.4-alpha
 
 - Package Media Center and Animation Studio improvements for Windows x64.

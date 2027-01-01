@@ -99,3 +99,8 @@ captures are available. Matched Windows previews for Buffalo6, Coquette4,
 Itali RSX, Toros and Akane are recorded in the
 [showroom report](VEHICLE_SHOWROOM.md). Continue research on native
 material parameters and wheel attachments before claiming native parity.
+
+## Vehicle Porter
+
+- Private candidate — portable mesh projects, rigid component edits and collision box metadata.
+- Next — native format research, skinning and hierarchy, texture-aware Showroom integration, baking and LOD tooling.

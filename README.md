@@ -4,6 +4,8 @@
 
 # ViceWalker
 
+Private Vehicle Porter candidate: [Guide](docs/VEHICLE_PORTER_GUIDE.md) · [Research](docs/VEHICLE_PORTER_RESEARCH.md) · [Validation](docs/VEHICLE_PORTER_VALIDATION.md)
+
 **An experimental world and asset editor by suvyy, built on [LeonidaWalker](https://github.com/Atlantic1929/LeonidaWalker).**
 
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6)

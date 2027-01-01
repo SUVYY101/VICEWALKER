@@ -1,0 +1,3 @@
+https://github.com/richgel999/miniz
+Revision 347653fb1b4dec254f71cebe3b6ca40fdaeab458
+MIT license. miniz_export.h is a local static-build configuration header.

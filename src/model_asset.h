@@ -13,7 +13,7 @@
 namespace editor {
 struct AssetVertex { Vec position{}, normal{}; std::array<float,2> uv{}; };
 struct AssetPart {
-    std::string material, textureReference;
+    std::string material, textureReference, componentName;
     std::string normalTexture, roughnessTexture, metallicTexture, alphaMode="OPAQUE";
     float alphaCutoff=.5f;
     std::array<float,4> baseColor={1,1,1,1};
@@ -35,7 +35,7 @@ inline void WriteAsset(std::ostream& o,const ModelAsset& a) {
       << ",\"source\":" << json::Quote(a.source) << ",\"parts\":[";
     for(size_t i=0;i<a.parts.size();++i) {
         if(i) o << ',';
-        const auto& p=a.parts[i]; o << "{\"material\":" << json::Quote(p.material) << ",\"textureReference\":" << json::Quote(p.textureReference)
+        const auto& p=a.parts[i]; o << "{\"componentName\":" << json::Quote(p.componentName) << ",\"material\":" << json::Quote(p.material) << ",\"textureReference\":" << json::Quote(p.textureReference)
           << ",\"normalTexture\":" << json::Quote(p.normalTexture) << ",\"roughnessTexture\":" << json::Quote(p.roughnessTexture)
           << ",\"metallicTexture\":" << json::Quote(p.metallicTexture) << ",\"alphaMode\":" << json::Quote(p.alphaMode)
           << ",\"alphaCutoff\":" << p.alphaCutoff
@@ -57,7 +57,7 @@ inline ModelAsset ReadAsset(const json::Value& v) {
     ModelAsset a; a.id=v["id"].str(); a.name=v["name"].str(); a.source=v["source"].str();
     if(!v["parts"].isArr()) throw std::runtime_error("Invalid asset parts");
     for(const auto& q:v["parts"].arr) {
-        AssetPart p; p.material=q["material"].str(); p.textureReference=q["textureReference"].str();
+        AssetPart p; p.componentName=q["componentName"].str(); p.material=q["material"].str(); p.textureReference=q["textureReference"].str();
         p.normalTexture=q["normalTexture"].str(); p.roughnessTexture=q["roughnessTexture"].str();
         p.metallicTexture=q["metallicTexture"].str();
         if(!q["alphaMode"].str().empty()) p.alphaMode=q["alphaMode"].str();
