@@ -130,8 +130,6 @@ The local preview supports layered clips and camera keys for one character. [Val
 
 ## Media Center
 
-![ViceWalker Media player with the video library, playback timeline and metadata inspector](docs/images/media-center/media-player.png)
-
 Browse indexed media, play supported BK2 videos, inspect audio tracks and explore waveforms and spectra. Playback uses buffered frames to improve pacing.
 
 ![Animated tour of the Media Center video and audio views](docs/images/media-center/media-center-preview.gif)
