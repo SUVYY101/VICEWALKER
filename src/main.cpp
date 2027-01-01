@@ -1553,8 +1553,21 @@ static void DrawFrame() {
         }
         if (ImGui::BeginMenu("Settings")) {
             Rpf9SettingsMenu();
-            if(ImGui::BeginMenu("Integrations")) {
-                if(ImGui::MenuItem("Discord Rich Presence...")) presence_ui::Open()=true;
+            if(ImGui::BeginMenu("Discord Rich Presence")) {
+                auto p=presence::Instance().GetPreferences();
+                if(ImGui::MenuItem("Enable Rich Presence",nullptr,p.enabled)) {
+                    p.enabled=!p.enabled; presence::Instance().SetPreferences(p);
+                }
+                bool changed=false;
+                if(ImGui::MenuItem("Show current workspace",nullptr,p.workspace)) {p.workspace=!p.workspace;changed=true;}
+                if(ImGui::MenuItem("Show selected asset",nullptr,p.asset)) {p.asset=!p.asset;changed=true;}
+                if(ImGui::MenuItem("Show application version",nullptr,p.version)) {p.version=!p.version;changed=true;}
+                if(ImGui::MenuItem("Show session timer",nullptr,p.timer)) {p.timer=!p.timer;changed=true;}
+                if(ImGui::MenuItem("Show community links",nullptr,p.links)) {p.links=!p.links;changed=true;}
+                if(changed) presence::Instance().SetPreferences(p);
+                ImGui::Separator();
+                if(ImGui::MenuItem("Artwork and connection details...")) presence_ui::Open()=true;
+                ImGui::TextDisabled("%s",presence::Instance().Status());
                 ImGui::EndMenu();
             }
             if(ImGui::MenuItem("Save Showroom Defaults")) Rpf9ShowroomCommand(7);
@@ -2104,6 +2117,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
     }
 
     presence::Instance().Stop();
+    presence_ui::ReleaseArtwork();
     panels::Save();
     world_workspace::Get().Save(true);
     Rpf9Shutdown();

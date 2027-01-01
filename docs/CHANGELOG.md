@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fix Discord Rich Presence artwork with a registered 512×512 ViceWalker image, add an in-app preview and expose presence checkboxes directly in Settings. Verify the activity card in Discord Full Profile → Activity.
+
 - Add opt-in Discord Rich Presence, workspace activity, persistent integration settings and Help community links. Register the ViceWalker application and artwork, and verify a local Discord connection.
 
 

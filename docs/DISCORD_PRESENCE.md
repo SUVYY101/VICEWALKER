@@ -8,9 +8,9 @@ The official application is registered with public ID `1588421235631718443`. The
 
 1. Open the [Discord Developer Portal](https://discord.com/developers/applications) and create an application named **ViceWalker** under your own account or team.
 2. Copy the **Application ID** from General Information. This is a public identifier. Do not copy the client secret or bot token.
-3. Set the application icon to [the existing ViceWalker icon](images/discord/vicewalker.png). Under Rich Presence → Art Assets, upload that PNG and set its asset key to **vicewalker**. The PNG is the original 256-pixel image extracted from the application icon.
+3. Set the application icon to [the existing ViceWalker icon](images/discord/vicewalker.png). Under Rich Presence → Art Assets, upload the [512×512 artwork](images/discord/vicewalker-512.png) and set its asset key to **vicewalker**. The artwork preserves the original icon proportions.
 4. Optionally upload your own workspace artwork with keys `world`, `project`, `interiors`, `vehicles`, `showroom`, `clothes`, `model`, `textures`, and `archives`. Enable **Use registered workspace icons** only after uploading the keys.
-5. Start Discord desktop and sign in. In ViceWalker open **Settings → Integrations → Discord Rich Presence**, enable presence. The Application ID field supports an optional alternate application.
+5. Start Discord desktop and sign in. In ViceWalker open **Settings → Discord Rich Presence**, enable presence. The Application ID field supports an optional alternate application.
 6. Check the connection status. Confirm the artwork, workspace, version and elapsed timer on your profile. Ask another account to check both buttons. Discord does not show your own activity buttons to you.
 
 No OAuth client secret or bot token is required for local RPC. Discord must permit activity sharing in its privacy settings. The local preferences are stored in `vicewalker_presence.ini` beside the executable. Indexed asset names are opt-in and are limited to simple alphanumeric names from the game browser; arbitrary paths, usernames and project names are never sent. Disable presence to clear the activity.
@@ -23,6 +23,6 @@ The Windows pipe transport has bounded I/O waits and a separate worker. A Unix-d
 
 ## Verification
 
-The `discord_presence_tests` regression uses a simulated local IPC server to check activity payloads, workspace changes, reconnects, disabling and persisted preferences. A real Discord profile, registered image keys and buttons require the application setup above. The Windows candidate connected to the local Discord desktop client and ViceWalker appeared in the local activity status. Full profile artwork and buttons still require verification from another account.
+The `discord_presence_tests` regression uses a simulated local IPC server to check activity payloads, workspace changes, reconnects, disabling and persisted preferences. A real Discord profile, registered image keys and buttons require the application setup above. The Windows candidate connected to the local Discord desktop client and ViceWalker appeared in the local activity status. The local RPC response resolved the registered 512×512 artwork. Full profile appearance and buttons still require verification from another account.
 
 The Release regression run passed 19/19 suites. The isolated disabled-worker benchmark measured 0.00 seconds of process CPU over 5.01 seconds and a 4.54 MiB test-process working set. CPU time is quantized by Windows and the working set includes the test executable. Connected overhead and real Discord rendering remain unmeasured.

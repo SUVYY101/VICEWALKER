@@ -112,7 +112,7 @@ add_executable(LeonidaWalker WIN32
     ${IMGUI}/backends/imgui_impl_dx11.cpp
 )
 set_target_properties(LeonidaWalker PROPERTIES OUTPUT_NAME ViceWalker)
-set_source_files_properties(src/app.rc PROPERTIES OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/vicewalker.ico")
+set_source_files_properties(src/app.rc PROPERTIES OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/vicewalker.ico;${CMAKE_CURRENT_SOURCE_DIR}/docs/images/discord/vicewalker-512.png")
 target_include_directories(LeonidaWalker PRIVATE src ${IMGUI} ${IMGUI}/backends ${CMAKE_BINARY_DIR})
 target_compile_definitions(LeonidaWalker PRIVATE UNICODE _UNICODE _CRT_SECURE_NO_WARNINGS)
 target_compile_options(LeonidaWalker PRIVATE /utf-8 /W3)
