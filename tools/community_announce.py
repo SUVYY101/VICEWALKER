@@ -1,0 +1,69 @@
+"""Send a Discord-compatible rich embed for a published release or pull request."""
+import json
+import os
+import urllib.request
+
+
+def embed_payload(event_name, event):
+    repo = event["repository"]
+    if event_name == "release":
+        item = event["release"]
+        title = f"🚀 ViceWalker {item['tag_name']}"
+        description = item.get("body") or "A new ViceWalker release is available."
+        color = 0x5865F2
+        label = "View release and downloads"
+        image = f"https://raw.githubusercontent.com/{repo['full_name']}/{repo['default_branch']}/docs/images/cinematic-world/previews/downtown-day.webp"
+    elif event_name == "pull_request":
+        item = event["pull_request"]
+        title = f"🔀 PR #{item['number']} · {item['title']}"
+        description = item.get("body") or "A pull request is ready for review."
+        color = 0x2EA44F
+        label = "View pull request"
+        image = None
+    else:
+        raise ValueError("Unsupported event")
+
+    # Reserve space for the link and keep within Discord's embed limits.
+    description = description.strip()
+    if len(description) > 3500:
+        description = description[:3499] + "…"
+    description += f"\n\n[{label}]({item['html_url']})"
+    embed = {
+        "title": title[:256],
+        "url": item["html_url"],
+        "description": description,
+        "color": color,
+        "footer": {"text": repo["full_name"]},
+    }
+    if image:
+        embed["image"] = {"url": image}
+    return {"allowed_mentions": {"parse": []}, "embeds": [embed]}
+
+
+def main():
+    event_name = os.environ["GITHUB_EVENT_NAME"]
+    url = (os.environ.get("PR_WEBHOOK_URL") if event_name == "pull_request"
+           else os.environ.get("RELEASE_WEBHOOK_URL"))
+    url = url or os.environ.get("COMMUNITY_WEBHOOK_URL")
+    if not url:
+        print("No community webhook configured; announcement skipped.")
+        return
+    if not url.startswith("https://"):
+        raise ValueError("Webhook must use HTTPS")
+    with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as f:
+        payload = embed_payload(event_name, json.load(f))
+    request = urllib.request.Request(
+        url, data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json", "User-Agent": "ViceWalker-Announcements"},
+        method="POST",
+    )
+    # Avoid logging the webhook URL, including on HTTP errors.
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            print(f"Announcement delivered ({response.status}).")
+    except Exception:
+        raise RuntimeError("Webhook delivery failed; check the configured secret and endpoint.") from None
+
+
+if __name__ == "__main__":
+    main()
