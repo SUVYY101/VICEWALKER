@@ -15,13 +15,13 @@
 
 ## Vehicle showroom
 
-![Toros rotating in the ViceWalker showroom](docs/images/turntable/toros-turntable.gif)
+<a href="docs/images/turntable/toros-turntable.gif"><img src="docs/images/turntable/toros-preview.webp" alt="Toros rotating in the ViceWalker showroom" width="100%"></a>
 
-<sub>Toros · 4K (3840 × 2160), 48 rendered frames · blue preview paint and experimental wheel fitting. The looping turntable is a presentation preview. [Capture details](docs/TURNTABLE_CAPTURE.md)</sub>
+<sub>Toros · 4K (3840 × 2160), 48 rendered frames · lightweight preview · blue preview paint and experimental wheel fitting. The looping turntable is a presentation preview. [Capture details](docs/TURNTABLE_CAPTURE.md)</sub>
 
-<img src="docs/images/cinematic-world/loaded-4k/downtown-day-4k.gif" alt="A ViceWalker 4K downtown day cycle from night through dawn and sunset" width="100%">
+<a href="docs/images/cinematic-world/loaded-4k/downtown-day-4k.gif"><img src="docs/images/cinematic-world/previews/downtown-day.webp" alt="A ViceWalker downtown day cycle from night through dawn and sunset" width="100%"></a>
 
-<sub>A day downtown in eight seconds · ViceWalker 4K capture · approximate reference framing</sub>
+<sub>A day downtown in eight seconds · lightweight preview · <a href="docs/images/cinematic-world/loaded-4k/downtown-day-4k.gif">Full 4K GIF</a> · approximate reference framing</sub>
 
 </div>
 
@@ -57,36 +57,36 @@ Validated Showroom previews include studio and HDR lighting, shadow maps, ambien
 
 ### World · Cinematic gallery
 
-Actual ViceWalker exports at 3840 × 2160, captured after visible world loading settled. The captures use a custom high-quality configuration with 200% render scale, 1.28× geometry distance, 16× anisotropy, high AO with a 4× radius, clouds, fog, bloom and ray-traced sun shadows. Camera positions and weather are approximate where reference settings are unavailable. Cloud coverage, lighting and some viewpoints differ from the references.
+Gallery previews link to actual ViceWalker exports at 3840 × 2160, captured after visible world loading settled. The captures use a custom high-quality configuration with 200% render scale, 1.28× geometry distance, 16× anisotropy, high AO with a 4× radius, clouds, fog, bloom and ray-traced sun shadows. Camera positions and weather are approximate where reference settings are unavailable. Cloud coverage, lighting and some viewpoints differ from the references.
 
 [Compare the references with the loaded captures](docs/images/cinematic-world/loaded-4k/reference-comparison.jpg) · [Original gallery](docs/film) · [Original stills](docs/img)
 
-[![Downtown bay skyline](docs/images/cinematic-world/loaded-4k/city.jpg)](docs/images/cinematic-world/loaded-4k/city.jpg)
+[![Downtown bay skyline](docs/images/cinematic-world/previews/city.jpg)](docs/images/cinematic-world/loaded-4k/city.jpg)
 
 <table>
 <tr>
-<td width="50%"><a href="docs/images/cinematic-world/loaded-4k/city.jpg"><img src="docs/images/cinematic-world/loaded-4k/city.jpg" alt="Bay skyline"></a><br><sub>Bay skyline</sub></td>
-<td width="50%"><a href="docs/images/cinematic-world/loaded-4k/sky.jpg"><img src="docs/images/cinematic-world/loaded-4k/sky.jpg" alt="Cloud layer study"></a><br><sub>Cloud layer study</sub></td>
+<td width="50%"><a href="docs/images/cinematic-world/loaded-4k/city.jpg"><img src="docs/images/cinematic-world/previews/city.jpg" loading="lazy" alt="Bay skyline"></a><br><sub>Bay skyline</sub></td>
+<td width="50%"><a href="docs/images/cinematic-world/loaded-4k/sky.jpg"><img src="docs/images/cinematic-world/previews/sky.jpg" loading="lazy" alt="Cloud layer study"></a><br><sub>Cloud layer study</sub></td>
 </tr>
 <tr>
-<td width="50%"><a href="docs/images/cinematic-world/loaded-4k/beach-water.jpg"><img src="docs/images/cinematic-world/loaded-4k/beach-water.jpg" alt="Beach from the water"></a><br><sub>Beach from the water</sub></td>
-<td width="50%"><a href="docs/images/cinematic-world/loaded-4k/wetlands.jpg"><img src="docs/images/cinematic-world/loaded-4k/wetlands.jpg" alt="Wetlands at sunset"></a><br><sub>Wetlands at sunset</sub></td>
+<td width="50%"><a href="docs/images/cinematic-world/loaded-4k/beach-water.jpg"><img src="docs/images/cinematic-world/previews/beach-water.jpg" loading="lazy" alt="Beach from the water"></a><br><sub>Beach from the water</sub></td>
+<td width="50%"><a href="docs/images/cinematic-world/loaded-4k/wetlands.jpg"><img src="docs/images/cinematic-world/previews/wetlands.jpg" loading="lazy" alt="Wetlands at sunset"></a><br><sub>Wetlands at sunset</sub></td>
 </tr>
 <tr>
-<td width="50%"><a href="docs/images/cinematic-world/loaded-4k/harbour.jpg"><img src="docs/images/cinematic-world/loaded-4k/harbour.jpg" alt="Harbour"></a><br><sub>Harbour</sub></td>
-<td width="50%"><a href="docs/images/cinematic-world/loaded-4k/golf-waterfall-4k.gif"><img src="docs/images/cinematic-world/loaded-4k/golf-waterfall-4k.gif" alt="Mini golf alligator and waterfall" width="100%"></a><br><sub>Mini golf and waterfall · <a href="docs/images/cinematic-world/loaded-4k/golf-waterfall-4k.gif">4K GIF</a></sub></td>
+<td width="50%"><a href="docs/images/cinematic-world/loaded-4k/harbour.jpg"><img src="docs/images/cinematic-world/previews/harbour.jpg" loading="lazy" alt="Harbour"></a><br><sub>Harbour</sub></td>
+<td width="50%"><a href="docs/images/cinematic-world/loaded-4k/golf-waterfall-4k.gif"><img src="docs/images/cinematic-world/previews/golf-waterfall.webp" loading="lazy" alt="Mini golf alligator and waterfall" width="100%"></a><br><sub>Mini golf and waterfall · <a href="docs/images/cinematic-world/loaded-4k/golf-waterfall-4k.gif">4K GIF</a></sub></td>
 </tr>
 <tr>
-<td width="50%"><a href="docs/images/cinematic-world/loaded-4k/street-sunset.jpg"><img src="docs/images/cinematic-world/loaded-4k/street-sunset.jpg" alt="Downtown at sunset"></a><br><sub>Downtown at sunset</sub></td>
-<td width="50%"><a href="docs/images/cinematic-world/loaded-4k/street-night.jpg"><img src="docs/images/cinematic-world/loaded-4k/street-night.jpg" alt="Same camera at night"></a><br><sub>Same camera at night</sub></td>
+<td width="50%"><a href="docs/images/cinematic-world/loaded-4k/street-sunset.jpg"><img src="docs/images/cinematic-world/previews/street-sunset.jpg" loading="lazy" alt="Downtown at sunset"></a><br><sub>Downtown at sunset</sub></td>
+<td width="50%"><a href="docs/images/cinematic-world/loaded-4k/street-night.jpg"><img src="docs/images/cinematic-world/previews/street-night.jpg" loading="lazy" alt="Same camera at night"></a><br><sub>Same camera at night</sub></td>
 </tr>
 <tr>
-<td width="50%"><a href="docs/images/cinematic-world/loaded-4k/beach-aerial.jpg"><img src="docs/images/cinematic-world/loaded-4k/beach-aerial.jpg" alt="Beach aerial"></a><br><sub>Beach aerial</sub></td>
-<td width="50%"><a href="docs/images/cinematic-world/loaded-4k/marina.jpg"><img src="docs/images/cinematic-world/loaded-4k/marina.jpg" alt="Marina"></a><br><sub>Marina</sub></td>
+<td width="50%"><a href="docs/images/cinematic-world/loaded-4k/beach-aerial.jpg"><img src="docs/images/cinematic-world/previews/beach-aerial.jpg" loading="lazy" alt="Beach aerial"></a><br><sub>Beach aerial</sub></td>
+<td width="50%"><a href="docs/images/cinematic-world/loaded-4k/marina.jpg"><img src="docs/images/cinematic-world/previews/marina.jpg" loading="lazy" alt="Marina"></a><br><sub>Marina</sub></td>
 </tr>
 <tr>
-<td width="50%"><a href="docs/images/cinematic-world/loaded-4k/kitchen.jpg"><img src="docs/images/cinematic-world/loaded-4k/kitchen.jpg" alt="Apartment kitchen"></a><br><sub>Apartment kitchen</sub></td>
-<td width="50%"><a href="docs/images/cinematic-world/loaded-4k/hall.jpg"><img src="docs/images/cinematic-world/loaded-4k/hall.jpg" alt="Interior hall"></a><br><sub>Interior hall</sub></td>
+<td width="50%"><a href="docs/images/cinematic-world/loaded-4k/kitchen.jpg"><img src="docs/images/cinematic-world/previews/kitchen.jpg" loading="lazy" alt="Apartment kitchen"></a><br><sub>Apartment kitchen</sub></td>
+<td width="50%"><a href="docs/images/cinematic-world/loaded-4k/hall.jpg"><img src="docs/images/cinematic-world/previews/hall.jpg" loading="lazy" alt="Interior hall"></a><br><sub>Interior hall</sub></td>
 </tr>
 </table>
 
