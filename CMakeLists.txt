@@ -198,7 +198,27 @@ if(BUILD_TESTING)
             "${VW_CARGO}" test --release --locked --manifest-path "${CMAKE_SOURCE_DIR}/third_party/rage9_anim/Cargo.toml")
 endif()
 target_link_libraries(LeonidaWalker PRIVATE "${VW_ANIM_LIB}" ws2_32 userenv bcrypt ntdll advapi32 synchronization)
-target_sources(LeonidaWalker PRIVATE src/native_animation_ui.cpp)
+target_sources(LeonidaWalker PRIVATE src/native_animation_ui.cpp src/media_workspace.cpp)
+set(VW_MEDIA_TARGET "${CMAKE_BINARY_DIR}/media-cargo")
+set(VW_MEDIA_LIB "${VW_MEDIA_TARGET}/release/vicewalker_media.lib")
+file(GLOB_RECURSE VW_BINK_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/third_party/bink2_decoder/src/*.rs")
+add_custom_command(OUTPUT "${VW_MEDIA_LIB}"
+  COMMAND "${CMAKE_COMMAND}" -E env "CARGO_TARGET_DIR=${VW_MEDIA_TARGET}" "${VW_CARGO}" build --release --locked
+  WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}/third_party/media_bridge"
+  DEPENDS third_party/media_bridge/Cargo.toml third_party/media_bridge/Cargo.lock
+          third_party/media_bridge/src/lib.rs third_party/bink2_decoder/Cargo.toml ${VW_BINK_SOURCES}
+  VERBATIM)
+add_custom_target(vw_media_build DEPENDS "${VW_MEDIA_LIB}")
+add_dependencies(LeonidaWalker vw_media_build)
+target_link_libraries(LeonidaWalker PRIVATE "${VW_MEDIA_LIB}" winmm)
+if(BUILD_TESTING)
+  add_test(NAME media_decoder_tests COMMAND "${CMAKE_COMMAND}" -E env "CARGO_TARGET_DIR=${VW_MEDIA_TARGET}"
+    "${VW_CARGO}" test --release --locked --manifest-path "${CMAKE_SOURCE_DIR}/third_party/media_bridge/Cargo.toml")
+  add_executable(media_core_tests tests/media_core_tests.cpp)
+  target_include_directories(media_core_tests PRIVATE src)
+  target_compile_features(media_core_tests PRIVATE cxx_std_17)
+  add_test(NAME media_core_tests COMMAND media_core_tests)
+endif()
 
 # İsteğe bağlı BCPack + BC6H çözücüsü: bcpack-rs (MIT OR Apache-2.0), build.bat tarafından derlenir
 if(BCPACK_LIB AND EXISTS "${BCPACK_LIB}")

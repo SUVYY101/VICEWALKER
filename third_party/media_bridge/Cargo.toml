@@ -1,0 +1,13 @@
+[package]
+name = "vicewalker_media"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+bink2 = { path = "../bink2_decoder" }
+
+[profile.release]
+panic = "unwind"

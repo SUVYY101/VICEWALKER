@@ -38,6 +38,7 @@ extern std::string g_gpuName, g_apiName;
 
 #include "atlas.h"
 #include "service.h"
+#include "media_workspace.h"
 #include "crypt.h"
 #include "places.h"
 #include "native_mesh.h"
@@ -829,6 +830,13 @@ void DrawRows(const std::vector<int>& rows, bool tree) {
         if (ImGui::IsItemHovered() && ImGui::GetIO().KeyCtrl) ImGui::SetTooltip("%s", n.path.c_str());
         if (ImGui::BeginPopupContextItem("ctx")) {
             if (n.kind == K_MEMBER) {
+                if (ImGui::MenuItem("Open in Media Player")) {
+                    if(n.bid<0) { S.status="Resolve this archive member before opening media."; }
+                    else Ask("media_bytes","\"node\":"+std::to_string(n.bid),[path=n.path](Reply& r) {
+                        if(!r.ok) {S.status=r.error;return;}
+                        MediaOpenArchive(path,std::move(r.bin)); MediaActivate();
+                    });
+                }
                 if (ImGui::MenuItem("Preview")) SelectNode(i);
                 if (ImGui::MenuItem("Extract raw...")) { SelectNode(i); ExtractRaw(); }
             } else if (ImGui::MenuItem(n.open ? "Collapse" : "Expand")) Toggle(i);
@@ -4601,6 +4609,7 @@ void Rpf9SettingsMenu() {
     if (ImGui::MenuItem("RT shadows", nullptr, S.world.rtShadows, rt::Available())) S.world.rtShadows = !S.world.rtShadows;
 }
 void Rpf9SettingsWindow() {
+    if(S.files) S.files->Poll();
     // Keep graphics controls modeless so the viewport remains visible and
     // interactive while tuning effects.
     static bool graphicsOpen=false;

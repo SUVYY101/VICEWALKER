@@ -5,9 +5,9 @@
 #include <string_view>
 
 namespace commands {
-enum class Id { Textures, Archives, World, Model, Vehicles, Clothes, Open, Folder, SavePng, Exit, Interiors, Collision, Focus, ResetLayout, NewProject, OpenProject, SaveProject, SaveProjectAs, Undo, Redo, Duplicate, Remove, Move, Rotate, Scale, Palette, Documentation, Changelog, Limitations, Showroom, ShowroomCamera, ShowroomLighting, ShowroomMaterials, HeroA, HeroB, HeroDetail, ShowroomSave, ShowroomDefaults, Animation };
+enum class Id { Textures, Archives, World, Model, Vehicles, Clothes, Open, Folder, SavePng, Exit, Interiors, Collision, Focus, ResetLayout, NewProject, OpenProject, SaveProject, SaveProjectAs, Undo, Redo, Duplicate, Remove, Move, Rotate, Scale, Palette, Documentation, Changelog, Limitations, Showroom, ShowroomCamera, ShowroomLighting, ShowroomMaterials, HeroA, HeroB, HeroDetail, ShowroomSave, ShowroomDefaults, Animation, Media };
 struct Command { Id id; const char* label; const char* group; const char* keywords; };
-inline constexpr std::array<Command, 39> List = {{
+inline constexpr std::array<Command, 40> List = {{
     {Id::Textures, "TTPF Textures", "Workspace", "texture image inspector"},
     {Id::Archives, "RPF9 Archives", "Workspace", "files browser"},
     {Id::World, "World", "Workspace", "map editor"},
@@ -46,6 +46,7 @@ inline constexpr std::array<Command, 39> List = {{
     ,{Id::HeroDetail, "Showroom Detail Shot", "Tools", "vehicle camera hero photo surface"}
     ,{Id::ShowroomSave, "Save Showroom Defaults", "Settings", "vehicle lighting quality preferences"}
     ,{Id::ShowroomDefaults, "Load Showroom Defaults", "Settings", "vehicle lighting quality preferences"}
+    ,{Id::Media, "Media", "Workspace", "video audio bink playback waveform"}
     ,{Id::Animation, "Animation", "Workspace", "animation studio clips timeline playback"}
 }};
 inline std::string Lower(std::string_view s) {

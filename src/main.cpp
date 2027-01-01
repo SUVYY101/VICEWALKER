@@ -22,6 +22,7 @@
 #include "alpha_diagnostics.h"
 #include "native_animation_ui.h"
 #include "clothes.h"
+#include "media_workspace.h"
 #include "discord_presence.h"
 #include "discord_presence_ui.h"
 #include "perf.h"
@@ -69,6 +70,8 @@ static bool g_model = false;    // single model viewer mode (g_world is off)
 static bool g_clothes = false;  // the clothes (g_world and g_model are off)
 static bool g_vehicles = false;
 static bool g_animation = false;
+static bool g_media = false;
+void MediaActivate() { g_media=true; g_animation=g_rpf9=g_world=g_model=g_clothes=g_vehicles=false; }
 bool g_modelRequest = false;
 static std::vector<std::wstring> g_dropped;
 std::vector<std::wstring> g_projectDrops;
@@ -1233,7 +1236,7 @@ static void SaveMenuProject(bool as);
 static void OpenLocalDoc(const wchar_t* relative);
 static const ULONGLONG alphaStart = GetTickCount64();
 static void ExportAlphaDiagnostics() {
-    auto w = !g_rpf9 ? alpha::Workspace::Textures : g_world ? alpha::Workspace::World :
+    auto w = g_media ? alpha::Workspace::Media : !g_rpf9 ? alpha::Workspace::Textures : g_world ? alpha::Workspace::World :
         g_model ? alpha::Workspace::Model : g_vehicles ? alpha::Workspace::Vehicles :
         g_clothes ? alpha::Workspace::Clothes : alpha::Workspace::Archives;
     auto b = g_apiName == "Direct3D 12" ? alpha::Backend::D3D12 :
@@ -1250,6 +1253,8 @@ static void AboutAlpha() {
 }
 static void RunCommand(commands::Id id) {
     using commands::Id;
+    if(id==Id::Media) {MediaActivate();return;}
+    if(id==Id::Textures || id==Id::Archives || id==Id::World || id==Id::Model || id==Id::Vehicles || id==Id::Clothes || id==Id::Animation || id==Id::Showroom || id==Id::Interiors || id==Id::Collision || id==Id::Palette) g_media=false;
     if(id==Id::Textures || id==Id::Archives || id==Id::World || id==Id::Model || id==Id::Vehicles || id==Id::Clothes || id==Id::Showroom || id==Id::Interiors || id==Id::Collision || id==Id::Palette) g_animation=false;
     switch (id) {
     case Id::Animation: g_animation=true; g_rpf9=g_world=g_model=g_clothes=g_vehicles=false; break;
@@ -1510,10 +1515,10 @@ static void DrawFrame() {
         }
         if (ImGui::BeginMenu("Workspace")) {
             for (const auto& c : commands::List) if (!std::strcmp(c.group, "Workspace")) {
-                const bool active = c.id == commands::Id::Textures ? !g_rpf9 && !g_animation :
+                const bool active = c.id == commands::Id::Textures ? !g_rpf9 && !g_animation && !g_media :
                     c.id == commands::Id::Archives ? g_rpf9 && !g_world && !g_model && !g_clothes && !g_vehicles :
                     c.id == commands::Id::World ? g_world : c.id == commands::Id::Model ? g_model :
-                    c.id == commands::Id::Vehicles ? g_vehicles : c.id == commands::Id::Clothes ? g_clothes : c.id == commands::Id::Animation ? g_animation : false;
+                    c.id == commands::Id::Vehicles ? g_vehicles : c.id == commands::Id::Clothes ? g_clothes : c.id == commands::Id::Animation ? g_animation : c.id == commands::Id::Media ? g_media : false;
                 if (ImGui::MenuItem(c.label, nullptr, active)) RunCommand(c.id);
             }
             ImGui::EndMenu();
@@ -1605,15 +1610,16 @@ static void DrawFrame() {
             ImGui::EndMenu();
         }
         const int loadingPercent=Rpf9LoadingPercent();
-        const char* views[]={"TTPF textures","RPF9 archives","World","Model","Clothes","Vehicles","Animation"};
+        const char* views[]={"TTPF textures","RPF9 archives","World","Model","Clothes","Vehicles","Animation","Media"};
         auto drawViews=[&]() {
-            if(ImGui::MenuItem(views[0],nullptr,!g_rpf9 && !g_animation)) RunCommand(commands::Id::Textures);
+            if(ImGui::MenuItem(views[0],nullptr,!g_rpf9 && !g_animation && !g_media)) RunCommand(commands::Id::Textures);
             if(ImGui::MenuItem(views[1],nullptr,g_rpf9 && !g_world && !g_model && !g_clothes && !g_vehicles)) RunCommand(commands::Id::Archives);
             if(ImGui::MenuItem(views[2],nullptr,g_world)) RunCommand(commands::Id::World);
             if(ImGui::MenuItem(views[3],nullptr,g_model)) RunCommand(commands::Id::Model);
             if(ImGui::MenuItem(views[5],nullptr,g_vehicles)) RunCommand(commands::Id::Vehicles);
             if(ImGui::MenuItem(views[4],nullptr,g_clothes)) RunCommand(commands::Id::Clothes);
             if(ImGui::MenuItem(views[6],nullptr,g_animation)) RunCommand(commands::Id::Animation);
+            if(ImGui::MenuItem(views[7],nullptr,g_media)) RunCommand(commands::Id::Media);
         };
         float viewsWidth=0;
         for(const char* label:views)
@@ -1646,7 +1652,9 @@ static void DrawFrame() {
     float h = ImGui::GetContentRegionAvail().y - statusH - 4;
 
     Rpf9SettingsWindow();
-    if(g_rpf9) g_animation=false;
+    if(g_rpf9) {g_animation=false;g_media=false;}
+    if(!g_media) MediaSuspend();
+    if(g_media) { MediaDraw(g_dev,g_ctx,h); ImGui::End(); return; }
     if(!g_animation) clothes::SetPoseProvider({});
     if(g_animation) {
         NativeAnimationDraw(h);
@@ -1908,6 +1916,9 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
         else if (a == L"--rpf9-tab" && i + 1 < argc) rpf9Tab = argv[++i];
         else if (a == L"--rpf9-lod" && i + 1 < argc) rpf9Lod = _wtoi(argv[++i]);
         else if (a == L"--model") { g_rpf9 = g_model = true; if (i + 1 < argc && argv[i + 1][0] != L'-') modelName = argv[++i]; }
+        else if (a == L"--media-play") { MediaAutoplay(); }
+          else if (a == L"--media") { MediaActivate(); }
+          else if (a == L"--media-file" && i+1<argc) { MediaActivate(); MediaOpenFile(std::filesystem::path(argv[++i]).u8string()); }
         else if (a == L"--animation-autoload") { g_animation=true; g_rpf9=g_world=g_model=g_clothes=g_vehicles=false; NativeAnimationAutoload(); }
         else if (a == L"--animation") { g_animation=true; g_rpf9=g_world=g_model=g_clothes=g_vehicles=false; }
         else if (a == L"--vehicles") { g_rpf9 = g_vehicles = true; }
@@ -2146,6 +2157,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
     presence_ui::ReleaseArtwork();
     panels::Save();
     world_workspace::Get().Save(true);
+    MediaShutdown();
     NativeAnimationShutdown();
     Rpf9Shutdown();
     { std::lock_guard<std::mutex> l(A.qMutex); A.quit = true; } A.qCv.notify_all();

@@ -1,0 +1,4 @@
+Upstream: https://github.com/codingkoala/bink2-decoder
+Revision: 2e709c23023d0af75eead5e93cdeb4e5c19f4128
+License: Apache-2.0 (see LICENSE)
+Vendored source and documentation are unmodified. ViceWalker integration is in ../media_bridge.

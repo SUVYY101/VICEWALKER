@@ -93,3 +93,6 @@ See the [full contributor list](CONTRIBUTORS.md) for GitHub-listed upstream cont
 ## rage9-re
 
 Animation decoder and hash names from https://github.com/Ahmet-Dedeler/rage9-re, revision 30c6d2150ad9d3021802f509ff3ee232d466f499. Used under MIT. Full license in third_party/rage9_anim/LICENSE-MIT. The local FFI wrapper exposes read-only clip sampling.
+
+## Bink 2 decoder
+The [Bink 2 decoder](https://github.com/codingkoala/bink2-decoder) is included under Apache-2.0. Its license and pinned revision are in third_party/bink2_decoder.

@@ -3,7 +3,7 @@
 
 namespace alpha {
 inline constexpr const char* Version = "0.2.0-alpha";
-enum class Workspace { Textures, Archives, World, Model, Vehicles, Clothes };
+enum class Workspace { Textures, Archives, World, Model, Vehicles, Clothes, Media };
 enum class Backend { Unknown, D3D11, D3D12 };
 inline const char* Name(Workspace w) {
     switch (w) {
@@ -13,6 +13,7 @@ inline const char* Name(Workspace w) {
     case Workspace::Model: return "model";
     case Workspace::Vehicles: return "vehicles";
     case Workspace::Clothes: return "clothes";
+    case Workspace::Media: return "media";
     }
     return "unknown";
 }
