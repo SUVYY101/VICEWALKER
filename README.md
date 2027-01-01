@@ -124,7 +124,7 @@ Join the [ViceWalker Fluxer community](https://fluxer.com/channels/1587898844031
 
 ## Animation Studio 2.0 preview
 
-![ViceWalker Animation Studio playback and cinematic timeline](docs/images/animation-studio-live.gif)
+![ViceWalker Animation Studio playback and cinematic timeline](docs/images/animation-studio-smooth.gif)
 
 The local preview supports layered clips and camera keys for one character. [Validation](docs/ANIMATION_STUDIO_2_VALIDATION.md) · [Limitations](docs/ANIMATION_STUDIO_2_LIMITATIONS.md)
 
