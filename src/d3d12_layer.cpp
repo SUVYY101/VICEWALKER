@@ -41,8 +41,9 @@ struct Lock { static CRITICAL_SECTION* At() { static CRITICAL_SECTION c; static 
 
 void Note(const char* what, HRESULT hr = S_OK) {
     Lock one; static int said = 0; if (said++ > 200) return;
-    static FILE* f = [] { char p[MAX_PATH]; const char* t = getenv("LOCALAPPDATA"); snprintf(p, sizeof p, "%s\\Temp\\leonidawalker_dx12.txt", t ? t : "."); return fopen(p, "w"); }();
-    if (f) { fprintf(f, "%s (0x%08x)\n", what, (unsigned)hr); fflush(f); }
+    char message[256];
+    snprintf(message,sizeof(message),"ViceWalker D3D12: %.180s (0x%08x)\n",what,(unsigned)hr);
+    OutputDebugStringA(message);
 }
 bool Fine(HRESULT hr, const char* what) {
     if (SUCCEEDED(hr)) return true;

@@ -3,6 +3,7 @@
 #include "rt_shadow.h"
 
 #include <chrono>
+#include <atomic>
 #include <future>
 #include <dxgi1_4.h>
 #include <pdh.h>
@@ -147,44 +148,17 @@ void Scan(std::wstring dir) {
     cv.notify_all();
 }
 
-// first failures go to %TEMP%\\ttpf_atlas_failures.log (diagnostics)
+// Diagnostics must never create or truncate predictable files in the temp directory.
 void LogFail(uint64_t hash, const Entry& e, const char* why) {
-    static int n = 0;
-    if (n++ >= 40) return;
-    wchar_t tmp[MAX_PATH]; GetTempPathW(MAX_PATH, tmp);
-    FILE* f = _wfopen((std::wstring(tmp) + L"ttpf_atlas_failures.log").c_str(), n == 1 ? L"w" : L"a");
-    if (!f) return;
-    fprintf(f, "%016llx file %d index %d %dx%d dxgi %d: %s\n", (unsigned long long)hash, e.file, e.index, e.w, e.h, e.dxgi, why);
-    fclose(f);
+    static std::atomic<unsigned> count{0};
+    if(count.fetch_add(1, std::memory_order_relaxed)>=40) return;
+    char message[256];
+    snprintf(message,sizeof(message),"ViceWalker atlas %016llx file %d index %d: %.120s\n",
+        (unsigned long long)hash,e.file,e.index,why ? why : "unknown");
+    OutputDebugStringA(message);
 }
-
-// testing aid: a texture listed in %TEMP%\\ttpf_dump_hashes.txt has its raw (tiled) bytes written to
-// %TEMP%\\raw_<hash>.bin and its record fields to raw_<hash>.txt, for working out its layout
-void DumpRaw(uint64_t hash, const Entry& e) {
-    static std::string dump = [] {
-        wchar_t tmp[MAX_PATH]; GetTempPathW(MAX_PATH, tmp);
-        std::ifstream f(std::wstring(tmp) + L"ttpf_dump_hashes.txt");
-        return std::string((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
-    }();
-    char hx[20]; snprintf(hx, sizeof hx, "%016llx", (unsigned long long)hash);
-    static const bool raws = getenv("TTPF_DUMP_RAW") != nullptr;   // large files: only when asked for
-    if (!raws || dump.empty() || dump.find(hx) == std::string::npos) return;
-    try {
-        ttpf::Archive* ar = &Opened(e.file);
-        const ttpf::Texture& t = ar->textures.at(e.index);
-        size_t len = ((size_t)t.width * t.height * 16 / 3 + 0x20000) & ~(size_t)0xFFFF;
-        std::vector<uint8_t> raw;
-        for (; len >= 0x1000; len /= 2) { try { raw = ar->ReadVirtual((uint64_t)t.vpage << 12, len); break; } catch (...) {} }
-        wchar_t tmp[MAX_PATH]; GetTempPathW(MAX_PATH, tmp);
-        std::wstring base = std::wstring(tmp) + L"raw_" + std::wstring(hx, hx + 16);
-        if (FILE* f = _wfopen((base + L".bin").c_str(), L"wb")) { fwrite(raw.data(), 1, raw.size(), f); fclose(f); }
-        if (FILE* f = _wfopen((base + L".txt").c_str(), L"w")) {
-            fprintf(f, "w %d h %d dxgi %d bTop %d aTop %d nonTail %d mips %d array %d A %08x B %08x P %08x Q %08x bytes %zu\n",
-                    t.width, t.height, t.dxgi, t.bTop, t.aTop, t.nonTail, t.mipCount, t.arraySize, t.A, t.B, t.P, t.Q, raw.size());
-            fclose(f);
-        }
-    } catch (...) {}
-}
+// Raw texture dumps are intentionally unavailable in release builds.
+void DumpRaw(uint64_t, const Entry&) {}
 
 bool Packed(ttpf::Archive& ar, const ttpf::Texture& t, ttpf::Decoded& d, bool normal, Slot& out);
 ID3D11ShaderResourceView* Upload(const Slot& s);
@@ -461,13 +435,10 @@ void Shutdown() {
     }
     Clear();
     std::lock_guard<std::mutex> l(mu);
-    if (!missingSet.empty()) {     // %TEMP%\ttpf_missing_textures.txt: hashes asked for but in no atlas (for tools)
-        wchar_t tmp[MAX_PATH];
-        if (GetTempPathW(MAX_PATH, tmp)) {
-            std::ofstream f(std::wstring(tmp) + L"ttpf_missing_textures.txt");
-            char h[24];
-            for (uint64_t x : missingSet) { snprintf(h, sizeof h, "%016llx\n", (unsigned long long)x); f << h; }
-        }
+    if (!missingSet.empty()) {
+        char message[96];
+        snprintf(message,sizeof(message),"ViceWalker atlas: %zu missing textures\n",missingSet.size());
+        OutputDebugStringA(message);
     }
     open.clear(); index.clear(); files.clear(); jobs.clear(); pending = 0; waiting = ahead = 0;
     st = Off;

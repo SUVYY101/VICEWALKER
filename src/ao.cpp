@@ -102,7 +102,7 @@ void Occlusion::Draw(ID3D11Device* dev, ID3D11DeviceContext* ctx, const View& v)
             ID3DBlob *b = nullptr, *e = nullptr;
             HRESULT hr = D3DCompile(kHlsl, strlen(kHlsl), "ao", nullptr, nullptr, names[i], i ? "ps_5_0" : "vs_5_0", D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &b, &e);
             if (SUCCEEDED(hr)) hr = i ? dev->CreatePixelShader(b->GetBufferPointer(), b->GetBufferSize(), nullptr, (ID3D11PixelShader**)&ps_[i - 1]) : dev->CreateVertexShader(b->GetBufferPointer(), b->GetBufferSize(), nullptr, (ID3D11VertexShader**)&vs_);
-            if (FAILED(hr)) { failed_ = true; char p[260]; size_t n = 0; getenv_s(&n, p, "TEMP"); if (FILE* f = fopen((std::string(p) + "/ttpf_shader_errors.txt").c_str(), "a")) { fprintf(f, "ao %s: %s\n", names[i], e ? (const char*)e->GetBufferPointer() : "?"); fclose(f); } }
+            if (FAILED(hr)) { failed_ = true; OutputDebugStringA("ao shader compilation failed\n"); if(e) OutputDebugStringA((const char*)e->GetBufferPointer()); }
             if (b) b->Release(); if (e) e->Release();
         }
         D3D11_BUFFER_DESC d = {}; d.ByteWidth = sizeof(CB); d.BindFlags = D3D11_BIND_CONSTANT_BUFFER; dev->CreateBuffer(&d, nullptr, (ID3D11Buffer**)&cb_);
