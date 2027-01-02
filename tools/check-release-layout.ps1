@@ -8,6 +8,7 @@ $required = @(
     'tools/vehicle_porter_bake.py',
     'docs/NOTICES.md', 'docs/VEHICLE_PORTER_GUIDE.md',
     'docs/VEHICLE_PORTER_NATIVE_GUIDE.md', 'docs/VEHICLE_PORTER_PHASE4_VALIDATION.md',
+    'docs/project/SUPPORTED_FEATURES.md', 'docs/project/BUILD_INSTALL.md',
     'licences/Rust-dependencies.txt', 'licences/miniz-MIT.txt', 'licences/cgltf.txt'
 )
 foreach ($relative in $required) {

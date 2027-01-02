@@ -4,15 +4,15 @@
 
 # ViceWalker
 
-Private development candidate · [Supported features](SUPPORTED_FEATURES.md) · [Installation](BUILD_INSTALL.md) · [Limitations](LIMITATIONS.md) · [Acceptance tracker](BETA_ACCEPTANCE_TRACKER.md)
+Private development candidate · [Supported features](docs/project/SUPPORTED_FEATURES.md) · [Installation](docs/project/BUILD_INSTALL.md) · [Limitations](docs/project/LIMITATIONS.md) · [Acceptance tracker](docs/project/BETA_ACCEPTANCE_TRACKER.md)
 
-[Archived engineering reports](docs/history/README.md)
+[Archived engineering reports](docs/history/README.md) · [Project guides and status](docs/project/README.md)
 
 Vehicle Porter: [Guide](docs/VEHICLE_PORTER_GUIDE.md) · [Research](docs/VEHICLE_PORTER_RESEARCH.md) · [Validation](docs/VEHICLE_PORTER_VALIDATION.md)
 
 **ViceWalker — Leonida beyond the surface.**
 
-An experimental world and asset editor by suvyy, built on [LeonidaWalker](https://github.com/Atlantic1929/LeonidaWalker). Explore the world editor, Vehicle Porter, Animation Studio and Media Center within the [documented feature scope](SUPPORTED_FEATURES.md).
+An experimental world and asset editor by suvyy, built on [LeonidaWalker](https://github.com/Atlantic1929/LeonidaWalker). Explore the world editor, Vehicle Porter, Animation Studio and Media Center within the [documented feature scope](docs/project/SUPPORTED_FEATURES.md).
 
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6)
 ![C++17](https://img.shields.io/badge/C%2B%2B-17-00599C)

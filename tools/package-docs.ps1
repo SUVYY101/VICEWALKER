@@ -17,11 +17,11 @@ function Copy-PackageFile([string]$relative) {
 }
 
 # Include the release contract and operational guides in offline packages.
-foreach ($file in 'BETA_ACCEPTANCE_TRACKER.md','SUPPORTED_FEATURES.md','BETA_SECURITY.md',
-    'LIMITATIONS.md','BUILD_INSTALL.md','CONTRIBUTING.md','CHANGELOG.md','ROADMAP.md',
-    'VALIDATION.md','LIVE_STABILITY.md','docs/history/LIVE_STRESS_REPORT.md','docs/history/PERFORMANCE_COMPARISON.md',
+foreach ($file in 'docs/project/BETA_ACCEPTANCE_TRACKER.md','docs/project/SUPPORTED_FEATURES.md','docs/project/BETA_SECURITY.md',
+    'docs/project/LIMITATIONS.md','docs/project/BUILD_INSTALL.md','CONTRIBUTING.md','CHANGELOG.md','ROADMAP.md',
+    'docs/project/VALIDATION.md','docs/project/LIVE_STABILITY.md','docs/history/LIVE_STRESS_REPORT.md','docs/history/PERFORMANCE_COMPARISON.md',
     'docs/history/SECURITY_OUTPUT_VALIDATION.md','docs/history/FINAL_MERGE_READINESS.md',
-    'BETA_PERFORMANCE.md','BETA_RELEASE_NOTES.md','FLUXER_DRAFT.md') {
+    'docs/project/BETA_PERFORMANCE.md','docs/project/BETA_RELEASE_NOTES.md','docs/project/FLUXER_DRAFT.md') {
     Copy-PackageFile $file
 }
 

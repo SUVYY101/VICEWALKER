@@ -19,7 +19,7 @@ Copy-Item -LiteralPath $nativeHelper -Destination $stage
 foreach($file in 'bone_names.tsv','hair.bin','places.bin','plants.bin','pso_names.json','ptfx_behaviour_members.tsv','rpf9_names.tsv','weathermaps.bin') {
     Copy-Item -LiteralPath (Join-Path $root "data/$file") -Destination (Join-Path $stage "data/$file")
 }
-foreach($file in 'VEHICLE_PORTER_PHASE4_RESEARCH.md','VEHICLE_PORTER_PHASE4_VALIDATION.md','VEHICLE_PORTER_PHASE4_BENCHMARK.md','VEHICLE_PORTER_NATIVE_GUIDE.md','VEHICLE_PORTER_NATIVE_RESEARCH.md','VEHICLE_PORTER_NATIVE_VALIDATION.md','VEHICLE_PORTER_PHASE2_RESEARCH.md','VEHICLE_PORTER_PHASE2_VALIDATION.md','PED_PORTER_PLAN.md','VEHICLE_PORTER_GUIDE.md','VEHICLE_PORTER_RESEARCH.md','VEHICLE_PORTER_VALIDATION.md','VEHICLE_PORTER_PROGRESS.md','CHANGELOG.md','ROADMAP.md','LIMITATIONS.md') {
+foreach($file in 'VEHICLE_PORTER_PHASE4_RESEARCH.md','VEHICLE_PORTER_PHASE4_VALIDATION.md','VEHICLE_PORTER_PHASE4_BENCHMARK.md','VEHICLE_PORTER_NATIVE_GUIDE.md','VEHICLE_PORTER_NATIVE_RESEARCH.md','VEHICLE_PORTER_NATIVE_VALIDATION.md','VEHICLE_PORTER_PHASE2_RESEARCH.md','VEHICLE_PORTER_PHASE2_VALIDATION.md','PED_PORTER_PLAN.md','VEHICLE_PORTER_GUIDE.md','VEHICLE_PORTER_RESEARCH.md','VEHICLE_PORTER_VALIDATION.md','VEHICLE_PORTER_PROGRESS.md','CHANGELOG.md','ROADMAP.md','project/LIMITATIONS.md') {
     Copy-Item -LiteralPath (Join-Path $root "docs/$file") -Destination (Join-Path $stage "docs/$file")
 }
 foreach($file in 'vehicle_porter_blender.py','vehicle_porter_bridge.py','vehicle_porter_bake.py') {
