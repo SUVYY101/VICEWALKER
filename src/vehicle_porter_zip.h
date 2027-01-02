@@ -50,7 +50,18 @@ inline fs::path selectImportModel(const std::vector<fs::path>& models) {
             auto key=lowerImportName((model.parent_path()/(model.stem().u8string()+".ytd")).lexically_normal().generic_u8string());
             if(fs::is_regular_file(model.parent_path()/(model.stem().u8string()+".ytd"))) bundles.push_back(model);
         }
-        if(bundles.size()==1) return bundles.front();
+                if(bundles.size()==1) return bundles.front();
+        // A tuned vehicle may be packaged alongside a replacement. Select
+        // only when exactly one bundle has multiple sibling tuning meshes.
+        std::vector<fs::path> tuned;
+        for(const auto& bundle:bundles) {
+            size_t siblings=0;
+            for(const auto& model:choices)
+                if(lowerImportName(model.stem().u8string()).rfind(lowerImportName(bundle.stem().u8string())+"_",0)==0 && model!=bundle &&
+                   lowerImportName(model.extension().u8string())==".yft") ++siblings;
+            if(siblings>=2) tuned.push_back(bundle);
+        }
+        if(tuned.size()==1) return tuned.front();
     }
     if(choices.size()!=1) throw std::runtime_error(
         "Expected one vehicle model (a matching base/_hi YFT pair is allowed). Select a specific file.");

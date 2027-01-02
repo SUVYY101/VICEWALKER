@@ -61,6 +61,11 @@ int main(int argc,char** argv) {
         fs::create_directory(dir/"tuning");
         auto tuning=extractVehicleZip(dir/"tuning.zip",dir/"tuning",cancel);
         check(selectImportModel(tuning).filename()=="car.yft","Tuning bundle selects unique dictionary-backed base");
+        zipFixture(dir/"mixed.zip",{"vehicle/car.yft","vehicle/car.ytd","vehicle/tuning/car_hood.yft",
+            "vehicle/tuning/car_bumper.yft","replace/other.yft","replace/other.ytd"});
+        fs::create_directory(dir/"mixed");
+        auto mixed=extractVehicleZip(dir/"mixed.zip",dir/"mixed",cancel);
+        check(selectImportModel(mixed).filename()=="car.yft","Tuning bundle beside replacement");
         zipFixture(dir/"unsafe.zip","../outside.obj"); fs::create_directory(dir/"unsafe");
         rejects([&]{extractVehicleZip(dir/"unsafe.zip",dir/"unsafe",cancel);},"ZIP traversal rejected");
         cancel=true;
