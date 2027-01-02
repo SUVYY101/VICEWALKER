@@ -1,3 +1,5 @@
+#include "safe_output.h"
+#include <sstream>
 #include "clothes_data.h"
 #include "atlas.h"
 
@@ -79,7 +81,7 @@ std::shared_ptr<Kits> Person(rpf9::Archives& a, const std::string& name) {
 }
 
 // ------------------------------------------------------------ the whole list, kept in a file
-template <class T> static void Put(std::ofstream& o, const std::vector<T>& v) { const uint64_t n = v.size(); o.write((const char*)&n, 8); o.write((const char*)v.data(), n * sizeof(T)); }
+template <class T> static void Put(std::ostream& o, const std::vector<T>& v) { const uint64_t n = v.size(); o.write((const char*)&n, 8); o.write((const char*)v.data(), n * sizeof(T)); }
 template <class T> static bool Get(std::ifstream& i, std::vector<T>& v) { uint64_t n = 0; if (!i.read((char*)&n, 8) || n > (1u << 28) / sizeof(T)) return false; v.resize((size_t)n); return n == 0 || (bool)i.read((char*)v.data(), n * sizeof(T)); }
 
 std::shared_ptr<Library> Load(rpf9::Archives& a, const world_index::Paths& p, std::atomic<int>* progress) {
@@ -137,8 +139,12 @@ std::shared_ptr<Library> Load(rpf9::Archives& a, const world_index::Paths& p, st
         }
         if (lib->all.kits.empty()) throw std::runtime_error(bad.empty() ? "no clothes in the game's files" : bad);
         for (auto& r : kits) { const std::string n = r.path.substr(strlen(KITS)); text.insert(text.end(), n.begin(), n.end()); text.push_back(0); }
-        std::error_code ec; fs::create_directories(p.cache, ec); const fs::path part = file.wstring() + L".part";
-        { std::ofstream o(part, std::ios::binary); Put(o, std::vector<char>(stamp.begin(), stamp.end())); Put(o, lib->all.kits); Put(o, lib->all.looks); Put(o, hashes); Put(o, text); o.close(); if (o) fs::rename(part, file, ec); }
+        try {
+            safe_output::directory(p.cache);
+            std::ostringstream o(std::ios::binary|std::ios::out);
+            Put(o,std::vector<char>(stamp.begin(),stamp.end())); Put(o,lib->all.kits); Put(o,lib->all.looks); Put(o,hashes); Put(o,text);
+            if(o) safe_output::write(file,o.str(),true);
+        } catch(const std::exception&) {} // Cache is optional.
     }
     size_t at = 0;
     for (uint64_t h : hashes) { const std::string s(&text[at]); at += s.size() + 1; if (s.empty()) break; lib->modelAt.emplace(h, (uint32_t)lib->models.size()); lib->models.push_back({h, s}); }

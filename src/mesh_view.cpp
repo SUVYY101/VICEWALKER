@@ -1,3 +1,6 @@
+#include "safe_output.h"
+#include <cstdio>
+#include <stdexcept>
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
@@ -389,37 +392,35 @@ void MeshView::Draw(float w, float h) {
 
 bool MeshView::SaveObj(const std::wstring& path, const std::vector<uint64_t>& exportedTextures) const {
     std::filesystem::path obj(path), mtl=obj; mtl.replace_extension(L".mtl");
-    FILE* m=_wfopen(mtl.c_str(),L"wb"); if(!m) return false;
+    std::string materialText, objectText;
+    auto emit=[](std::string& dest,const char* fmt,auto... args){int n=std::snprintf(nullptr,0,fmt,args...); if(n<0) throw std::runtime_error("Formatting failed"); std::vector<char> buf((size_t)n+1); std::snprintf(buf.data(),buf.size(),fmt,args...); dest.append(buf.data(),(size_t)n);};
     size_t material=0;
     for(const auto& p:parts_) {
         if(!p.visible) continue;
         bool textured=p.hasUV && p.diffuse && std::find(exportedTextures.begin(),exportedTextures.end(),p.diffuse)!=exportedTextures.end();
-        fprintf(m,"newmtl material_%zu\nKd %.6f %.6f %.6f\nKa 0 0 0\nKs 0 0 0\nd 1\n",
+        emit(materialText,"newmtl material_%zu\nKd %.6f %.6f %.6f\nKa 0 0 0\nKs 0 0 0\nd 1\n",
             material++,textured?1.f:p.color[0],textured?1.f:p.color[1],textured?1.f:p.color[2]);
-        if(textured) fprintf(m,"map_Kd %s\n",ObjTextureName(p.diffuse,p.exportTint).c_str());
-        fprintf(m,"\n");
+        if(textured) emit(materialText,"map_Kd %s\n",ObjTextureName(p.diffuse,p.exportTint).c_str());
+        emit(materialText,"\n");
     }
-    bool materialOk=!ferror(m); if(fclose(m)!=0) materialOk=false;
-    if(!materialOk) return false;
-    FILE* f=_wfopen(path.c_str(),L"wb"); if(!f) return false;
-    fprintf(f,"# LeonidaWalker - Z up\nmtllib %s\n",mtl.filename().u8string().c_str());
+
+    emit(objectText,"# LeonidaWalker - Z up\nmtllib %s\n",mtl.filename().u8string().c_str());
     material=0;
     size_t base = 1;
     for (auto& p : parts_) {
         if (!p.visible) continue;
         std::string name = p.name; for (auto& c : name) if (c == ' ') c = '_';
-        fprintf(f, "o %s\nusemtl material_%zu\n", name.c_str(),material++);
+        emit(objectText, "o %s\nusemtl material_%zu\n", name.c_str(),material++);
         size_t n = p.pos.size() / 3;
-        for (size_t v = 0; v < n; v++) fprintf(f, "v %.6f %.6f %.6f\n", p.pos[v * 3], p.pos[v * 3 + 1], p.pos[v * 3 + 2]);
-        for (size_t v = 0; v < n; v++) fprintf(f, "vn %.4f %.4f %.4f\n", p.nrm[v * 3], p.nrm[v * 3 + 1], p.nrm[v * 3 + 2]);
-        if (p.hasUV) for (size_t v = 0; v < n; v++) fprintf(f, "vt %.6f %.6f\n", p.uv[v * 2], 1 - p.uv[v * 2 + 1]);
+        for (size_t v = 0; v < n; v++) emit(objectText, "v %.6f %.6f %.6f\n", p.pos[v * 3], p.pos[v * 3 + 1], p.pos[v * 3 + 2]);
+        for (size_t v = 0; v < n; v++) emit(objectText, "vn %.4f %.4f %.4f\n", p.nrm[v * 3], p.nrm[v * 3 + 1], p.nrm[v * 3 + 2]);
+        if (p.hasUV) for (size_t v = 0; v < n; v++) emit(objectText, "vt %.6f %.6f\n", p.uv[v * 2], 1 - p.uv[v * 2 + 1]);
         for (size_t t = 0; t + 2 < p.idx.size(); t += 3) {
             size_t a = p.idx[t] + base, b = p.idx[t + 1] + base, c = p.idx[t + 2] + base;
-            if (p.hasUV) fprintf(f, "f %zu/%zu/%zu %zu/%zu/%zu %zu/%zu/%zu\n", a, a, a, b, b, b, c, c, c);
-            else fprintf(f, "f %zu//%zu %zu//%zu %zu//%zu\n", a, a, b, b, c, c);
+            if (p.hasUV) emit(objectText, "f %zu/%zu/%zu %zu/%zu/%zu %zu/%zu/%zu\n", a, a, a, b, b, b, c, c, c);
+            else emit(objectText, "f %zu//%zu %zu//%zu %zu//%zu\n", a, a, b, b, c, c);
         }
         base += n;
     }
-    bool ok=!ferror(f); if(fclose(f)!=0) ok=false;
-    return ok;
+    try {safe_output::write(mtl,materialText,true); safe_output::write(obj,objectText,true); return true;} catch(const std::exception&) {return false;}
 }

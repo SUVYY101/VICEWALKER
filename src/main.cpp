@@ -347,9 +347,9 @@ static std::vector<std::wstring>& RecentFolders() {
 static void RememberFolder(const std::wstring& path) {
     recent_folders::Remember(RecentFolders(),path);
     try {
-        auto file=RecentFoldersFile(); fs::create_directories(file.parent_path());
-        std::ofstream out(file,std::ios::binary|std::ios::trunc);
-        if(out) recent_folders::Write(out,RecentFolders());
+        auto file=RecentFoldersFile(); safe_output::directory(file.parent_path());
+        std::ostringstream out(std::ios::binary|std::ios::out); recent_folders::Write(out,RecentFolders());
+        if(out) safe_output::write(file,out.str(),true);
     } catch(...) {}
 }
 static void AddPaths(const std::vector<std::wstring>& paths) {

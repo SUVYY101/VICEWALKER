@@ -1,3 +1,4 @@
+#include "safe_output.h"
 #include "discord_presence.h"
 #include "json.h"
 #include "alpha_diagnostics.h"
@@ -105,10 +106,11 @@ static Preferences Load(const std::filesystem::path& file) {
     return p;
 }
 static void Save(const std::filesystem::path& file,const Preferences& p) {
-    std::ofstream out(file,std::ios::trunc);
+    std::ostringstream out;
     out<<"enabled "<<p.enabled<<"\nworkspace "<<p.workspace<<"\nasset "<<p.asset
        <<"\nversion "<<p.version<<"\ntimer "<<p.timer<<"\nlinks "<<p.links<<"\nicons "<<p.workspaceIcons
        <<"\napplication_id "<<(ValidId(p.applicationId)?p.applicationId:"unset")<<"\n";
+    try {safe_output::directory(file.parent_path()); safe_output::write(file,out.str(),true);} catch(const std::exception&) {}
 }
 // Discord RPC framing uses little-endian uint32 opcode and length. All I/O is
 // confined to the worker and bounded so shutdown cannot wait on Discord.

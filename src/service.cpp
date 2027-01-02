@@ -1,3 +1,4 @@
+#include "safe_output.h"
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
@@ -71,7 +72,7 @@ Reply Service::Answer(const std::string& cmd, const J& a) {
     else if (cmd == "open_path") { const std::string p = a["path"].str(); std::string q = p; while (!q.empty() && q.back() == '/') q.pop_back(); r.head = Obj({{"row", Row(Last(q), meshes_->files().Find(p, names()))}}); }
     else if (cmd == "types") { J t = Obj(); for (auto& id : a["nodes"].arr) { std::string s; try { s = Type(Node(id)); } catch (std::exception&) { s = "unreadable"; } t.obj.push_back({std::to_string(id.i64()), Str(s)}); } r.head = Obj({{"types", t}}); }
     else if (cmd == "media_bytes") { const Place p=Node(a["node"]); if(!p.member || p.e.decoded>512ull*1024*1024) throw std::runtime_error("Media member unavailable or exceeds 512 MiB"); const Bytes d=Data(a["node"],p); r.bin.assign(d->begin(),d->end()); }
-    else if (cmd == "extract") { const Place p = Node(a["node"]); const Bytes d = Data(a["node"], p); std::ofstream f(fs::u8path(a["out"].str()), std::ios::binary); f.write((const char*)d->data(), (std::streamsize)d->size()); f.close(); if (!f) throw std::runtime_error("could not write the file"); r.head = Obj({{"written", Num((double)d->size())}}); }
+    else if (cmd == "extract") { const Place p = Node(a["node"]); const Bytes d = Data(a["node"], p); safe_output::write(fs::u8path(a["out"].str()),d->data(),d->size(),true); r.head = Obj({{"written", Num((double)d->size())}}); }
     else throw std::runtime_error("unknown question " + cmd);
     r.ok = true; return r;
 }

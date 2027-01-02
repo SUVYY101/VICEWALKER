@@ -363,7 +363,7 @@ void LoadSettings() {
 }
 void SaveSettings() {
     auto& b = S.cfg.b;
-    std::ofstream f{fs::path(S.cfg.file)};
+    std::ostringstream f;
     f << "# LeonidaWalker - settings\n";
     f << "names=" << Utf8(b.lists) << "\ngame=" << Utf8(b.game)
       << "\nexe=" << Utf8(b.exe) << "\nkeybank=" << Utf8(b.keybank) << "\ncrypt_cfg=" << Utf8(b.cryptCfg) << "\n";
@@ -375,6 +375,7 @@ void SaveSettings() {
     int flags=(g.ambientOcclusion?1:0)|(g.clouds?2:0)|(g.fog?4:0)|(g.bloomEnabled?8:0)|(S.world.rtShadows?16:0);
     f << "world_graphics=" << S.cfg.graphicsPreset << ' ' << g.scale << ' ' << g.exposure << ' '
       << g.temperature << ' ' << g.bloom << ' ' << g.anisotropy << ' ' << g.aoQuality << ' ' << flags << " " << g.aoRadius << " " << g.sharpness << " " << g.contrast << " " << g.saturation << " " << g.fov << "\n";
+    try {safe_output::write(fs::path(S.cfg.file),f.str(),true);} catch(const std::exception& e) {S.status=e.what();}
 }
 void CopyField(char* dst, const std::wstring& v) { strncpy_s(dst, 512, Utf8(v).c_str(), _TRUNCATE); }
 

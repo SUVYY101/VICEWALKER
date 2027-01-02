@@ -1202,13 +1202,9 @@ void OpenPictures() {
     if (P.opened) return; P.opened = true; namespace fs = std::filesystem; const fs::path path = fs::path(A.paths.cache) / "clothes_pictures.bin"; P.file = path.wstring(); std::error_code ec;
     std::string stamp = "clothes pictures 9 " + world_index::Stamp(A.paths); stamp.resize(256); uint64_t at = 256; const uint64_t size = fs::exists(path, ec) ? fs::file_size(path, ec) : 0; bool good = false;
     if (size >= 256) { std::ifstream in(path, std::ios::binary); std::string s(256, 0); in.read(s.data(), 256); good = in && s == stamp; Record r; while (good && at + sizeof r <= size) { in.seekg(at); in.read((char*)&r, sizeof r); if (!in || r.mark != kMark || at + sizeof r + r.size > size) break; P.kept[r.key] = {at + sizeof r, r.size}; at += sizeof r + r.size; } }
-    if (!good) { std::ofstream o(path, std::ios::binary | std::ios::trunc); o.write(stamp.data(), 256); } else if (at < size) fs::resize_file(path, at, ec);        // the last one was not written to its end
+    // Existing cache may be read. Persistent append and truncation are disabled.
 }
-void Keep(uint64_t key, const std::vector<uint8_t>& jpeg) {
-    std::ofstream o(P.file, std::ios::binary | std::ios::app); o.seekp(0, std::ios::end); const uint64_t at = (uint64_t)o.tellp(); const Record r = {kMark, (uint32_t)jpeg.size(), key};
-    o.write((const char*)&r, sizeof r); o.write((const char*)jpeg.data(), jpeg.size()); o.flush(); if (o) P.kept[key] = {at + sizeof r, r.size};
-}
-// the side a thing is looked at from
+void Keep(uint64_t, const std::vector<uint8_t>&) {}
 View Looking(const Piece& p) {
     float yaw = -1.2f, pitch = 0.08f; const uint32_t c = p.category;
     if (p.place == Shoes) yaw = -0.45f, pitch = 0.3f; else if (p.place == Hat) yaw = -1.0f, pitch = 0.15f; else if (p.place == Wrist) yaw = -1.1f, pitch = 0.3f; else if (p.place == Ears) yaw = -0.35f; else if (c == 0x36F78B53 || c == 0xA0D27180) yaw = 1.95f, pitch = 0.1f; else if (c == HAIR) yaw = -0.9f;

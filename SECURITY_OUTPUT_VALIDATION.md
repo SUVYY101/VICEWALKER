@@ -7,3 +7,9 @@ The new safe_output_tests suite exercises unsafe names, existing-file refusal, r
 Project, model, texture, screenshot, animation, media and cache output paths were migrated where identified. External Blender conversion/baking and streaming MP4 export are disabled pending a confined output protocol. External archive cache regeneration is disabled when a matching prebuilt cache is unavailable. Existing matching caches remain readable. Native archive writing remains disabled.
 
 Residual risk: not every diagnostic/test-only environment-variable output has been migrated. Multi-file glTF export publishes individual files, so interruption can leave a partial set. Low disk and access-denied errors are surfaced by the output API but were not exhaustively fault-injected. Windows symlink tests depend on privileges. Portable output fails closed. Further adversarial concurrent mutation tests and external process confinement are required before claiming comprehensive output security.
+
+Additional audit pass
+- OBJ/MTL export, service extraction, recent folders, application settings and Discord preferences now use the shared output API.
+- Clothes metadata cache uses atomic output. Persistent clothing thumbnail append/truncation is disabled pending a bounded safe append protocol. Existing cached thumbnails remain readable and live previews remain available.
+- Diagnostic environment-variable writers and developer command-line utilities remain outside the completed migration. These need a dedicated follow-up audit.
+- The independent junction probe rejected a redirected directory and created no file at the target.
