@@ -31,7 +31,7 @@ foreach ($f in 'ViceWalker.exe','vicewalker-vehicle-native.exe') {
 }
 $unicorn = Join-Path $build 'unicorn.dll'
 if (Test-Path -LiteralPath $unicorn -PathType Leaf) { Copy-Item -LiteralPath $unicorn -Destination $stage }
-Copy-Item -LiteralPath (Join-Path $root 'LICENSE'),(Join-Path $root 'V1_PRODUCTION_TRACKER.md') -Destination $stage
+Copy-Item -LiteralPath (Join-Path $root 'LICENSE') -Destination $stage
 Copy-Item -LiteralPath (Join-Path $root 'data') -Destination $stage -Recurse
 [IO.Directory]::CreateDirectory((Join-Path $stage 'tools')) | Out-Null
 foreach ($f in 'vehicle_porter_blender.py','vehicle_porter_bridge.py','vehicle_porter_bake.py') {
@@ -46,7 +46,7 @@ Source revision: $revision
 
 This is **not** a v1.0 RC or final release. The application retains its alpha
 version. Extract the whole folder and run ViceWalker.exe. See the
-[production tracker](V1_PRODUCTION_TRACKER.md) and
+[production tracker](docs/history/V1_PRODUCTION_TRACKER.md) and
 [supported scope](docs/V1_SUPPORTED_SCOPE.md) before testing.
 
 The included Vehicle Porter source importer handles supported, authorized GTA V

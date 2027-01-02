@@ -72,11 +72,11 @@ Public main is the merge base. The branch was zero commits behind and eight ahea
 
 These are actual application backbuffer captures, 1920 × 1080, collected locally. They are private review evidence and should be checked for redistribution rights before any publication.
 
-- [Public main default texture workspace](review-evidence/public-main-default.png)
-- [Candidate default texture workspace](review-evidence/candidate-default.png)
-- [Packaged candidate Media workspace](review-evidence/candidate-media.png)
-- [Packaged candidate Animation workspace](review-evidence/candidate-animation.png)
-- [Candidate BMW source and converted preview](review-evidence/candidate-porter-loaded.png)
+- [Public main default texture workspace](../../review-evidence/public-main-default.png)
+- [Candidate default texture workspace](../../review-evidence/candidate-default.png)
+- [Packaged candidate Media workspace](../../review-evidence/candidate-media.png)
+- [Packaged candidate Animation workspace](../../review-evidence/candidate-animation.png)
+- [Candidate BMW source and converted preview](../../review-evidence/candidate-porter-loaded.png)
 
 The default views are a matched startup comparison. The BMW image compares two candidate views using the same scene settings. It does not compare against the source application's renderer. No matched world lighting screenshot was obtained.
 

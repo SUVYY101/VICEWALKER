@@ -29,7 +29,7 @@ The separately supplied archive reader is absent from this checkout. Cached data
 
 ## Further reading
 
-See [the roadmap](ROADMAP.md), [limitations](LIMITATIONS.md), and [project progress](../PROJECT_2027_PROGRESS.md).
+See [the roadmap](ROADMAP.md), [limitations](LIMITATIONS.md), and [project progress](history/PROJECT_2027_PROGRESS.md).
 
 Report reproducible issues through [GitHub Issues](https://github.com/SUVYY101/VICEWALKER/issues).
 

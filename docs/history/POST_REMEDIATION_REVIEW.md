@@ -21,11 +21,11 @@ No public merge, push, publication or stable executable replacement occurred.
 
 Windows Release built successfully. Packaging reran **28/28** tests and passed layout/helper checks. The final ZIP SHA-256 is `7E88FE6D5A8F1B46F4AA65F73AB5814CD89A5EEC68761BD35B570DAAFD4831C4`.
 
-The 60-minute automated soak ran 256 complete CTest iterations with zero failures and 26 real BMW project round trips at ten-iteration intervals. The round trip covered 195 high, 166 medium, 143 low and 129 very-low surfaces. [Samples](review-evidence/soak-samples.csv) and [summary](review-evidence/soak-summary.txt) record the run. Private bytes and working set in the CSV refer to the PowerShell harness, not the application. The final ZIP-selection heuristic and test were added after the soak; the full suite and real ZIP selection were rerun afterward.
+The 60-minute automated soak ran 256 complete CTest iterations with zero failures and 26 real BMW project round trips at ten-iteration intervals. The round trip covered 195 high, 166 medium, 143 low and 129 very-low surfaces. [Samples](../../review-evidence/soak-samples.csv) and [summary](../../review-evidence/soak-summary.txt) record the run. Private bytes and working set in the CSV refer to the PowerShell harness, not the application. The final ZIP-selection heuristic and test were added after the soak; the full suite and real ZIP selection were rerun afterward.
 
 This was an automated regression and serialization soak. GPU/VRAM, frame times, device removal, Windows crash events and continuous interactive workspace switching were not instrumented. No hour-long full-application stability claim is made.
 
-[Startup capture](review-evidence/remediated-startup.png) is from the packaged candidate. Earlier [baseline](review-evidence/public-main-default.png) and [BMW preview](review-evidence/candidate-porter-loaded.png) captures remain available. Matched 1440p/4K world and workspace captures remain outstanding.
+[Startup capture](../../review-evidence/remediated-startup.png) is from the packaged candidate. Earlier [baseline](../../review-evidence/public-main-default.png) and [BMW preview](../../review-evidence/candidate-porter-loaded.png) captures remain available. Matched 1440p/4K world and workspace captures remain outstanding.
 
 ## Integration
 

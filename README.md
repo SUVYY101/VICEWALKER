@@ -6,6 +6,8 @@
 
 Private development candidate · [Supported features](SUPPORTED_FEATURES.md) · [Installation](BUILD_INSTALL.md) · [Limitations](LIMITATIONS.md) · [Acceptance tracker](BETA_ACCEPTANCE_TRACKER.md)
 
+[Archived engineering reports](docs/history/README.md)
+
 Vehicle Porter: [Guide](docs/VEHICLE_PORTER_GUIDE.md) · [Research](docs/VEHICLE_PORTER_RESEARCH.md) · [Validation](docs/VEHICLE_PORTER_VALIDATION.md)
 
 **ViceWalker — Leonida beyond the surface.**

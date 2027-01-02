@@ -31,7 +31,7 @@ foreach ($f in 'ViceWalker.exe','vicewalker-vehicle-native.exe') {
 }
 $unicorn = Join-Path $build 'unicorn.dll'
 if (Test-Path -LiteralPath $unicorn -PathType Leaf) { Copy-Item -LiteralPath $unicorn -Destination $stage }
-Copy-Item -LiteralPath (Join-Path $root 'LICENSE'),(Join-Path $root 'V1_PRODUCTION_TRACKER.md') -Destination $stage
+Copy-Item -LiteralPath (Join-Path $root 'LICENSE'),(Join-Path $root 'docs/history/V1_PRODUCTION_TRACKER.md') -Destination $stage
 Copy-Item -LiteralPath (Join-Path $root 'data') -Destination $stage -Recurse
 [IO.Directory]::CreateDirectory((Join-Path $stage 'tools')) | Out-Null
 foreach ($f in 'vehicle_porter_blender.py','vehicle_porter_bridge.py','vehicle_porter_bake.py') {
@@ -42,7 +42,7 @@ foreach ($f in 'vehicle_porter_blender.py','vehicle_porter_bridge.py','vehicle_p
 $reportDir=Join-Path $stage 'docs/responsiveness'
 [IO.Directory]::CreateDirectory($reportDir) | Out-Null
 foreach($f in 'RESPONSIVENESS_TRACKER.md','CORE_INFRASTRUCTURE_REVIEW.md','PERFORMANCE_COMPARISON.md','LIVE_STRESS_REPORT.md','SECURITY_OUTPUT_VALIDATION.md','FINAL_MERGE_READINESS.md') {
-    Copy-Item -LiteralPath (Join-Path $root $f) -Destination $reportDir
+    Copy-Item -LiteralPath (Join-Path $root "docs/history/$f") -Destination $reportDir
 }
 $evidenceParent=Join-Path $reportDir 'review-evidence'
 [IO.Directory]::CreateDirectory($evidenceParent) | Out-Null

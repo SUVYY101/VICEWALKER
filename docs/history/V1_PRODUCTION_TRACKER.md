@@ -47,7 +47,7 @@ No release number changes until the mandatory gates pass.
 - Package checks inspect required runtime/docs/licenses and invoke the helper without game assets. Packaging of native source import is not enabling native resource writing.
 - Public CI now proposes Linux portable tests, not a completed native Linux port.
 
-See [validation evidence](docs/V1_VALIDATION.md) for quantitative results and local evidence locations.
+See [validation evidence](../V1_VALIDATION.md) for quantitative results and local evidence locations.
 
 ## Mandatory gates
 
