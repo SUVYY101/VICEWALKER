@@ -1560,7 +1560,7 @@ static void DrawFrame() {
             ImGui::EndMenu();
         }
         if (ImGui::BeginMenu("Tools")) {
-            if (ImGui::MenuItem("Jobs")) background_jobs_ui::visible()=true;
+            if (ImGui::MenuItem("Jobs")) background_jobs_ui::open();
             if (ImGui::MenuItem("Vehicle Porter Studio")) OpenVehiclePorter();
             if (ImGui::MenuItem("Command palette", "Ctrl+Shift+P")) g_commandPalette = true;
             if(ImGui::MenuItem("Texture Inspector")) RunCommand(commands::Id::Textures);
@@ -1918,7 +1918,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
             while (std::getline(f, l)) if (size_t bar = l.find(L'|'); bar != std::wstring::npos) shots.push_back({l.substr(0, bar), l.substr(bar + 1)});
         }
         else if (a == L"--capture-while-loading") captureWhileLoading=true;
-        else if (a == L"--jobs") background_jobs_ui::visible()=true;
+        else if (a == L"--jobs") background_jobs_ui::open();
         else if (a == L"--frames" && i + 1 < argc) captureFrames = _wtoi(argv[++i]);
         else if (a == L"--find") argFind = true;
         else if (a == L"--dx11") argDx11 = true;

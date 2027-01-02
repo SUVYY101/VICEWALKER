@@ -3,6 +3,8 @@
 #include "imgui.h"
 namespace background_jobs_ui {
 inline bool& visible() {static bool open=false; return open;}
+inline bool& focus_requested() {static bool focus=false; return focus;}
+inline void open() {visible()=true; focus_requested()=true;}
 inline const char* label(background_jobs::State s) {
     using S=background_jobs::State;
     switch(s) {case S::Queued:return "Queued";case S::Running:return "Running";case S::Cancelling:return "Cancelling";
@@ -11,6 +13,8 @@ inline const char* label(background_jobs::State s) {
 }
 inline void draw() {
     if(!visible()) return;
+    if(focus_requested()) { ImGui::SetNextWindowFocus(); focus_requested()=false; }
+    ImGui::SetNextWindowSize(ImVec2(420,260),ImGuiCond_FirstUseEver);
     if(ImGui::Begin("Jobs",&visible())) {
         auto rows=background_jobs::instance().rows();
         if(rows.empty()) ImGui::TextUnformatted("No jobs submitted.");
