@@ -2039,8 +2039,9 @@ const UINT kStride = 64;     // model vertex: position, normal, uv, RGBA8 blend 
 const size_t kVF = kStride / 4;
 } // namespace
 
-void WorldView::Init(ID3D11Device* dev, ID3D11DeviceContext* ctx) {
-    stage_trace::Scope timing("ui_world_view_init");
+void WorldView::Init(ID3D11Device* dev, ID3D11DeviceContext* ctx, bool serialShaders) {
+    serialShaders_=serialShaders;
+    stage_trace::Scope timing("world_view_init");
     dev_ = dev; ctx_ = ctx;
     UINT q = 0;
     if (FAILED(dev_->CheckMultisampleQualityLevels(DXGI_FORMAT_R8G8B8A8_UNORM, 4, &q)) || q == 0) samples_ = 1;
@@ -2087,10 +2088,10 @@ bool WorldView::CreatePipeline() {
     workspace_loading::Stage(15);
     {   // a version for each common kind of part: on threads, as the first start compiles them
         static const bool one = getenv("TTPF_ONE_SHADER") != nullptr;      // testing aid
-        ID3DBlob* made[10] = {}; std::vector<std::thread> t;
-        for (int k = 1; k <= 4 && !one; k++) for (int solid = 0; solid < 2; solid++) t.emplace_back([&, k, solid] {
+        ID3DBlob* made[10] = {}; std::vector<std::thread> t; auto run=[&](auto fn){if(serialShaders_) fn(); else t.emplace_back(fn);};
+        for (int k = 1; k <= 4 && !one; k++) for (int solid = 0; solid < 2; solid++) run([&, k, solid] {
             Compile((std::string("#define KIND ") + char('0' + k) + "\n#define SOLID " + char('0' + solid) + "\n" + kHlsl).c_str(), "ps", "ps_4_1", &made[k * 2 + solid]); });
-        if (!one) t.emplace_back([&] { Compile((std::string("#define KIND 1\n#define SOLID 0\n") + kHlsl + kFoliageHlsl).c_str(), "psf", "ps_4_1", &made[0]); });
+        if (!one) run([&] { Compile((std::string("#define KIND 1\n#define SOLID 0\n") + kHlsl + kFoliageHlsl).c_str(), "psf", "ps_4_1", &made[0]); });
         for (auto& x : t) x.join();
         for (int k = 0; k < 10; k++) if (made[k]) {
             dev_->CreatePixelShader(made[k]->GetBufferPointer(), made[k]->GetBufferSize(), nullptr, (ID3D11PixelShader**)&kindPs_[k]);
@@ -2099,8 +2100,8 @@ bool WorldView::CreatePipeline() {
     }
     workspace_loading::Stage(30);
     {   // the same with a room behind the glass
-        ID3DBlob* made[4] = {}; std::vector<std::thread> t;
-        for (int k = 0; k < 4; k++) t.emplace_back([&, k] { Compile((std::string("#define ROOM 1\n#define SOLID 0\n#define KIND ") + char(k < 3 ? '0' + k : '0') + "\n" + kHlsl).c_str(), k < 3 ? "ps" : "vs", k < 3 ? "ps_5_0" : "vs_5_0", &made[k]); });
+        ID3DBlob* made[4] = {}; std::vector<std::thread> t; auto run=[&](auto fn){if(serialShaders_) fn(); else t.emplace_back(fn);};
+        for (int k = 0; k < 4; k++) run([&, k] { Compile((std::string("#define ROOM 1\n#define SOLID 0\n#define KIND ") + char(k < 3 ? '0' + k : '0') + "\n" + kHlsl).c_str(), k < 3 ? "ps" : "vs", k < 3 ? "ps_5_0" : "vs_5_0", &made[k]); });
         for (auto& x : t) x.join();
         for (int k = 0; k < 3; k++) if (made[k]) { dev_->CreatePixelShader(made[k]->GetBufferPointer(), made[k]->GetBufferSize(), nullptr, (ID3D11PixelShader**)&roomPs_[k]); made[k]->Release(); }
         if (made[3]) {

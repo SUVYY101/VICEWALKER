@@ -199,7 +199,7 @@ std::unique_ptr<PackedMesh> PackMesh(ID3D11Device* dev, std::vector<WorldPart>& 
 class WorldView {
 public:
     static constexpr float ViewportFov=1.0f;
-    void Init(ID3D11Device* dev, ID3D11DeviceContext* ctx);
+    void Init(ID3D11Device* dev, ID3D11DeviceContext* ctx, bool serialShaders=false);
     void Shutdown();
     void Adopt(WorldView& built);        // takes the world set in another view (built on a thread), keeping this one's device
     // src: one per entity. Entity numbers go on after them with the instances
@@ -417,6 +417,7 @@ private:
     void EnsureTarget(int w, int h);
     void Release();
     bool CreatePipeline();
+    bool serialShaders_=false;
     void Evict();
 public:
     std::string Memory() const;              // testing aid: what its larger parts hold, MB

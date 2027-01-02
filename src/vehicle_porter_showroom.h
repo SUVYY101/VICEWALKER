@@ -16,7 +16,9 @@ struct Prepared {
 };
 struct Preview {
     std::future<Prepared> preparation; std::shared_ptr<background_jobs::Job> task; uint64_t preparing=0; std::string error;
-    std::unique_ptr<WorldView> view, sourceView;
+    std::shared_ptr<WorldView> view, sourceView;
+    std::future<std::shared_ptr<WorldView>> viewInit, sourceInit;
+    std::string initError;
     uint64_t installed=0, pending=0;
     double changed=0;
     bool framed=false, compare=true, wire=false, pivots=false, skeleton=false, collision=false;
@@ -24,8 +26,10 @@ struct Preview {
     void shutdown() {
         background_jobs::instance().cancel(task);
         if(preparation.valid()) preparation.wait();
-        if(view) { view->Shutdown(); view.reset(); }
-        if(sourceView) {sourceView->Shutdown(); sourceView.reset();}
+        auto drain=[](auto& f) { if(f.valid()) {try {auto v=f.get();} catch(...) {}} };
+        drain(viewInit); drain(sourceInit);
+        view.reset(); sourceView.reset(); initError.clear();
+
         installed=pending=0; framed=false;
     }
 };
@@ -183,19 +187,50 @@ inline void draw(std::shared_ptr<porter::Project> owner,uint64_t generation,ID3D
     if(!s.captureStatus.empty()) ImGui::TextUnformatted(s.captureStatus.c_str());
     ImGui::TextUnformatted(s.compare?"Original (left) / Converted (right)":"Converted preview");
     if(!dev || !ctx) return;
-    if(!s.view) {
-        s.view=std::make_unique<WorldView>(); s.view->Init(dev,ctx);
-        s.view->orbit=true; s.view->allowRt=false; s.view->rtShadows=false;
-        s.view->water=false; s.view->showroom.enabled=true; s.view->showroom.floor=false; s.view->showroom.floorReflection=false;
+    auto startView=[&](bool source) {
+        // Init creates device resources without submitting immediate-context commands.
+        dev->AddRef(); ctx->AddRef();
+        auto device=std::shared_ptr<ID3D11Device>(dev,[](auto* p){p->Release();});
+        auto context=std::shared_ptr<ID3D11DeviceContext>(ctx,[](auto* p){p->Release();});
+        auto ticket=background_jobs::instance().submit(source?"porter-source-view-init":"porter-view-init",
+            "Initialize showroom renderer",2,32ull<<20,
+            [device,context](background_jobs::Context& job) {
+                job.stage("Creating showroom shaders");
+                auto view=std::shared_ptr<WorldView>(new WorldView(),[](WorldView* v){v->Shutdown(); delete v;});
+                view->Init(device.get(),context.get(),true);
+                view->orbit=true; view->allowRt=false; view->rtShadows=false;
+                view->water=false; view->showroom.enabled=true; view->showroom.floor=false;
+                view->showroom.floorReflection=false;
+                return view;
+            });
+        return std::move(ticket.result);
+    };
+    auto collect=[&](auto& future,auto& target,bool source) {
+        if(future.valid() && future.wait_for(std::chrono::seconds(0))==std::future_status::ready) {
+            try {
+                auto ready=future.get();
+                if(!source || s.compare) {
+                    target=std::move(ready);
+                    if(source) {target->cameraLocked=true; s.installed=0;}
+                }
+            } catch(const std::exception& e) {s.initError=e.what();}
+        }
+    };
+    collect(s.viewInit,s.view,false); collect(s.sourceInit,s.sourceView,true);
+    if(!s.compare && s.sourceView) s.sourceView.reset();
+    if(!s.initError.empty()) {
+        ImGui::TextWrapped("Showroom initialization failed: %s",s.initError.c_str());
+        if(ImGui::SmallButton("Retry initialization")) s.initError.clear();
+        return;
     }
-    if(s.compare && !s.sourceView) {
-        s.sourceView=std::make_unique<WorldView>(); s.sourceView->Init(dev,ctx);
-        s.sourceView->orbit=true; s.sourceView->allowRt=false; s.sourceView->rtShadows=false;
-        s.sourceView->water=false; s.sourceView->showroom.enabled=true;
-        s.sourceView->showroom.floor=false; s.sourceView->cameraLocked=true;
-        s.installed=0;
+    try {
+        if(!s.view && !s.viewInit.valid()) s.viewInit=startView(false);
+        if(s.compare && s.view && !s.sourceView && !s.sourceInit.valid()) s.sourceInit=startView(true);
+    } catch(const std::exception& e) {s.initError=e.what(); return;}
+    if(!s.view || (s.compare && !s.sourceView)) {
+        ImGui::TextUnformatted("Initializing showroom renderer...");
+        return;
     }
-    if(!s.compare && s.sourceView) {s.sourceView->Shutdown(); s.sourceView.reset();}
     if(ImGui::CollapsingHeader("Showroom lighting")) {
         ImGui::SliderFloat("Exposure",&s.view->showroom.exposure,-4,4);
         ImGui::SliderFloat("Light intensity",&s.view->showroom.intensity,.1f,4);
