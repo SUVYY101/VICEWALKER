@@ -1244,6 +1244,21 @@ PO projectps(VO i) {
     float3 h=v+float3(.45,.3,.84); h/=max(length(h),1e-5);
     float spec=pow(saturate(dot(n,h)),lerp(80,4,rough))*(1-rough*.7);
     light+=lerp(float3(.04,.04,.04),base.rgb,metal)*spec;
+    // Use the showroom environment for imported project materials.
+    if(Studio() && showK.x>0 && showK.x!=4) {
+        float3 v=normalize(cam.xyz-i.w);
+        if(dot(n,v)<0) n=-n;
+        float3 sunDir=SunDir(), halfDir=normalize(v+sunDir);
+        float nv=max(dot(n,v),1e-3), nl=saturate(dot(n,sunDir));
+        float nh=saturate(dot(n,halfDir)), vh=saturate(dot(v,halfDir));
+        float3 f0=lerp(float3(.04,.04,.04),base.rgb,metal);
+        float3 fres=f0+(1-f0)*pow(1-vh,5);
+        float visibility=ShowVisibility(i.w,n);
+        float3 diffuse=base.rgb*(1-metal)*(Amb(n)+SunL()*nl*visibility);
+        float3 reflected=Around(reflect(-v,n),rough,0)*ShowFresnel(f0,rough,nv);
+        float3 direct=fres*Glint(rough,nh,nl,nv,vh)*nl*SunL()*visibility;
+        light=ShowTone((diffuse+reflected)*ShowAO(i.p.xyz)+direct);
+    }
     PO o; o.c=float4(pow(max(light,0),1/2.2),tdOn==2?saturate(base.a):1);
     o.d=o.a=o.n=0; return o;
 }

@@ -22,6 +22,7 @@ copy /y "%BUILD_DIR%\ViceWalker.exe" "%~dp0ViceWalker.exe" >nul || (
   echo The new build is in %BUILD_DIR%\ViceWalker.exe
   exit /b 1
 )
+copy /y "%BUILD_DIR%\vicewalker-vehicle-native.exe" "%~dp0vicewalker-vehicle-native.exe" >nul || exit /b 1
 if exist "%BUILD_DIR%\unicorn.dll" copy /y "%BUILD_DIR%\unicorn.dll" "%~dp0unicorn.dll" >nul
 echo.
 echo Done: %~dp0ViceWalker.exe

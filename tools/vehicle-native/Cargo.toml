@@ -1,0 +1,9 @@
+[package]
+name = "vicewalker-vehicle-native"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+rage-formats = { git = "https://github.com/VIRUXE/rage-formats", rev = "b8d555396f1f12603c48eaf571e0503913517f2f", default-features = false }
+serde_json = "1"
+png = "0.17"

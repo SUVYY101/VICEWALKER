@@ -223,6 +223,22 @@ add_custom_command(OUTPUT "${VW_MEDIA_LIB}"
   VERBATIM)
 add_custom_target(vw_media_build DEPENDS "${VW_MEDIA_LIB}")
 add_dependencies(LeonidaWalker vw_media_build)
+# Isolated read-only GTA V YFT/YTD conversion helper.
+set(VW_NATIVE_TARGET "${CMAKE_BINARY_DIR}/vehicle-native-cargo")
+set(VW_NATIVE_EXE "${CMAKE_BINARY_DIR}/vicewalker-vehicle-native.exe")
+file(GLOB_RECURSE VW_NATIVE_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/tools/vehicle-native/src/*.rs")
+add_custom_command(OUTPUT "${VW_NATIVE_EXE}"
+  COMMAND "${VW_CARGO}" build --release --locked --manifest-path "${CMAKE_SOURCE_DIR}/tools/vehicle-native/Cargo.toml" --target-dir "${VW_NATIVE_TARGET}"
+  COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${VW_NATIVE_TARGET}/release/vicewalker-vehicle-native.exe" "${VW_NATIVE_EXE}"
+  DEPENDS tools/vehicle-native/Cargo.toml tools/vehicle-native/Cargo.lock ${VW_NATIVE_SOURCES}
+  VERBATIM)
+add_custom_target(vw_native_build DEPENDS "${VW_NATIVE_EXE}")
+add_dependencies(LeonidaWalker vw_native_build)
+if(BUILD_TESTING)
+  add_test(NAME vehicle_native_tests COMMAND "${VW_CARGO}" test --release --locked
+    --manifest-path "${CMAKE_SOURCE_DIR}/tools/vehicle-native/Cargo.toml" --target-dir "${VW_NATIVE_TARGET}")
+endif()
+
 target_link_libraries(LeonidaWalker PRIVATE "${VW_MEDIA_LIB}" winmm)
 if(BUILD_TESTING)
   add_test(NAME media_decoder_tests COMMAND "${CMAKE_COMMAND}" -E env "CARGO_TARGET_DIR=${VW_MEDIA_TARGET}"

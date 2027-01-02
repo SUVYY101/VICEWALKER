@@ -1,6 +1,7 @@
 #pragma once
 #include "vehicle_porter.h"
 #include "vehicle_porter_analysis.h"
+#include "vehicle_porter_rig.h"
 #include "vehicle_porter_zip.h"
 #include "vehicle_porter_showroom.h"
 #include "imgui.h"
@@ -12,7 +13,7 @@
 namespace porter_ui {
 struct Edit {
     std::vector<porter::Component> components; std::vector<editor::AssetPart> materials;
-    std::string name,notes; int profile,axis; porter::Vec low,high,center; bool collision;
+    std::string name,notes; porter::Vec fitScale; int profile,axis; porter::Vec low,high,center; bool collision;
 };
 struct Raster {
     ID3D11Texture2D* texture=nullptr;
@@ -32,28 +33,30 @@ struct State {
     Raster raster[2];
     float yaw=.65f,pitch=.38f,zoom=1;
     int selected=0;
+    std::vector<porter_analysis::Reference> references; int referenceIndex=-1;
     std::optional<porter::Project> project;
     std::vector<Edit> undo,redo;
-    std::future<porter::Project> job;
+    std::future<porter::Project> job, lodJob; std::optional<porter::Project> lodPreview; int lodIndex=0, requestedLod=0; uint64_t lodGeneration=0;
     std::future<std::string> bakeJob;
     std::atomic_bool cancelled{false};
     std::filesystem::path blender;
     std::filesystem::path lastExtracted;
     std::vector<std::filesystem::path> temporary;
     std::vector<std::string> validation;
-    std::string status="Open an authorized OBJ, glTF or GLB model.";
+    std::string status="Open an authorized YFT, OBJ, glTF or GLB model.";
     ~State() {
         cancelled=true;
         if(job.valid()) job.wait();
+        if(lodJob.valid()) lodJob.wait();
         if(bakeJob.valid()) bakeJob.wait();
         for(auto& path:temporary) {std::error_code ec; std::filesystem::remove_all(path,ec);}
     }
 };
 inline State& state() { static State s; return s; }
-inline Edit snapshot(const porter::Project& p) { return {p.components,p.materials,p.name,p.notes,p.profile,p.longitudinalAxis,p.collisionLow,p.collisionHigh,p.centerOfMass,p.collisionEnabled}; }
+inline Edit snapshot(const porter::Project& p) { return {p.components,p.materials,p.name,p.notes,p.fitScale,p.profile,p.longitudinalAxis,p.collisionLow,p.collisionHigh,p.centerOfMass,p.collisionEnabled}; }
 inline void restore(porter::Project& p,Edit e) {
     p.components=std::move(e.components); p.materials=std::move(e.materials); p.name=std::move(e.name); p.notes=std::move(e.notes);
-    p.profile=e.profile; p.longitudinalAxis=e.axis; p.collisionLow=e.low; p.collisionHigh=e.high; p.centerOfMass=e.center; p.collisionEnabled=e.collision;
+    p.fitScale=e.fitScale; p.profile=e.profile; p.longitudinalAxis=e.axis; p.collisionLow=e.low; p.collisionHigh=e.high; p.centerOfMass=e.center; p.collisionEnabled=e.collision;
 }
 inline void checkpoint(State& s) {
     if(!s.project) return;
@@ -61,6 +64,32 @@ inline void checkpoint(State& s) {
     s.undo.push_back(snapshot(*s.project)); s.redo.clear();
 }
 inline std::wstring quoted(const std::filesystem::path& p) { return L"\"" + p.wstring() + L"\""; }
+inline void nativeConvert(const std::filesystem::path& source,const std::filesystem::path& output,std::atomic_bool& cancel) {
+    wchar_t exe[32768]={}; GetModuleFileNameW(nullptr,exe,32768);
+    auto helper=std::filesystem::path(exe).parent_path()/L"vicewalker-vehicle-native.exe";
+    if(!std::filesystem::is_regular_file(helper)) throw std::runtime_error("Native vehicle reader missing from installation");
+    auto log=output.parent_path()/L"native-reader.log";
+    SECURITY_ATTRIBUTES sa{sizeof(sa),nullptr,TRUE};
+    HANDLE file=CreateFileW(log.c_str(),GENERIC_WRITE,FILE_SHARE_READ,&sa,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,nullptr);
+    if(file==INVALID_HANDLE_VALUE) throw std::runtime_error("Cannot create native reader log");
+    STARTUPINFOW si{}; si.cb=sizeof(si); si.dwFlags=STARTF_USESTDHANDLES; si.hStdOutput=file; si.hStdError=file;
+    si.hStdInput=GetStdHandle(STD_INPUT_HANDLE); PROCESS_INFORMATION pi{};
+    auto cmd=quoted(helper)+L" "+quoted(source)+L" "+quoted(output);
+    BOOL ok=CreateProcessW(nullptr,cmd.data(),nullptr,nullptr,TRUE,CREATE_NO_WINDOW,nullptr,nullptr,&si,&pi);
+    CloseHandle(file);
+    if(!ok) throw std::runtime_error("Cannot start native vehicle reader");
+    CloseHandle(pi.hThread);
+    while(WaitForSingleObject(pi.hProcess,100)==WAIT_TIMEOUT) {
+        if(cancel) {TerminateProcess(pi.hProcess,1); WaitForSingleObject(pi.hProcess,INFINITE); break;}
+    }
+    DWORD code=1; GetExitCodeProcess(pi.hProcess,&code); CloseHandle(pi.hProcess);
+    if(cancel) throw std::runtime_error("Import cancelled");
+    if(code || !std::filesystem::is_regular_file(output/L"native.json")) {
+        std::string detail;
+        try {detail=porter::readText(log,16384);} catch(...) {}
+        throw std::runtime_error("Native vehicle import failed: "+detail);
+    }
+}
 inline void blenderConvert(const std::filesystem::path& source,const std::filesystem::path& output,
                            const std::filesystem::path& blender,std::atomic_bool& cancel) {
     wchar_t exe[32768]={}; GetModuleFileNameW(nullptr,exe,32768);
@@ -86,7 +115,7 @@ inline void start(const std::filesystem::path& path) {
     auto ext=porter::lower(path.extension().u8string());
     bool folder=std::filesystem::is_directory(path);
     std::filesystem::path staging;
-    if(folder || ext==".fbx" || ext==".blend" || ext==".zip") {
+    if(folder || ext==".yft" || ext==".fbx" || ext==".blend" || ext==".zip") {
         staging=std::filesystem::temp_directory_path()/("ViceWalker-Porter-"+std::to_string(GetCurrentProcessId())+"-"+std::to_string(GetTickCount64()));
         if(!std::filesystem::create_directory(staging)) {s.status="Cannot create temporary import directory"; return;}
         s.temporary.push_back(staging);
@@ -104,7 +133,7 @@ inline void start(const std::filesystem::path& path) {
                 if(++count>10000) throw std::runtime_error("Folder exceeds search budget");
                 if(entry.is_symlink() || !entry.is_regular_file()) continue;
                 auto e=porter::lower(entry.path().extension().u8string());
-                if(e==".obj" || e==".gltf" || e==".glb" || e==".fbx" || e==".blend") models.push_back(entry.path());
+                if(e==".obj" || e==".gltf" || e==".glb" || e==".fbx" || e==".blend" || e==".yft") models.push_back(entry.path());
             }
             if(models.size()!=1) throw std::runtime_error("Folder must contain one model; import a specific file instead");
             input=models[0];
@@ -116,8 +145,41 @@ inline void start(const std::filesystem::path& path) {
             input=models[0];
         }
         auto inputExt=porter::lower(input.extension().u8string());
-        if(inputExt==".yft" || inputExt==".ytd")
-            throw std::runtime_error("Native GTA V/FiveM YFT/YTD import is not supported by this portable importer");
+        if(inputExt==".ytd") throw std::runtime_error("Select the vehicle YFT; associated YTD textures are discovered automatically");
+        if(inputExt==".yft") {
+            auto native=staging/L"native";
+            nativeConvert(input,native,s.cancelled);
+            auto metaText=porter::readText(native/L"native.json");
+            auto meta=json::Parser(metaText).Parse();
+            if(!meta["lods"].isArr() || !meta["lods"].size()) throw std::runtime_error("No native LOD available");
+            auto rel=std::filesystem::u8path(meta["lods"][0]["file"].str());
+            if(!porter::safeRelative(rel)) throw std::runtime_error("Invalid native LOD path");
+            auto raw=porter::readText(native/rel);
+                        auto asset=editor::ReadAsset(json::Parser(raw).Parse());
+            for(auto& part:asset.parts) for(auto* ref:{&part.textureReference,&part.normalTexture}) {
+                if(ref->empty()) continue;
+                auto relative=std::filesystem::u8path(*ref);
+                if(!porter::safeRelative(relative)) throw std::runtime_error("Invalid native texture path");
+                *ref=(native/relative).u8string();
+            }
+            auto project=porter::makeProject(std::move(asset));
+            project.name=input.stem().u8string(); project.nativeDirectory=std::filesystem::absolute(native);
+            porter::readLods(project,meta);
+            if(meta["warnings"].isArr()) for(auto& w:meta["warnings"].arr) project.nativeWarnings.push_back(w.str());
+            // Use composed bone origins for rigid component previews. Retain
+            // bounds pivots when the source has no matching bone.
+            auto bones=porter_native_rig::load(meta);
+            std::map<std::string,size_t> boneNames;
+            for(size_t i=0;i<bones.size();++i) boneNames.emplace(bones[i].name,i);
+            for(size_t i=0;i<project.components.size();++i) {
+                auto it=boneNames.find(project.original.parts[i].componentName);
+                if(it!=boneNames.end()) {
+                    project.components[i].pivot=porter_native_rig::origin(bones,it->second);
+                    project.components[i].role=porter_native_rig::suggestedRole(it->first);
+                }
+            }
+            return project;
+        }
         if(inputExt==".fbx" || inputExt==".blend") {
             auto output=staging/L"porter-converted.glb";
             blenderConvert(input,output,blender,s.cancelled); input=output;
@@ -167,7 +229,7 @@ inline void poll() {
     }
     auto& s=state();
     if(s.job.valid() && s.job.wait_for(std::chrono::seconds(0))==std::future_status::ready) {
-        try { s.project=s.job.get(); ++s.generation; s.undo.clear(); s.redo.clear(); s.selected=0; s.status="Import complete";
+        try { s.project=s.job.get(); ++s.generation; s.references.clear(); s.referenceIndex=-1; s.undo.clear(); s.redo.clear(); s.selected=0; s.status="Import complete";
             if(s.demoCollision) s.project->collisionEnabled=true;
             if(s.demoEdit) for(auto& m:s.project->materials)
                 if(porter::lower(m.material)=="paint") m.baseColor={.68f,.12f,.035f,1};
@@ -178,7 +240,7 @@ inline void poll() {
 inline std::filesystem::path pickModel(HWND hwnd) {
     wchar_t file[32768]={};
     OPENFILENAMEW o={sizeof o}; o.hwndOwner=hwnd; o.lpstrFile=file; o.nMaxFile=32768;
-    o.lpstrFilter=L"Vehicle models and ZIP\0*.obj;*.gltf;*.glb;*.fbx;*.blend;*.zip\0All files\0*.*\0\0";
+    o.lpstrFilter=L"Vehicle models and ZIP\0*.yft;*.obj;*.gltf;*.glb;*.fbx;*.blend;*.zip\0All files\0*.*\0\0";
     o.Flags=OFN_FILEMUSTEXIST|OFN_NOCHANGEDIR; o.lpstrTitle=L"Import authorized vehicle model";
     return GetOpenFileNameW(&o)?std::filesystem::path(file):std::filesystem::path();
 }
@@ -309,12 +371,10 @@ inline void preview(const porter::Project& p,bool edited,float width,float heigh
 inline void draw() {
     auto& s=state(); poll();
     if(!s.visible) {for(auto& r:s.raster) if(r.view || r.texture) r.release(); return;}
-    if(s.demo) {
-        auto display=ImGui::GetIO().DisplaySize;
-        ImGui::SetNextWindowPos({display.x*.04f,display.y*.07f},ImGuiCond_Once);
-        ImGui::SetNextWindowSize({display.x*.92f,display.y*.86f},ImGuiCond_Once);
-    } else ImGui::SetNextWindowSize(ImVec2(1150,740),ImGuiCond_FirstUseEver);
-    if(!ImGui::Begin("Vehicle Porter Studio",&s.visible)) {ImGui::End(); return;}
+    auto display=ImGui::GetIO().DisplaySize;
+    ImGui::SetNextWindowPos({0,28},ImGuiCond_Always);
+    ImGui::SetNextWindowSize({display.x,std::max(100.f,display.y-28)},ImGuiCond_Always);
+    if(!ImGui::Begin("Vehicle Porter Studio",&s.visible,ImGuiWindowFlags_NoMove|ImGuiWindowFlags_NoResize|ImGuiWindowFlags_NoCollapse)) {ImGui::End(); return;}
     ImGui::TextUnformatted("VEHICLE PORTER  /  Private project workspace");
     ImGui::Separator();
     if(ImGui::Button("Import model...")) {auto path=pickModel(g_hwnd); if(!path.empty()) start(path);}
@@ -334,7 +394,7 @@ inline void draw() {
     ImGui::SameLine();
     if(ImGui::Button("Open project...")) {
         auto path=PickFolderDialog(L"Open vehicle project");
-        if(!path.empty() && !s.job.valid()) try {s.project=porter::open(path); ++s.generation; s.undo.clear(); s.redo.clear(); s.status="Project opened"; s.selected=0;} catch(const std::exception& e) {s.status=e.what();}
+        if(!path.empty() && !s.job.valid()) try {s.project=porter::open(path); ++s.generation; s.references.clear(); s.referenceIndex=-1; s.undo.clear(); s.redo.clear(); s.status="Project opened"; s.selected=0;} catch(const std::exception& e) {s.status=e.what();}
     }
     ImGui::SameLine();
     if(ImGui::Button("Save project as...") && s.project && !s.job.valid()) {
@@ -351,13 +411,47 @@ inline void draw() {
     if(s.job.valid()) {ImGui::SameLine(); if(ImGui::Button("Cancel import")) s.cancelled=true;}
     ImGui::TextWrapped("%s",s.status.c_str());
     if(!s.project) {
-        ImGui::TextWrapped("Import OBJ, glTF or GLB. Native YFT/YTD conversion and native export are unavailable. Sources remain unchanged.");
+        ImGui::TextWrapped("Import a YFT with its neighboring YTD, or a model file. Native export is disabled. Sources remain unchanged.");
         ImGui::End(); return;
     }
     auto& p=*s.project;
+    if(s.lodGeneration!=s.generation) {
+        s.lodPreview.reset(); s.lodIndex=s.requestedLod=0; s.lodGeneration=s.generation;
+    }
+    if(s.lodJob.valid() && s.lodJob.wait_for(std::chrono::seconds(0))==std::future_status::ready) {
+        try {
+            auto lod=s.lodJob.get();
+            if(s.lodGeneration==s.generation && s.requestedLod>0 && (size_t)s.requestedLod<p.nativeLods.size()) {
+                s.lodPreview=std::move(lod); s.lodIndex=s.requestedLod;
+            }
+        } catch(const std::exception& e) {s.status=e.what(); s.requestedLod=s.lodIndex;}
+    }
+    if(p.nativeLods.size()>1) {
+        ImGui::TextUnformatted("Source LOD preview");
+        ImGui::SameLine();
+        if(s.lodJob.valid()) ImGui::BeginDisabled();
+        if(ImGui::BeginCombo("##source-lod",p.nativeLods[(size_t)std::clamp(s.lodIndex,0,(int)p.nativeLods.size()-1)].first.c_str())) {
+            for(size_t i=0;i<p.nativeLods.size();++i) if(ImGui::Selectable(p.nativeLods[i].first.c_str(),(int)i==s.lodIndex)) {
+                if(i==0) {s.lodPreview.reset(); s.lodIndex=s.requestedLod=0; ++s.generation; s.lodGeneration=s.generation;}
+                else {
+                    auto dir=p.nativeDirectory; auto file=p.nativeLods[i].second;
+                    s.requestedLod=(int)i; auto generation=s.generation;
+                    s.lodJob=std::async(std::launch::async,[dir,file]{return porter::loadLod(dir,file);});
+                    s.lodGeneration=generation;
+                }
+            }
+            ImGui::EndCombo();
+        }
+        if(s.lodJob.valid()) {ImGui::EndDisabled(); ImGui::SameLine(); ImGui::TextUnformatted("Loading LOD...");}
+        if(s.lodIndex>0) ImGui::TextWrapped("Lower LOD is read-only. Editing controls apply to the primary LOD.");
+    }
     s.showPivot=false;
-    float left=std::min(330.f,ImGui::GetContentRegionAvail().x*.37f);
-    ImGui::BeginChild("porter-inspector",ImVec2(left,0),ImGuiChildFlags_Borders);
+    if(!ImGui::BeginTable("porter-layout",3,ImGuiTableFlags_Resizable|ImGuiTableFlags_BordersInnerV|ImGuiTableFlags_SizingStretchProp)) {ImGui::End(); return;}
+    ImGui::TableSetupColumn("Inspector",ImGuiTableColumnFlags_WidthFixed,330);
+    ImGui::TableSetupColumn("Showroom",ImGuiTableColumnFlags_WidthStretch);
+    ImGui::TableSetupColumn("Details",ImGuiTableColumnFlags_WidthFixed,240);
+    ImGui::TableNextColumn();
+    ImGui::BeginChild("porter-inspector",ImVec2(0,0),ImGuiChildFlags_Borders);
     if(ImGui::BeginTabBar("porter-tabs")) {
         if(ImGui::BeginTabItem("Overview")) {
             size_t verts=0,tris=0; for(auto& m:p.original.parts) {verts+=m.vertices.size(); tris+=m.indices.size()/3;}
@@ -382,6 +476,46 @@ inline void draw() {
             const char* axes[]={"X","Y"};
             int axis=p.longitudinalAxis;
             if(ImGui::Combo("Longitudinal axis",&axis,axes,2)) {checkpoint(s); p.longitudinalAxis=axis;}
+            if(ImGui::Button("Find saved configurations...")) {
+                auto folder=PickFolderDialog(L"Select a vehicle project or a folder of saved projects");
+                if(!folder.empty()) try {
+                    s.references=porter_analysis::references(p,folder); s.referenceIndex=-1;
+                    s.status=s.references.empty()?"No compatible measured projects found":"Measured configurations loaded";
+                } catch(const std::exception& e) {s.status=e.what();}
+            }
+            if(!s.references.empty()) {
+                for(size_t i=0;i<s.references.size();++i) {
+                    auto& r=s.references[i];
+                    auto label=r.name+"  /  distance "+std::to_string(r.distance)+"##fit"+std::to_string(i);
+                    if(ImGui::Selectable(label.c_str(),s.referenceIndex==(int)i)) s.referenceIndex=(int)i;
+                }
+                if(s.referenceIndex>=0 && (size_t)s.referenceIndex<s.references.size()) {
+                    auto& r=s.references[s.referenceIndex];
+                    if(r.profile==p.profile && r.axis==p.longitudinalAxis) {
+                        ImGui::Text("Reference XYZ %.3f / %.3f / %.3f",r.fit.dimensions[0],r.fit.dimensions[1],r.fit.dimensions[2]);
+                        auto measured=porter::measure(p);
+                        if(ImGui::Button("Fit dimensions to reference")) {
+                            bool valid=true; porter::Vec scale=p.fitScale;
+                            for(int k=0;k<3;++k) {
+                                if(measured.dimensions[k]<=0) {valid=false; break;}
+                                scale[k]*=r.fit.dimensions[k]/measured.dimensions[k];
+                                if(!std::isfinite(scale[k]) || scale[k]<.01f || scale[k]>100.f) valid=false;
+                            }
+                            if(valid) {checkpoint(s); p.fitScale=scale;}
+                        }
+                        ImGui::TextWrapped("Dimension fitting scales the entire vehicle. Check wheel shape and pivots.");
+                    }
+                }
+            }
+            float scale[3]={p.fitScale[0],p.fitScale[1],p.fitScale[2]};
+            bool changedScale=ImGui::DragFloat3("Fit scale XYZ",scale,.005f,.01f,100.f);
+            if(ImGui::IsItemActivated()) checkpoint(s);
+            if(changedScale) for(int k=0;k<3;++k) p.fitScale[k]=std::clamp(scale[k],.01f,100.f);
+            if(ImGui::Button("Reset fit scale")) {checkpoint(s); p.fitScale={1,1,1};}
+            auto fit=porter::measure(p);
+            if(fit.frontPair) ImGui::Text("Front track estimate: %.3f",fit.frontTrack);
+            if(fit.rearPair) ImGui::Text("Rear track estimate: %.3f",fit.rearTrack);
+            if(fit.wheels) ImGui::Text("Wheel radii estimates: %.3f / %.3f",fit.frontRadius,fit.rearRadius);
             auto a=porter_analysis::analyze(p,p.profile,p.longitudinalAxis);
             ImGui::Text("Bounds XYZ: %.3f / %.3f / %.3f",a.dimensions[0],a.dimensions[1],a.dimensions[2]);
             if(a.hasWheelbase) ImGui::Text("Pivot wheelbase: %.3f",a.wheelbase);
@@ -398,7 +532,13 @@ inline void draw() {
                 auto label=(part.componentName.empty()?part.material:part.componentName+" / "+part.material)+"##component"+std::to_string(i);
                 if(ImGui::Selectable(label.c_str(),s.selected==(int)i)) s.selected=(int)i;
             }
-            auto& c=p.components[(size_t)std::clamp(s.selected,0,(int)p.components.size()-1)];
+            size_t selected=(size_t)std::clamp(s.selected,0,(int)p.components.size()-1);
+            auto& c=p.components[selected];
+            static bool groupEdit=false;
+            ImGui::Checkbox("Edit all surfaces of this component",&groupEdit);
+            auto group=porter_native_rig::sameComponent(p,selected);
+            ImGui::Text("%zu surfaces in source component",group.size());
+            auto before=c;
             int role=0; auto roles=porter::roles(); for(auto& r:porter_analysis::extraRoles()) roles.push_back(r);
             for(size_t i=0;i<roles.size();++i) if(roles[i]==c.role) role=(int)i;
             if(ImGui::BeginCombo("Role",roles[role].c_str())) {
@@ -420,6 +560,41 @@ inline void draw() {
             bool rotated=ImGui::DragFloat3("Rotation (deg)",rotation,.5f); if(ImGui::IsItemActivated()) checkpoint(s);
             if(rotated) for(int k=0;k<3;++k) c.rotation[k]=rotation[k];
             if(ImGui::Button("Reset movement")) {checkpoint(s); c.translation={0,0,0}; c.rotation={0,0,0};}
+            {
+                static int allAxis=2; static float allAngle=55;
+                const char* axes[]={"X","Y","Z"};
+                if(ImGui::CollapsingHeader("All mapped hinges")) {
+                    ImGui::TextWrapped("Experimental. Uses one axis and angle for all mapped doors, hood and trunk. Correct individual directions afterward.");
+                    ImGui::Combo("All hinge axis",&allAxis,axes,3);
+                    ImGui::SliderFloat("All hinge angle",&allAngle,-110,110);
+                    if(ImGui::Button("Open all mapped")) {checkpoint(s); porter_native_rig::setAllHinges(p,allAxis,allAngle);}
+                    ImGui::SameLine();
+                    if(ImGui::Button("Close all mapped")) {checkpoint(s); porter_native_rig::setAllHinges(p,allAxis,0);}
+                }
+            }
+            if(porter_native_rig::hingeRole(c.role)) {
+                ImGui::TextWrapped("Experimental hinge preview. Confirm the pivot and axis in the model.");
+                static int hingeAxis=2; static float angle=55;
+                const char* axes[]={"X","Y","Z"};
+                ImGui::Combo("Hinge axis",&hingeAxis,axes,3);
+                ImGui::SliderFloat("Open angle",&angle,-110,110);
+                if(ImGui::Button("Open component")) {checkpoint(s); porter_native_rig::setPreviewAngle(p,selected,hingeAxis,angle);}
+                ImGui::SameLine();
+                if(ImGui::Button("Close component")) {checkpoint(s); porter_native_rig::setPreviewAngle(p,selected,hingeAxis,0);}
+            }
+            if(c.role.find("wheel")!=std::string::npos) {
+                static float spin=90;
+                ImGui::SliderFloat("Wheel angle",&spin,-180,180);
+                if(ImGui::Button("Spin wheel")) {checkpoint(s); porter_native_rig::setPreviewAngle(p,selected,1-p.longitudinalAxis,spin);}
+                ImGui::SameLine();
+                if(ImGui::Button("Steer wheel")) {checkpoint(s); porter_native_rig::setPreviewAngle(p,selected,2,spin);}
+                ImGui::SameLine();
+                if(ImGui::Button("Reset wheel")) {checkpoint(s); porter_native_rig::setPreviewAngle(p,selected,2,0);}
+            }
+            if(groupEdit && (before.role!=c.role || before.enabled!=c.enabled ||
+                before.pivot!=c.pivot || before.translation!=c.translation || before.rotation!=c.rotation))
+                porter_native_rig::applyGroup(p,selected);
+            ImGui::TextWrapped("Bone-origin pivots are experimental. Group editing uses the exact source component name.");
             ImGui::EndTabItem();
         }
         if(ImGui::BeginTabItem("Collision",nullptr,s.demoTab==2?ImGuiTabItemFlags_SetSelected:0)) {
@@ -464,6 +639,7 @@ inline void draw() {
                 if(s.validation.empty()) s.validation.push_back("Geometry and texture references passed.");
             }
             for(auto& e:s.validation) ImGui::TextWrapped("%s",e.c_str());
+            for(auto& e:p.nativeWarnings) ImGui::TextWrapped("Source warning: %s",e.c_str());
             ImGui::TextWrapped("Native compatibility and physics are unverified.");
             ImGui::EndTabItem();
         }
@@ -502,9 +678,26 @@ inline void draw() {
         ImGui::EndTabBar();
         s.demoTab=-1;
     }
-    ImGui::EndChild(); ImGui::SameLine();
+    ImGui::EndChild(); ImGui::TableNextColumn();
     ImGui::BeginChild("porter-preview",ImVec2(0,0),ImGuiChildFlags_Borders);
-    porter_showroom::draw(p,s.generation,g_dev,g_ctx);
-    ImGui::EndChild(); ImGui::End();
+    if(s.lodPreview && s.lodIndex>0) porter_showroom::draw(*s.lodPreview,s.generation+(uint64_t)s.lodIndex*100000,g_dev,g_ctx,0);
+    else porter_showroom::draw(p,s.generation,g_dev,g_ctx,(size_t)std::max(0,s.selected));
+    ImGui::EndChild(); ImGui::TableNextColumn();
+    ImGui::BeginChild("porter-details",ImVec2(0,0),ImGuiChildFlags_Borders);
+    ImGui::TextUnformatted("Selection");
+    if(!p.components.empty()) {
+        size_t i=(size_t)std::clamp(s.selected,0,(int)p.components.size()-1);
+        auto& part=p.original.parts[i]; auto& c=p.components[i];
+        ImGui::TextWrapped("%s",part.componentName.c_str());
+        ImGui::TextWrapped("Material: %s",p.materials[i].material.c_str());
+        ImGui::TextWrapped("Role: %s",c.role.c_str());
+        ImGui::Text("Pivot %.3f / %.3f / %.3f",c.pivot[0],c.pivot[1],c.pivot[2]);
+        ImGui::Text("%zu surfaces",porter_native_rig::sameComponent(p,i).size());
+    }
+    auto dims=porter::measure(p).dimensions;
+    ImGui::Separator(); ImGui::TextUnformatted("Fitted dimensions");
+    ImGui::Text("%.3f / %.3f / %.3f",dims[0],dims[1],dims[2]);
+    ImGui::TextWrapped("Source units. Native physics and shader fidelity require validation.");
+    ImGui::EndChild(); ImGui::EndTable(); ImGui::End();
 }
 }

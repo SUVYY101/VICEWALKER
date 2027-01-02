@@ -1,5 +1,6 @@
 #include "vehicle_porter.h"
 #include "vehicle_porter_analysis.h"
+#include "vehicle_porter_rig.h"
 #include "vehicle_porter_zip.h"
 #include <iostream>
 #include <chrono>
@@ -21,6 +22,20 @@ int main(int argc,char** argv) {
     auto dir=fs::temp_directory_path()/("vw-porter-test-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     try {
         fs::create_directories(dir);
+        if(argc==3 && std::string(argv[1])=="--native-roundtrip") {
+            auto native=fs::absolute(fs::u8path(argv[2]));
+            auto raw=readText(native/"lod-high.json");
+            auto asset=editor::ReadAsset(json::Parser(raw).Parse());
+            for(auto& part:asset.parts) for(auto* ref:{&part.textureReference,&part.normalTexture})
+                if(!ref->empty()) {auto rel=fs::u8path(*ref); check(safeRelative(rel),"Native texture path"); *ref=(native/rel).u8string();}
+            auto project=makeProject(std::move(asset)); project.nativeDirectory=native;
+            save(project,dir/"round.vwvehicle");
+            auto reopened=open(dir/"round.vwvehicle");
+            check(reopened.original.parts.size()==project.original.parts.size(),"Native part count round trip");
+            check(validate(reopened).empty() && fs::exists(reopened.nativeDirectory/"native.json"),"Native project reopened");
+            std::cout<<"Native round trip: "<<reopened.original.parts.size()<<" surfaces\n";
+            fs::remove_all(dir); return 0;
+        }
         std::atomic_bool cancel{false};
         zipFixture(dir/"valid.zip","car/model.obj"); fs::create_directory(dir/"unzipped");
         auto models=extractVehicleZip(dir/"valid.zip",dir/"unzipped",cancel);
@@ -49,7 +64,7 @@ int main(int argc,char** argv) {
         }
         {std::ofstream f(dir/"paint.mtl"); f<<"newmtl Glass\nKd 0.2 0.4 0.7\nd 0.5\nmap_Kd glass.png\n";}
         {std::ofstream f(dir/"glass.png",std::ios::binary); f<<"fixture texture bytes";}
-        {std::ofstream f(dir/"car.obj"); f<<"mtllib paint.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nusemtl Glass\nf 1 2 3\n";}
+        {std::ofstream f(dir/"car.obj"); f<<"mtllib paint.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 1\nusemtl Glass\nf 1 2 3\n";}
         auto p=makeProject(editor::ImportModel(dir/"car.obj","fixture"));
         check(p.original.parts.size()==1 && p.original.parts[0].indices.size()==3,"OBJ import");
         check(p.components[0].role=="Unassigned","No inferred role for unknown material");
@@ -71,12 +86,43 @@ int main(int argc,char** argv) {
         check(measured.hasWheelbase && std::abs(measured.wheelbase-3)<.001f,"Wheelbase measurement");
         check(!porter_analysis::analyze(two,4,0).hasWheelbase,"Boat excludes wheelbase");
         p.components[0].role="Unassigned";
+        p.fitScale={1.2f,1.1f,1.f};
         p.collisionEnabled=true; p.name="Fixture";
+        fs::create_directory(dir/"native-source");
+        {std::ofstream f(dir/"native-source"/"native.json"); f<<"{\"warnings\":[\"Unresolved test texture\"]}";}
+        {std::ofstream f(dir/"native-source"/"lod-low.json"); f<<"{}";}
+        p.nativeDirectory=dir/"native-source";
         save(p,dir/"car.vwvehicle");
         auto q=open(dir/"car.vwvehicle");
         check(q.name=="Fixture" && q.collisionEnabled && q.components.size()==1 && q.profile==3 && q.longitudinalAxis==0,"Manifest round trip");
-        check(q.original.parts[0].vertices[0].position==a.parts[0].vertices[0].position,"Baked transform");
+        check(q.original.parts[0].vertices[0].position==p.original.parts[0].vertices[0].position,"Source geometry remains editable");
+        check(q.components[0].rotation==p.components[0].rotation && q.components[0].translation==p.components[0].translation,"Component transform round trip");
+        check(q.fitScale==p.fitScale && converted(q).parts[0].vertices[0].position==converted(p).parts[0].vertices[0].position,"Fitted geometry round trip");
+        auto refs=porter_analysis::references(p,dir);
+        check(refs.size()==1 && refs[0].distance<.0001f,"Measured reference ranking");
+        std::vector<porter_native_rig::Bone> bones(2);
+        bones[0].translation={1,0,0}; bones[1].parent=0; bones[1].translation={0,2,0};
+        check(porter_native_rig::origin(bones,1)==Vec({1,2,0}),"Composed bone pivot");
+        bones[0].parent=1;
+        rejects([&]{porter_native_rig::origin(bones,1);},"Cyclic bone hierarchy rejected");
+        check(porter_native_rig::suggestedRole("wheel_lf")=="Front left wheel","Native role suggestion");
+        auto hinges=p;
+        hinges.components[0].role="Door";
+        hinges.components.push_back(hinges.components[0]);
+        hinges.components.back().role="Chassis";
+        hinges.components.back().rotation={1,2,3};
+        hinges.original.parts.push_back(hinges.original.parts[0]);
+        hinges.original.parts[0].componentName="door_test";
+        hinges.original.parts[1].componentName="body_test";
+        check(porter_native_rig::setAllHinges(hinges,2,45)==1,"Mapped hinge count");
+        check(hinges.components[0].rotation[2]==45 && hinges.components[1].rotation==Vec({1,2,3}),"Hinge isolation");
+        check(porter_native_rig::setAllHinges(hinges,2,0)==1 && hinges.components[0].rotation==Vec({0,0,0}),"Close mapped hinges");
+        check(porter_analysis::profiles().size()==11,"Vehicle class profiles");
         check(validate(q).empty(),"Packaged texture");
+        check(!q.nativeDirectory.empty() && fs::exists(q.nativeDirectory/"lod-low.json") && q.nativeWarnings.size()==1,"Native sidecar round trip");
+        {std::ofstream f(q.nativeDirectory/"lod-low.json",std::ios::app); f<<"broken";}
+        rejects([&]{open(dir/"car.vwvehicle");},"Native sidecar corruption detected");
+        {std::ofstream f(q.nativeDirectory/"lod-low.json"); f<<"{}";}
         rejects([&]{save(p,dir/"car.vwvehicle");},"Overwrite prevented");
         {std::ofstream f(dir/"car.vwvehicle"/"vehicle.json",std::ios::app); f<<"corrupt";}
         rejects([&]{open(dir/"car.vwvehicle");},"Corruption detected");

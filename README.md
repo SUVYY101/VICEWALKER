@@ -1,3 +1,7 @@
+# Vehicle Porter Phase 4 private candidate
+
+Direct YFT/YTD import, matched showroom comparisons, editable component pivots and portable project save/reopen are available. Native GTA VI export remains disabled. One complex vehicle was tested; five-class acceptance remains open. See [validation](docs/VEHICLE_PORTER_PHASE4_VALIDATION.md), [research](docs/VEHICLE_PORTER_PHASE4_RESEARCH.md) and [benchmark](docs/VEHICLE_PORTER_PHASE4_BENCHMARK.md).
+
 <div align="center">
 
 <img src="src/vicewalker-icon.png" alt="ViceWalker logo" width="200" height="200">

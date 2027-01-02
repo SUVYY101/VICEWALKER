@@ -19,8 +19,8 @@ Get-ChildItem (Join-Path $root 'third_party/bcpack-rs') -File |
 # components, including bundled native-code notices distributed by their crates.
 $seen = @{}
 $manifest = @()
-foreach ($component in 'bcpack_ffi','rage9_anim','media_bridge') {
-    $json = & cargo metadata --locked --format-version 1 --filter-platform x86_64-pc-windows-msvc --manifest-path (Join-Path $root "third_party/$component/Cargo.toml")
+foreach ($component in 'bcpack_ffi','rage9_anim','media_bridge','vehicle-native') {
+    $json = & cargo metadata --locked --format-version 1 --filter-platform x86_64-pc-windows-msvc --manifest-path ($(if($component -eq "vehicle-native") {Join-Path $root "tools/vehicle-native/Cargo.toml"} else {Join-Path $root "third_party/$component/Cargo.toml"}))
     if ($LASTEXITCODE -ne 0) { throw "cargo metadata failed for $component" }
     $metadata = $json | ConvertFrom-Json
     foreach ($package in $metadata.packages) {

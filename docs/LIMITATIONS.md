@@ -111,3 +111,7 @@ Native export remains disabled. See [validation](VEHICLE_SHOWROOM.md).
 ## Vehicle Porter candidate
 
 Native YFT/YTD import and GTA VI export are unavailable. Skinning, complete hierarchy, LOD generation, native physics and Ultra Showroom parity are unverified or unsupported. See VEHICLE_PORTER_RESEARCH.md.
+
+## Vehicle Porter Phase 4
+
+Component motion and material interpretation are experimental. Skinned deformation and native GTA VI export remain unsupported. One complex vehicle was tested. See VEHICLE_PORTER_PHASE4_VALIDATION.md for acceptance gaps.

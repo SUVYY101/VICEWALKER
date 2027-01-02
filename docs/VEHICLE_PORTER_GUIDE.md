@@ -1,63 +1,50 @@
-# Vehicle Porter guide
+# Vehicle Porter Studio — Phase 4 guide
 
-1. Open **Tools > Vehicle Porter Studio**.
-2. Import an authorized OBJ, glTF, GLB, FBX, BLEND or ZIP, or select a
-   project folder. Keep external textures and buffers under the source
-   directory. ZIP and folder imports require exactly one supported model.
-   The import runs in the background.
-3. Orbit by dragging either preview and zoom with the wheel. Both views share
-   the camera. Wireframe shows the imported triangles.
-4. Assign roles in Components. A role suggestion is made only for an exact
-   recognized name. Translations and rotations affect the converted preview.
-   Visibility controls the preview only. Material edits apply to the selected
-   surface. Undo and redo cover component and material controls.
-5. Collision contains an experimental box and center of mass overlay. This
-   metadata has no validated native physics meaning.
-6. Validate and save to a new project directory. Open that directory later
-   using Open project. Saving bakes rigid transforms into the new geometry.
-   The original input remains untouched.
+Open **Tools > Vehicle Porter Studio**. Import your authorized YFT with its
+companion YTD and optional high-detail YFT in the source folder. OBJ, glTF,
+GLB, and Blender-assisted FBX/BLEND imports are also available. For FBX/BLEND,
+set the installed Blender executable first. ZIP extraction checks paths and
+size and does not open encrypted entries.
 
-For FBX/BLEND, select the installed Blender executable with **Blender path**
-before importing. The bridge runs in the background with automatic script
-execution disabled. Skinned output remains unsupported by the mesh importer.
+## Inspect and fit
 
-ZIPs are extracted into a private temporary directory with size, path,
-encryption and special-file checks. Use Browse extracted files to inspect a
-multi-model archive and import a specific file. Temporary files are removed
-when ViceWalker exits. Save the project before closing.
+- The full-size workspace has resizable panels. The center compares the
+  imported source and edited geometry at matched 16:9 framing. Orbit and zoom
+  in the right viewport. Turn comparison off for a larger single view.
+- Select the source LOD above the panels. Lower source LODs are inspection
+  previews. Edits apply to the primary imported LOD.
+- In Configuration select the class and longitudinal axis. Map component roles
+  and inspect dimensions and wheel measurements. Choose a folder of your own
+  saved projects to rank same-class, same-axis references. Review missing
+  measurements before applying a fit. Fit scaling is reversible and changes
+  the portable project geometry.
+- In Components select a surface and enable group editing to edit surfaces
+  with the same source component name. Inspect the pivot overlay. Use the
+  hinge controls or All mapped hinges for experimental movement. Confirm
+  axis and direction per hinge. Wheel spin and steering are rigid previews.
+  Undo/redo restores project edits.
+- Toggle Bones, Pivots, Collision and Wireframe in the viewport toolbar.
+  Bone dots represent imported hierarchy origins. They do not demonstrate
+  verified native animation. Collision is a box proxy.
+- Expand Showroom lighting for exposure, light intensity, environment
+  rotation, floor, reflections, shadows and ambient occlusion. Imported
+  materials are approximations. Inspect the Materials and Textures tabs for
+  missing references and adjust individual surfaces without changing sources.
+- Capture PNG supports 1080p, 1440p, 4K and budget-gated 8K. Comparison saves
+  a second file with the -source suffix. Choose a new filename for each pair.
+  A capture can fail if the GPU budget is insufficient.
+- Save to a new portable project directory and reopen with Open project.
+  Version 2 retains the original geometry and editable transforms. Export
+  GLB for rigid interchange. Native game export remains disabled.
 
-The optional command-line bridge requires Python 3.9+. From the installation
-directory run
+## Blender
 
-    python tools/vehicle_porter_bridge.py input.fbx --blender "C:\Program Files\Blender Foundation\Blender 4.3\blender.exe" --output converted.glb
+The optional Blender bridge supports conversion and separate base-color
+baking. Choose Blender path and use Export > Bake colors to new folder.
+Review UV overlap and transparency. Baked images are not automatically
+assigned to the project. The command-line bridge can also generate
+experimental unskinned decimated LODs. See tools/vehicle_porter_bridge.py
+--help. Original sources are preserved.
 
-Add `--lod` to generate separate experimental 50% and 25% decimated
-GLBs. Review their geometry and UVs before use. This option supports
-unskinned meshes and does not create native LOD bindings.
-
-Import the resulting GLB. For ZIP packages use
-
-    python tools/vehicle_porter_bridge.py input.zip --extract-to new-folder
-
-The destination must be new. Inspect extracted files and import a supported
-model. No encrypted archives are opened. Blender conversion disables
-automatic script execution. Keep original files and review material results.
-
-Native YFT/YTD and GTA VI export are unavailable. Surface-based assignments
-cannot separate geometry already merged in the source. Skinning, LOD
-generation, material baking and native collision serialization are not
-supported by this path.
-
-## Phase 2 inspection and baking
-
-Open Tools > Vehicle Porter Studio and import an authorized model. Use Configuration
-to select a vehicle class and longitudinal axis. Map component roles in Components
-before reviewing the measured wheelbase. These measurements depend on the pivots
-you assign. Toggle comparison or wireframe in the preview.
-
-Select Blender path before opening Export > Bake colors to new folder. The bake
-runs in a separate Blender process and writes PNGs and a manifest to a new
-directory. Every mesh needs UV coordinates and a Principled material. Review UV
-overlap and transparency manually. Baked colors are not automatically applied
-to the project. Cancellation may leave partial output. Original assets remain
-unchanged. Native export remains disabled.
+See VEHICLE_PORTER_NATIVE_GUIDE.md for native import dependencies and
+VEHICLE_PORTER_PHASE4_VALIDATION.md for verified scope.

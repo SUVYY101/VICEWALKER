@@ -1134,3 +1134,7 @@ World quality presets now apply geometry distance. Cinematic uses 4.0x, Ultra 2.
 - Add a read-only RPF9 Open in Media Player action and limited unencrypted AWC PCM stream browsing.
 - Integrate a pinned Apache-2.0 Bink 2 decoder through the Rust bridge. See [Media formats and validation](MEDIA_FORMAT_RESEARCH.md) for limits.
 - Keep this candidate private pending validation with authorized real media.
+
+## Phase 4 private candidate
+
+Added matched source and converted showroom views, editable component motion, skeleton overlays, fit measurements and high-resolution captures. Windows Release passed 27/27 suites.

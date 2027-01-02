@@ -110,3 +110,7 @@ material parameters and wheel attachments before claiming native parity.
 
 - Private candidate — portable mesh projects, rigid component edits and collision box metadata.
 - Next — native format research, skinning and hierarchy, texture-aware Showroom integration, baking and LOD tooling.
+
+## Phase 4 follow-up
+
+Validate four additional authorized vehicle classes, independently check materials and pivots, and research native serialization before enabling any game export.
