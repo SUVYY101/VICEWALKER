@@ -2,7 +2,7 @@
 
 ## Verified boundary
 
-The portable-only CMake configuration builds seven test executables without the Windows application. All seven passed with MSVC. WSL reports that the Linux subsystem is not installed on the validation machine. A Linux compiler and runtime test remain outstanding.
+The portable-only CMake configuration builds ten test executables without the Windows application. All ten passed with MSVC at the v1-readiness checkpoint. A GCC and Clang portable CI matrix has been configured but has not yet run on Linux. WSL reports that the Linux subsystem is not installed on the validation machine. A Linux compiler and runtime test remain outstanding.
 
 Configure with `-DVICEWALKER_PORTABLE_TESTS_ONLY=ON`, build, then run CTest. This mode does not build ViceWalker or validate a graphics backend.
 
@@ -22,4 +22,3 @@ Configure with `-DVICEWALKER_PORTABLE_TESTS_ONLY=ON`, build, then run CTest. Thi
 The production renderer uses Direct3D and DXGI, and the application relies on Windows imaging and shell APIs. The separately supplied archive reader is absent from this checkout. Native resource writing remains disabled. No Vulkan backend or Linux executable is currently provided.
 
 Project and complex interior tests now reserve temporary directories through std::filesystem and build without the Win32 process ID API. This was validated on Windows only.
-

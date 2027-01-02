@@ -15,11 +15,43 @@
 
 namespace porter {
 namespace fs=std::filesystem;
+inline std::string lowerImportName(std::string s) {
+    for(auto& c:s) c=(char)std::tolower((unsigned char)c);
+    return s;
+}
+inline bool isImportModel(const fs::path& p) {
+    auto ext=lowerImportName(p.extension().u8string());
+    return ext==".obj" || ext==".gltf" || ext==".glb" || ext==".fbx" ||
+           ext==".blend" || ext==".yft";
+}
+// A base YFT and its matching _hi variant constitute one vehicle.
+// Never silently choose between unrelated vehicles or models.
+inline fs::path selectImportModel(const std::vector<fs::path>& models) {
+    std::set<std::string> names;
+    for(const auto& model:models) if(isImportModel(model))
+        names.insert(lowerImportName(model.lexically_normal().generic_u8string()));
+    std::vector<fs::path> choices;
+    for(const auto& model:models) {
+        if(!isImportModel(model)) continue;
+        auto stem=lowerImportName(model.stem().u8string());
+        if(lowerImportName(model.extension().u8string())==".yft" && stem.size()>3 &&
+           stem.compare(stem.size()-3,3,"_hi")==0) {
+            auto base=model.parent_path()/fs::u8path(stem.substr(0,stem.size()-3)+".yft");
+            if(names.count(lowerImportName(base.lexically_normal().generic_u8string()))) continue;
+        }
+        choices.push_back(model);
+    }
+    if(choices.size()!=1) throw std::runtime_error(
+        "Expected one vehicle model (a matching base/_hi YFT pair is allowed). Select a specific file.");
+    return choices.front();
+}
 inline std::vector<fs::path> extractVehicleZip(const fs::path& archive,const fs::path& destination,
                                               const std::atomic_bool& cancel) {
     constexpr uint64_t limit=256ull*1024*1024;
     auto size=fs::file_size(archive);
-    if(size>limit || !size || !fs::is_directory(destination)) throw std::runtime_error("Invalid ZIP or destination");
+    if(size>limit || !size || !fs::is_directory(destination) ||
+       fs::is_symlink(fs::symlink_status(destination)) || !fs::is_empty(destination))
+        throw std::runtime_error("ZIP requires an empty extraction directory");
     std::vector<unsigned char> bytes((size_t)size);
     std::ifstream input(archive,std::ios::binary);
     if(!input.read((char*)bytes.data(),bytes.size())) throw std::runtime_error("Cannot read ZIP");
@@ -43,6 +75,8 @@ inline std::vector<fs::path> extractVehicleZip(const fs::path& archive,const fs:
         if(len<2 || len>4096) throw std::runtime_error("Invalid ZIP filename");
         std::vector<char> buf(len);
         if(mz_zip_reader_get_filename(&zip,i,buf.data(),len)!=len) throw std::runtime_error("Invalid ZIP filename");
+        if(buf.back()!='\0' || std::find(buf.begin(),buf.end()-1,'\0')!=buf.end()-1)
+            throw std::runtime_error("Invalid ZIP filename");
         std::string name(buf.data()); std::replace(name.begin(),name.end(),'\\','/');
         if(name.empty() || name[0]=='/' || name.find(':')!=std::string::npos) throw std::runtime_error("Unsafe ZIP path");
         bool directory=st.m_is_directory!=0;
@@ -55,6 +89,7 @@ inline std::vector<fs::path> extractVehicleZip(const fs::path& archive,const fs:
             bool reserved=stem=="con" || stem=="prn" || stem=="aux" || stem=="nul" ||
                 (stem.size()==4 && (stem.substr(0,3)=="com" || stem.substr(0,3)=="lpt") && stem[3]>='1' && stem[3]<='9');
             if(n.empty() || n=="." || n==".." || n.back()=='.' || n.back()==' ' || reserved ||
+               n.find_first_of("<>|\"?*")!=std::string::npos ||
                std::any_of(n.begin(),n.end(),[](unsigned char c){return c<32;}) || ++depth>32)
                 throw std::runtime_error("Unsafe ZIP path");
         }
@@ -76,8 +111,7 @@ inline std::vector<fs::path> extractVehicleZip(const fs::path& archive,const fs:
             throw std::runtime_error("ZIP decompression or CRC failed");
         std::ofstream f(dest,std::ios::binary); f.write((const char*)data.data(),(std::streamsize)e.size); f.close();
         if(!f) throw std::runtime_error("Cannot write extracted file");
-        auto ext=lowerZip(dest.extension().u8string());
-        if(ext==".obj" || ext==".gltf" || ext==".glb" || ext==".fbx" || ext==".blend") models.push_back(dest);
+        if(isImportModel(dest)) models.push_back(dest);
     }
     return models;
 }

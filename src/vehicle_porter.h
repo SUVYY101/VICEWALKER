@@ -139,22 +139,62 @@ inline float fitDistance(const FitMeasurements& a,const FitMeasurements& b) {
     return count?sum/count:1.f;
 }
 // FNV-1a is an integrity check, not a security signature.
-inline std::string checksum(const fs::path& path) {
+inline constexpr uintmax_t packageFileLimit=256ull*1024*1024;
+inline std::string checksum(const fs::path& path,uintmax_t limit=packageFileLimit) {
+    if(!fs::is_regular_file(path) || fs::file_size(path)>limit)
+        throw std::runtime_error("Invalid or oversized project file");
     std::ifstream f(path,std::ios::binary); if(!f) throw std::runtime_error("Cannot read file for checksum");
     uint64_t h=14695981039346656037ull; char b[65536];
-    while(f) { f.read(b,sizeof b); for(std::streamsize i=0;i<f.gcount();++i) {h^=(unsigned char)b[i]; h*=1099511628211ull;} }
+    uintmax_t total=0;
+    while(f) {
+        f.read(b,sizeof b);
+        total+=static_cast<uintmax_t>(f.gcount());
+        if(total>limit) throw std::runtime_error("Project file exceeds size limit");
+        for(std::streamsize i=0;i<f.gcount();++i) {h^=(unsigned char)b[i]; h*=1099511628211ull;}
+    }
     if(f.bad()) throw std::runtime_error("Checksum read failed");
     std::ostringstream s; s<<std::hex<<std::setw(16)<<std::setfill('0')<<h; return s.str();
 }
 inline bool safeRelative(const fs::path& p) {
     if(p.empty() || p.is_absolute() || p.has_root_name() || p.has_root_directory()) return false;
-    for(auto& c:p) if(c==".." || c==".") return false;
+    for(auto& c:p) {
+        auto s=c.u8string();
+        if(s.empty() || s==".." || s=="." || s.back()=='.' || s.back()==' ' ||
+           s.find_first_of(":\\<>|\"?*")!=std::string::npos ||
+           std::any_of(s.begin(),s.end(),[](unsigned char ch){return ch<32;})) return false;
+        for(auto& ch:s) ch=(char)std::tolower((unsigned char)ch);
+        auto stem=s.substr(0,s.find('.'));
+        if(stem=="con" || stem=="prn" || stem=="aux" || stem=="nul" ||
+           (stem.size()==4 && (stem.substr(0,3)=="com" || stem.substr(0,3)=="lpt") &&
+            stem[3]>='1' && stem[3]<='9')) return false;
+    }
     return true;
 }
+// The selected directory is the trust boundary. Reject symlinks inside it,
+// directory junctions which resolve outside it, and non-regular package files.
+inline fs::path packageFile(const fs::path& dir,const fs::path& relative,uintmax_t limit=packageFileLimit) {
+    if(!safeRelative(relative)) throw std::runtime_error("Invalid package path");
+    auto root=fs::canonical(dir);
+    auto path=root;
+    for(const auto& part:relative) {
+        path/=part;
+        if(fs::is_symlink(fs::symlink_status(path))) throw std::runtime_error("Linked package file");
+    }
+    auto resolved=fs::canonical(path);
+    if(std::mismatch(root.begin(),root.end(),resolved.begin(),resolved.end()).first!=root.end() ||
+       !fs::is_regular_file(resolved) || fs::file_size(resolved)>limit)
+        throw std::runtime_error("Invalid or oversized project file");
+    return resolved;
+}
 inline std::string readText(const fs::path& p,size_t limit=256ull*1024*1024) {
-    if(fs::file_size(p)>limit) throw std::runtime_error("Project file exceeds size limit");
+    if(!fs::is_regular_file(p)) throw std::runtime_error("Not a regular project file");
+    auto length=fs::file_size(p);
+    if(length>limit) throw std::runtime_error("Project file exceeds size limit");
     std::ifstream f(p,std::ios::binary); if(!f) throw std::runtime_error("Cannot open project");
-    return std::string(std::istreambuf_iterator<char>(f),{});
+    std::string bytes((size_t)length,'\0');
+    if(!f.read(bytes.data(),(std::streamsize)bytes.size()) || f.peek()!=std::char_traits<char>::eof() || f.bad())
+        throw std::runtime_error("Project file changed or could not be read");
+    return bytes;
 }
 template<class J> inline void readLods(Project& p,const J& meta) {
     if(!meta["lods"].isArr()) return;
@@ -167,13 +207,13 @@ template<class J> inline void readLods(Project& p,const J& meta) {
 inline Project loadLod(const fs::path& dir,const std::string& file) {
     auto relative=fs::u8path(file);
     if(!safeRelative(relative) || relative.has_parent_path()) throw std::runtime_error("Invalid LOD path");
-    auto raw=readText(dir/relative);
+    auto raw=readText(packageFile(dir,relative));
     auto a=editor::ReadAsset(json::Parser(raw).Parse());
     for(auto& part:a.parts) for(auto* ref:{&part.textureReference,&part.normalTexture,&part.roughnessTexture,&part.metallicTexture}) {
         if(ref->empty()) continue;
         auto rel=fs::u8path(*ref);
         if(!safeRelative(rel) || rel.has_parent_path()) throw std::runtime_error("Invalid LOD texture path");
-        *ref=(fs::absolute(dir)/rel).u8string();
+        *ref=packageFile(dir,rel).u8string();
     }
     return makeProject(std::move(a));
 }
@@ -264,40 +304,51 @@ inline void save(const Project& p,const fs::path& destination) {
     } catch(...) { std::error_code ec; fs::remove_all(stage,ec); throw; }
 }
 inline Project open(const fs::path& dir) {
-    auto s=readText(dir/"manifest.json",8*1024*1024); auto m=json::Parser(s).Parse();
-    if((m["version"].i32()!=1 && m["version"].i32()!=2) || m["checksumType"].str()!="fnv1a64" || checksum(dir/"vehicle.json")!=m["vehicleChecksum"].str())
+    auto s=readText(packageFile(dir,"manifest.json",8*1024*1024),8*1024*1024); auto m=json::Parser(s).Parse();
+    auto vehicle=packageFile(dir,"vehicle.json");
+    if((m["version"].i32()!=1 && m["version"].i32()!=2) || m["checksumType"].str()!="fnv1a64" || checksum(vehicle)!=m["vehicleChecksum"].str())
         throw std::runtime_error("Unsupported or damaged vehicle package");
     std::set<std::string> allowed;
     if(!m["textures"].isArr()) throw std::runtime_error("Invalid texture manifest");
     for(auto& t:m["textures"].arr) {
         auto rel=fs::u8path(t["path"].str());
         if(!safeRelative(rel) || rel.begin()==rel.end() || *rel.begin()!="textures" ||
-           checksum(dir/rel)!=t["checksum"].str()) throw std::runtime_error("Invalid texture checksum or path");
-        allowed.insert(rel.generic_u8string());
+           checksum(packageFile(dir,rel))!=t["checksum"].str() ||
+           !allowed.insert(rel.generic_u8string()).second) throw std::runtime_error("Invalid texture checksum or path");
     }
-    auto raw=readText(dir/"vehicle.json"); auto a=editor::ReadAsset(json::Parser(raw).Parse());
+    auto raw=readText(vehicle); auto a=editor::ReadAsset(json::Parser(raw).Parse());
     for(auto& p:a.parts) for(auto* ref:{&p.textureReference,&p.normalTexture,&p.roughnessTexture,&p.metallicTexture}) {
         if(ref->empty() || ref->rfind("data:",0)==0) continue;
         auto rel=fs::u8path(*ref);
         if(!safeRelative(rel) || !allowed.count(rel.generic_u8string())) throw std::runtime_error("Unlisted texture");
-        *ref=(fs::absolute(dir)/rel).u8string();
+        *ref=packageFile(dir,rel).u8string();
     }
     auto p=makeProject(std::move(a));
     auto nativeChecksum=m["nativeChecksum"].str();
     if(!nativeChecksum.empty()) {
-        auto index=dir/"native-checksums.json";
-        if(checksum(index)!=nativeChecksum) throw std::runtime_error("Invalid native resource index");
+        auto index=packageFile(dir,"native-checksums.json",8*1024*1024);
+        if(checksum(index,8*1024*1024)!=nativeChecksum) throw std::runtime_error("Invalid native resource index");
         auto text=readText(index,8*1024*1024); auto entries=json::Parser(text).Parse();
         if(!entries.isArr()) throw std::runtime_error("Invalid native resource list");
+        std::set<std::string> nativeFiles;
         for(auto& item:entries.arr) {
             auto rel=fs::u8path(item["file"].str());
-            if(!safeRelative(rel) || rel.has_parent_path() || checksum(dir/"native"/rel)!=item["checksum"].str())
+            if(!safeRelative(rel) || rel.has_parent_path() ||
+               !nativeFiles.insert(rel.generic_u8string()).second ||
+               checksum(packageFile(dir,fs::path("native")/rel))!=item["checksum"].str())
                 throw std::runtime_error("Invalid native resource");
         }
+        if(!nativeFiles.count("native.json")) throw std::runtime_error("Missing native metadata in index");
         p.nativeDirectory=fs::absolute(dir)/"native";
-        auto nativeText=readText(p.nativeDirectory/"native.json",8*1024*1024);
+        for(auto& entry:fs::directory_iterator(p.nativeDirectory))
+            if(!entry.is_regular_file() || entry.is_symlink() ||
+               !nativeFiles.count(entry.path().filename().generic_u8string()))
+                throw std::runtime_error("Unlisted native resource");
+        auto nativeText=readText(packageFile(dir,fs::path("native")/"native.json",8*1024*1024),8*1024*1024);
         auto nativeMeta=json::Parser(nativeText).Parse();
         readLods(p,nativeMeta);
+        for(auto& lod:p.nativeLods)
+            if(!nativeFiles.count(lod.second)) throw std::runtime_error("Unlisted native LOD");
         if(nativeMeta["warnings"].isArr()) for(auto& w:nativeMeta["warnings"].arr) p.nativeWarnings.push_back(w.str());
     }
     p.name=m["name"].str(); p.notes=m["notes"].str();

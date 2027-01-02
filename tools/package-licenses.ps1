@@ -11,12 +11,18 @@ function Copy-LicenseFile([string]$source, [string]$name) {
 Copy-LicenseFile (Join-Path $root 'third_party/imgui/LICENSE.txt') 'DearImGui.txt'
 Copy-LicenseFile (Join-Path $root 'third_party/rage9_anim/LICENSE-MIT') 'rage9-re-MIT.txt'
 Copy-LicenseFile (Join-Path $root 'third_party/bink2_decoder/LICENSE') 'bink2-APACHE-2.0.txt'
+Copy-LicenseFile (Join-Path $root 'third_party/miniz/LICENSE') 'miniz-MIT.txt'
+Copy-LicenseFile (Join-Path $root 'third_party/miniz/UPSTREAM.txt') 'miniz-UPSTREAM.txt'
+$cgltf = Get-Content -Raw -LiteralPath (Join-Path $root 'third_party/cgltf/cgltf.h')
+$match = [regex]::Match($cgltf,'(?s)/\* cgltf is distributed under MIT license:.*?\*/')
+if (!$match.Success) { throw 'cgltf license notice missing' }
+[IO.File]::WriteAllText((Join-Path $dest 'cgltf.txt'), $match.Value)
 Get-ChildItem (Join-Path $root 'third_party/bcpack-rs') -File |
     Where-Object { $_.Name -match '^(LICENSE|COPYING|NOTICE|THIRD_PARTY)' } |
     ForEach-Object { Copy-LicenseFile $_.FullName ('bcpack-rs-' + $_.Name) }
 
-# Collect the actual resolved crates for all three statically linked Rust
-# components, including bundled native-code notices distributed by their crates.
+# Collect resolved crates for the three linked Rust decoders and the native
+# vehicle helper, including native-code notices distributed with the crates.
 $seen = @{}
 $manifest = @()
 foreach ($component in 'bcpack_ffi','rage9_anim','media_bridge','vehicle-native') {

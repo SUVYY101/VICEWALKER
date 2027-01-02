@@ -34,7 +34,7 @@ size and does not open encrypted entries.
   a second file with the -source suffix. Choose a new filename for each pair.
   A capture can fail if the GPU budget is insufficient.
 - Save to a new portable project directory and reopen with Open project.
-  Version 2 retains the original geometry and editable transforms. Export
+  Version 2 retains the original geometry and editable transforms. Keep package files within the project directory; linked files, unindexed native sidecars and individual files over 256 MiB are rejected. Manifest and native index limits are 8 MiB. Export
   GLB for rigid interchange. Native game export remains disabled.
 
 ## Blender

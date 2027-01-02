@@ -1,6 +1,8 @@
 // A small JSON reader and writer.
 #pragma once
 #include <cstdint>
+#include <cmath>
+#include <limits>
 #include <cstdio>
 #include <cstdlib>
 #include <map>
@@ -33,8 +35,15 @@ struct Value {
     size_t size() const { return type == Array ? arr.size() : type == Object ? obj.size() : 0; }
     std::string str(const std::string& def = "") const { return type == String ? s : def; }
     double num(double def = 0) const { return type == Number ? n : type == Bool ? (b ? 1 : 0) : def; }
-    int64_t i64(int64_t def = 0) const { return type == Number ? (int64_t)n : def; }
-    int i32(int def = 0) const { return type == Number ? (int)n : def; }
+    int64_t i64(int64_t def = 0) const {
+        // INT64_MAX rounds upward when converted to double.
+        return type == Number && std::isfinite(n) && n >= -9223372036854775808.0 &&
+               n < 9223372036854775808.0 ? (int64_t)n : def;
+    }
+    int i32(int def = 0) const {
+        return type == Number && std::isfinite(n) && n >= (std::numeric_limits<int>::min)() &&
+               n <= (std::numeric_limits<int>::max)() ? (int)n : def;
+    }
     bool boolean(bool def = false) const { return type == Bool ? b : type == Number ? n != 0 : def; }
 };
 
@@ -60,7 +69,17 @@ private:
     }
     uint32_t Hex4() {
         if (p_ + 4 > t_.size()) Fail("short \\u escape");
-        uint32_t v = (uint32_t)strtoul(t_.substr(p_, 4).c_str(), nullptr, 16); p_ += 4; return v;
+        uint32_t v = 0;
+        for(int i=0;i<4;++i) {
+            char c=t_[p_++];
+            uint32_t digit=0;
+            if(c>='0' && c<='9') digit=(uint32_t)(c-'0');
+            else if(c>='a' && c<='f') digit=(uint32_t)(c-'a'+10);
+            else if(c>='A' && c<='F') digit=(uint32_t)(c-'A'+10);
+            else Fail("invalid hexadecimal escape");
+            v=(v<<4)|digit;
+        }
+        return v;
     }
     std::string Str() {
         Expect('"'); std::string o;
@@ -68,7 +87,7 @@ private:
             if (p_ >= t_.size()) Fail("unterminated string");
             char c = t_[p_++];
             if (c == '"') break;
-            if (c != '\\') { o += c; continue; }
+            if (c != '\\') { if((unsigned char)c<0x20) Fail("unescaped control character"); o += c; continue; }
             if (p_ >= t_.size()) Fail("escape");
             char e = t_[p_++];
             switch (e) {
@@ -76,24 +95,30 @@ private:
             case 'b': o += '\b'; break; case 'f': o += '\f'; break;
             case 'u': {
                 uint32_t c1 = Hex4();
-                if (c1 >= 0xD800 && c1 < 0xDC00 && p_ + 6 <= t_.size() && t_[p_] == '\\' && t_[p_ + 1] == 'u') {
-                    p_ += 2; uint32_t c2 = Hex4(); c1 = 0x10000 + ((c1 - 0xD800) << 10) + (c2 - 0xDC00);
+                if (c1 >= 0xD800 && c1 < 0xDC00) {
+                    if(p_+6>t_.size() || t_[p_]!='\\' || t_[p_+1]!='u') Fail("unpaired high surrogate");
+                    p_ += 2; uint32_t c2 = Hex4();
+                    if(c2<0xDC00 || c2>0xDFFF) Fail("invalid surrogate pair");
+                    c1 = 0x10000 + ((c1 - 0xD800) << 10) + (c2 - 0xDC00);
                 }
+                else if(c1>=0xDC00 && c1<=0xDFFF) Fail("unpaired low surrogate");
                 Utf8(o, c1); break;
             }
-            default: o += e;
+            case '"': case '\\': case '/': o += e; break;
+            default: Fail("invalid escape");
             }
         }
         return o;
     }
-    Value Val() {
+    Value Val(size_t depth=0) {
+        if(depth>128) Fail("nesting limit exceeded");
         Value v; char c = Peek();
         if (c == '{') {
             v.type = Value::Object; p_++;
             if (Peek() == '}') { p_++; return v; }
             while (true) {
                 std::string k = Str(); Expect(':');
-                v.obj.emplace_back(std::move(k), Val());
+                v.obj.emplace_back(std::move(k), Val(depth+1));
                 char d = Peek(); p_++;
                 if (d == '}') break;
                 if (d != ',') Fail("object");
@@ -102,7 +127,7 @@ private:
             v.type = Value::Array; p_++;
             if (Peek() == ']') { p_++; return v; }
             while (true) {
-                v.arr.push_back(Val());
+                v.arr.push_back(Val(depth+1));
                 char d = Peek(); p_++;
                 if (d == ']') break;
                 if (d != ',') Fail("array");

@@ -9,15 +9,17 @@ static void check(bool b,const char* msg) { if(!b) throw std::runtime_error(msg)
 template<class F> static void rejects(F f,const char* msg) {
     try {f();} catch(const std::exception&) {return;} throw std::runtime_error(msg);
 }
-static void zipFixture(const fs::path& path,const char* name) {
+static void zipFixture(const fs::path& path,std::initializer_list<const char*> names) {
     mz_zip_archive zip{}; check(mz_zip_writer_init_heap(&zip,0,0)!=0,"ZIP writer");
     const char data[]="v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n";
-    check(mz_zip_writer_add_mem(&zip,name,data,sizeof(data)-1,MZ_BEST_COMPRESSION)!=0,"ZIP add");
+    for(auto name:names)
+        check(mz_zip_writer_add_mem(&zip,name,data,sizeof(data)-1,MZ_BEST_COMPRESSION)!=0,"ZIP add");
     void* buffer=nullptr; size_t size=0;
     check(mz_zip_writer_finalize_heap_archive(&zip,&buffer,&size)!=0,"ZIP finalize");
     mz_zip_writer_end(&zip);
     std::ofstream f(path,std::ios::binary); f.write((const char*)buffer,size); mz_free(buffer);
 }
+static void zipFixture(const fs::path& path,const char* name) {zipFixture(path,{name});}
 int main(int argc,char** argv) {
     auto dir=fs::temp_directory_path()/("vw-porter-test-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     try {
@@ -34,12 +36,27 @@ int main(int argc,char** argv) {
             check(reopened.original.parts.size()==project.original.parts.size(),"Native part count round trip");
             check(validate(reopened).empty() && fs::exists(reopened.nativeDirectory/"native.json"),"Native project reopened");
             std::cout<<"Native round trip: "<<reopened.original.parts.size()<<" surfaces\n";
+            for(const auto& lod:reopened.nativeLods) {
+                auto preview=loadLod(reopened.nativeDirectory,lod.second);
+                check(!preview.original.parts.empty() && validate(preview).empty(),"Native LOD project references");
+                std::cout<<"Native LOD "<<lod.first<<": "<<preview.original.parts.size()<<" surfaces\n";
+            }
             fs::remove_all(dir); return 0;
         }
         std::atomic_bool cancel{false};
         zipFixture(dir/"valid.zip","car/model.obj"); fs::create_directory(dir/"unzipped");
         auto models=extractVehicleZip(dir/"valid.zip",dir/"unzipped",cancel);
         check(models.size()==1 && fs::is_regular_file(models[0]),"ZIP extraction");
+        rejects([&]{extractVehicleZip(dir/"valid.zip",dir/"unzipped",cancel);},"Nonempty extraction directory rejected");
+        zipFixture(dir/"native.zip",{"car/car.yft","car/car_hi.yft","car/car.ytd"});
+        fs::create_directory(dir/"native-zip");
+        auto nativeModels=extractVehicleZip(dir/"native.zip",dir/"native-zip",cancel);
+        check(nativeModels.size()==2 && selectImportModel(nativeModels).filename()=="car.yft",
+              "Native ZIP discovers base YFT and keeps high variant and textures");
+        check(fs::is_regular_file(dir/"native-zip"/"car"/"car.ytd"),"Native ZIP texture retained");
+        check(selectImportModel({dir/"car.yft",dir/"car_hi.yft"})==dir/"car.yft","Native folder pair selects base");
+        rejects([&]{selectImportModel({dir/"car.yft",dir/"other.yft"});},"Ambiguous native vehicles rejected");
+        rejects([&]{selectImportModel({dir/"car.yft",dir/"car.obj"});},"Ambiguous model formats rejected");
         zipFixture(dir/"unsafe.zip","../outside.obj"); fs::create_directory(dir/"unsafe");
         rejects([&]{extractVehicleZip(dir/"unsafe.zip",dir/"unsafe",cancel);},"ZIP traversal rejected");
         cancel=true;
@@ -120,6 +137,22 @@ int main(int argc,char** argv) {
         check(porter_analysis::profiles().size()==11,"Vehicle class profiles");
         check(validate(q).empty(),"Packaged texture");
         check(!q.nativeDirectory.empty() && fs::exists(q.nativeDirectory/"lod-low.json") && q.nativeWarnings.size()==1,"Native sidecar round trip");
+        {std::ofstream f(q.nativeDirectory/"unlisted.json"); f<<"{}";}
+        rejects([&]{open(dir/"car.vwvehicle");},"Unindexed native sidecar rejected");
+        fs::remove(q.nativeDirectory/"unlisted.json");
+        check(!safeRelative("textures/a.png:stream") && !safeRelative("textures/NUL.png") &&
+              !safeRelative("textures/trailing. ") && !safeRelative("textures/../a.png"),"Unsafe portable path rejected");
+        rejects([&]{packageFile(dir,"glass.png",1);},"Package size checked before checksum");
+        rejects([&]{checksum(dir/"glass.png",1);},"Checksum size budget");
+        rejects([&]{readText(dir/"glass.png",1);},"Project text size budget");
+        {
+            std::error_code ec;
+            fs::create_symlink(dir/"glass.png",q.nativeDirectory/"linked.png",ec);
+            if(!ec) {
+                rejects([&]{packageFile(dir/"car.vwvehicle",fs::path("native")/"linked.png");},"Linked project file rejected");
+                fs::remove(q.nativeDirectory/"linked.png");
+            } else std::cout<<"Symlink fixture unavailable: "<<ec.message()<<"\n";
+        }
         {std::ofstream f(q.nativeDirectory/"lod-low.json",std::ios::app); f<<"broken";}
         rejects([&]{open(dir/"car.vwvehicle");},"Native sidecar corruption detected");
         {std::ofstream f(q.nativeDirectory/"lod-low.json"); f<<"{}";}

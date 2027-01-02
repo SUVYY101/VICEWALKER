@@ -13,6 +13,34 @@ concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
+  portable:
+    name: Portable core (${{ matrix.compiler }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        compiler: [gcc, clang]
+        include:
+          - compiler: gcc
+            cc: gcc
+            cxx: g++
+          - compiler: clang
+            cc: clang
+            cxx: clang++
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Configure portable tests only
+        env:
+          CC: ${{ matrix.cc }}
+          CXX: ${{ matrix.cxx }}
+        run: cmake -S . -B out/portable -DVICEWALKER_PORTABLE_TESTS_ONLY=ON -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Release
+      - name: Build and test portable core
+        run: |
+          cmake --build out/portable --parallel 2
+          ctest --test-dir out/portable --output-on-failure --no-tests=error
   windows:
     runs-on: windows-2022
     timeout-minutes: 40
@@ -75,7 +103,7 @@ jobs:
           retention-days: 14
   draft:
     if: github.ref_type == 'tag'
-    needs: windows
+    needs: [windows, portable]
     runs-on: ubuntu-latest
     permissions:
       contents: write

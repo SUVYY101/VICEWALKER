@@ -132,17 +132,14 @@ inline void start(const std::filesystem::path& path) {
                 if(s.cancelled) throw std::runtime_error("Import cancelled");
                 if(++count>10000) throw std::runtime_error("Folder exceeds search budget");
                 if(entry.is_symlink() || !entry.is_regular_file()) continue;
-                auto e=porter::lower(entry.path().extension().u8string());
-                if(e==".obj" || e==".gltf" || e==".glb" || e==".fbx" || e==".blend" || e==".yft") models.push_back(entry.path());
+                if(porter::isImportModel(entry.path())) models.push_back(entry.path());
             }
-            if(models.size()!=1) throw std::runtime_error("Folder must contain one model; import a specific file instead");
-            input=models[0];
+            input=porter::selectImportModel(models);
         }
         if(!folder && ext==".zip") {
             auto content=staging/L"content"; std::filesystem::create_directory(content);
             auto models=porter::extractVehicleZip(path,content,s.cancelled);
-            if(models.size()!=1) throw std::runtime_error("ZIP must contain one model; browse extracted files to select one");
-            input=models[0];
+            input=porter::selectImportModel(models);
         }
         auto inputExt=porter::lower(input.extension().u8string());
         if(inputExt==".ytd") throw std::runtime_error("Select the vehicle YFT; associated YTD textures are discovered automatically");
