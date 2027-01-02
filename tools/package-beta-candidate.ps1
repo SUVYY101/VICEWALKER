@@ -37,6 +37,15 @@ foreach($file in 'vehicle_porter_blender.py','vehicle_porter_bridge.py','vehicle
 & (Join-Path $PSScriptRoot 'package-docs.ps1') -Destination $stage
 & (Join-Path $PSScriptRoot 'package-licenses.ps1') -Destination (Join-Path $stage 'licences')
 [IO.File]::WriteAllText((Join-Path $stage 'SOURCE_REVISION.txt'),$revision+[Environment]::NewLine)
+# Reject binaries containing local user-profile paths, including UTF-16 strings.
+foreach($file in 'ViceWalker.exe','vicewalker-vehicle-native.exe') {
+    $bytes=[IO.File]::ReadAllBytes((Join-Path $stage $file))
+    foreach($encoding in [Text.Encoding]::Latin1,[Text.Encoding]::Unicode) {
+        if($encoding.GetString($bytes) -match '(?i)[a-z]:[\\/]+Users[\\/]+') {
+            throw "Local user-profile path embedded in $file. Rebuild with Rust path remapping."
+        }
+    }
+}
 & (Join-Path $PSScriptRoot 'check-release-layout.ps1') -PackageDirectory $stage
 Compress-Archive -LiteralPath $stage -DestinationPath $zip -CompressionLevel Optimal
 $hash=(Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
