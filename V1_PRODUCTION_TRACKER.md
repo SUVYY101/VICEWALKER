@@ -33,10 +33,10 @@ No release number changes until the mandatory gates pass.
 | 11 Performance | Pending | Measure cold/warm startup, asset load, real per-frame timings, CPU/GPU, RAM/VRAM, decode/upload queues, budgets and cancellations versus matched baseline. |
 | 12 Platforms | Partial | New GCC/Clang portable CI matrix configured, not run on Linux here. Ten portable suites passed on Windows (nine baseline suites plus JSON safeguards). Native Linux app and cross-vendor GPU matrix not verified. |
 | 13 Safety/recovery | In progress | Vehicle package bounded checksums and reads, path checks, contained regular files, indexed sidecars; new adversarial regression cases. Shared JSON parser depth/Unicode and numeric range safeguards tested; native ZIP pairing fixed. Other importers, recovery, device loss, sanitizers, archive fuzzing remain. |
-| 14 Tests | In progress | 9 baseline portable suites passed; 10/10 after JSON and other changes; first full Windows 26/27; rerun using PowerShell 7 passed 28/28. Actual representative asset/UI tests, fault injection, clean-install and one-hour cross-workspace soak remain. |
-| 15 Visual evidence | Pending | Actual Phase 4 BMW baseline screenshot saved; final matched capture pending. Earlier 4K comparison is not a new candidate validation. Capture actual app, same assets/camera/lighting/resolution. |
+| 14 Tests | In progress | 9 baseline portable suites passed; 10/10 after JSON and other changes; first full Windows 26/27; rerun using PowerShell 7 passed 28/28. Actual BMW clean-install and project round trips plus 60-second synthetic 2,650-cycle stress passed. Other representative asset/UI tests, fault injection and one-hour cross-workspace soak remain. |
+| 15 Visual evidence | Pending | Actual Phase 4 BMW baseline screenshot saved; final clean-extracted ZIP capture and inspected 1920x1080 comparison complete for BMW. Earlier 4K comparison is not a new candidate validation. Capture actual app, same assets/camera/lighting/resolution. |
 | 16 Docs | In progress | This tracker and scoped feature matrix; release/guide inventory reviewed. Full README, validation, notices/assets audit remain. |
-| 17 Release | In progress | Public release packaging now includes Vehicle Porter native source importer helper and Blender tools, miniz/cgltf notices and layout check. Historical Phase 4 package layout and helper usage checks passed; deliberately missing helper rejected. New Linux portable CI gate pending remote execution. Private development package and clean-extraction test pending. |
+| 17 Release | In progress | Public release packaging now includes Vehicle Porter native source importer helper and Blender tools, miniz/cgltf notices and layout check. Historical Phase 4 package layout and helper usage checks passed; deliberately missing helper rejected. New Linux portable CI gate pending remote execution. Private alpha ZIP built, checksummed and clean-extracted; actual BMW ZIP imported and rendered. No publication. |
 | 18 Acceptance | NOT READY | Do not promote to v1.0. Complete mandatory gates below or narrow scope honestly. |
 
 ## Current change details
@@ -52,16 +52,16 @@ See [validation evidence](docs/V1_VALIDATION.md) for quantitative results and lo
 ## Mandatory gates
 
 - [x] Complete application regression suite on candidate (28/28).
-- [ ] Clean extracted candidate launches.
+- [x] Clean extracted private alpha checkpoint launches and imports BMW ZIP.
 - [ ] All advertised major workspaces exercised with representative authorized assets.
 - [ ] No reproducible release-blocking crashes within tested scope.
 - [ ] Project save/reopen/recovery verified for supported projects and migration.
 - [ ] Extended soak and memory growth investigated, repeated after fixes.
 - [ ] Supported import/export operations independently tested.
 - [ ] Unsupported/experimental operations correctly labeled or disabled.
-- [ ] Matched graphics and UI evidence at specified resolutions.
+- [ ] Matched graphics and UI evidence at specified resolutions (BMW 16:9 sheet completed; other required views/resolutions remain).
 - [ ] Known limitations and support scope documented and reviewed.
-- [ ] License and redistribution review and package content verification.
+- [ ] Full license and redistribution review (license files packaged; layout/native helper and raw-resource extension scan passed).
 - [ ] Installation and build documentation validated.
 - [x] Stable executable preserved and rollback available.
 
