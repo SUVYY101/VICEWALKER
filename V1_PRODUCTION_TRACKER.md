@@ -33,10 +33,10 @@ No release number changes until the mandatory gates pass.
 | 11 Performance | Pending | Measure cold/warm startup, asset load, real per-frame timings, CPU/GPU, RAM/VRAM, decode/upload queues, budgets and cancellations versus matched baseline. |
 | 12 Platforms | Partial | New GCC/Clang portable CI matrix configured, not run on Linux here. Ten portable suites passed on Windows (nine baseline suites plus JSON safeguards). Native Linux app and cross-vendor GPU matrix not verified. |
 | 13 Safety/recovery | In progress | Vehicle package bounded checksums and reads, path checks, contained regular files, indexed sidecars; new adversarial regression cases. Shared JSON parser depth/Unicode and numeric range safeguards tested; native ZIP pairing fixed. Other importers, recovery, device loss, sanitizers, archive fuzzing remain. |
-| 14 Tests | In progress | 9 baseline portable suites passed; 10/10 after JSON and other changes; first full Windows 26/27, decoded TOC authorized PowerShell runner separately passed; fresh 28-suite build running. Actual representative asset/UI tests, fault injection, clean-install and one-hour cross-workspace soak remain. |
+| 14 Tests | In progress | 9 baseline portable suites passed; 10/10 after JSON and other changes; first full Windows 26/27; rerun using PowerShell 7 passed 28/28. Actual representative asset/UI tests, fault injection, clean-install and one-hour cross-workspace soak remain. |
 | 15 Visual evidence | Pending | Actual Phase 4 BMW baseline screenshot saved; final matched capture pending. Earlier 4K comparison is not a new candidate validation. Capture actual app, same assets/camera/lighting/resolution. |
 | 16 Docs | In progress | This tracker and scoped feature matrix; release/guide inventory reviewed. Full README, validation, notices/assets audit remain. |
-| 17 Release | In progress | Public release packaging now includes Vehicle Porter native source importer helper and Blender tools, miniz/cgltf notices and layout check. Historical Phase 4 package layout and helper usage checks passed; deliberately missing helper rejected. New Linux portable CI gate pending remote execution. Private clean-extraction test and fresh candidate ZIP pending. |
+| 17 Release | In progress | Public release packaging now includes Vehicle Porter native source importer helper and Blender tools, miniz/cgltf notices and layout check. Historical Phase 4 package layout and helper usage checks passed; deliberately missing helper rejected. New Linux portable CI gate pending remote execution. Private development package and clean-extraction test pending. |
 | 18 Acceptance | NOT READY | Do not promote to v1.0. Complete mandatory gates below or narrow scope honestly. |
 
 ## Current change details
@@ -51,7 +51,7 @@ See [validation evidence](docs/V1_VALIDATION.md) for quantitative results and lo
 
 ## Mandatory gates
 
-- [ ] Complete application regression suite on candidate.
+- [x] Complete application regression suite on candidate (28/28).
 - [ ] Clean extracted candidate launches.
 - [ ] All advertised major workspaces exercised with representative authorized assets.
 - [ ] No reproducible release-blocking crashes within tested scope.

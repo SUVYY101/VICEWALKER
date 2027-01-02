@@ -1,6 +1,6 @@
 # v1 development checkpoint — validation evidence
 
-This report is provisional while the final Windows rebuild is active. All new
+This report records the final Windows build and pending runtime acceptance. All new
 work is in the isolated milestone branch; the original Phase 4 worktree and
 stable executable remain untouched. Native serialization remains disabled.
 The public-style CMake build reports the archive reader unavailable (cached
@@ -15,7 +15,7 @@ tables only). This restricts representative world/clothes/archive tests.
 | JSON safety and full portable suite | 10/10 |
 | First full Windows build | Compiled; 26/27 CTest passed; one test blocked at Windows PowerShell authorization |
 | Decoded TOC synthetic smoke, direct PowerShell 7 | Passed, also passed as a separate PowerShell 7 process |
-| Final Windows CTest | Pending fresh result |
+| Final Windows CTest | 28/28 passed after CMake selected PowerShell 7; 12.62 s |
 | Release package layout with historical Phase 4 binaries | Required files/notice collection and native helper usage passed; omitting helper correctly failed |
 | Linux GCC/Clang CI | Configured, not run |
 | Real local BMW G80 custom model | 195-surface import with new native helper; 5.59 s wall time |
@@ -36,7 +36,7 @@ Local evidence is outside Git in the sibling work folder to avoid shipping
 test resource data, local path information or large screenshots in a release.
 Build and test logs: portable-build.log, portable-after.log,
 portable-after-zip.log, portable-json-final.log, full-build.log,
-full-final-build.log, decoded-toc-manual.log, decoded-toc-pwsh.log.
+full-final-build.log, full-powershell7-final.log, decoded-toc-manual.log, decoded-toc-pwsh.log.
 Actual importer log: bmw-native-import.log; round-trip logs:
 bmw-native-roundtrip.log, bmw-native-lod-roundtrip.log.
 v1-evidence contains baseline-bmw.png, native-roundtrip-memory.csv,
