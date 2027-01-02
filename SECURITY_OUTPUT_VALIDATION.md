@@ -13,3 +13,11 @@ Additional audit pass
 - Clothes metadata cache uses atomic output. Persistent clothing thumbnail append/truncation is disabled pending a bounded safe append protocol. Existing cached thumbnails remain readable and live previews remain available.
 - Diagnostic environment-variable writers and developer command-line utilities remain outside the completed migration. These need a dedicated follow-up audit.
 - The independent junction probe rejected a redirected directory and created no file at the target.
+
+## Responsiveness overhaul follow-up
+
+Shader cache reads now use bounded, handle-validated input. Cache writes and shader error reports use the shared pinned-directory output writer. Cache failures fall back to compilation. This does not authenticate the contents of an existing cache.
+
+The project preview upload estimate uses overflow-checked accounting. Texture registration is spread over frames, with references released when an upload is invalidated. Individual graphics calls remain non-preemptible.
+
+Blender execution and baking, streaming MP4 export, cache regeneration and persistent thumbnail appends remain disabled where the previous review established confinement or append-safety gaps. They have not been restored without a verified protocol. Multi-file exports, diagnostic utilities and fault-injection coverage remain incomplete.

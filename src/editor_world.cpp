@@ -4,11 +4,13 @@
 #include "image_uri.h"
 #include "world_index.h"
 #include "rt_shadow.h"
+#include "stage_trace.h"
 #include <iterator>
 #include <unordered_map>
 
 static WorldView::ProjectUploadResult PackProjectAsset(ID3D11Device* device,
         const editor::ModelAsset& asset, bool rays) {
+    stage_trace::Scope trace("worker_pack_mesh");
     WorldView::ProjectUploadResult result;
     for(const auto& p:asset.parts) {
         WorldPart q; q.hasUV=true; q.projectMaterial=true; q.idx=p.indices;
@@ -24,26 +26,31 @@ static WorldView::ProjectUploadResult PackProjectAsset(ID3D11Device* device,
         }
         result.parts.push_back(std::move(q));
     }
-    result.mesh=PackMesh(device,result.parts,nullptr,rays);
+    {stage_trace::Scope gpu("worker_gpu_buffer_creation"); result.mesh=PackMesh(device,result.parts,nullptr,rays);}
     return result;
 }
 
-int WorldView::InstallProjectAsset(const editor::ModelAsset& asset) {
+int WorldView::InstallProjectAsset(const editor::ModelAsset& asset, std::shared_ptr<const editor::ModelAsset> snapshot) {
     const std::string path="project://"+asset.id;
     for(size_t i=0;i<models_.size();++i) if(models_[i].path==path)
         return models_[i].state==WorldModel::Failed ? -1 : (int)i;
     if(!dev_) return -1;
+    constexpr size_t limit=256ull*1024*1024;
     size_t used=projectUploadReserved, estimate=0;
-    for(const auto& m:models_) if(m.projectAsset) used+=m.bytes;
-    for(const auto& p:asset.parts) estimate+=p.vertices.size()*96ull+p.indices.size()*4ull;
-    if(estimate>256ull*1024*1024 || used>256ull*1024*1024-estimate) return -1;
+    auto add=[&](size_t& total,size_t count,size_t stride) {
+        if(total>limit || count>(limit-total)/stride) return false;
+        total+=count*stride; return true;
+    };
+    for(const auto& m:models_) if(m.projectAsset && !add(used,m.bytes,1)) return -1;
+    for(const auto& p:asset.parts)
+        if(!add(estimate,p.vertices.size(),96) || !add(estimate,p.indices.size(),4)) return -1;
+    if(used>limit-estimate) return -1;
     WorldModel m; m.path=path; m.name=asset.name; m.projectAsset=true; m.state=WorldModel::Requested;
     m.projectUploadId=++nextProjectUploadId;
     int index=-1;
     for(size_t i=0;i<models_.size();++i) if(models_[i].projectAsset && models_[i].path.empty()) {index=(int)i; break;}
-    std::shared_ptr<const editor::ModelAsset> snapshot;
     for(const auto& existing:project.assets) if(existing.get()==&asset) {snapshot=existing; break;}
-    if(!snapshot) snapshot=std::make_shared<editor::ModelAsset>(asset);
+    if(!snapshot) {stage_trace::Scope trace("ui_asset_copy"); snapshot=std::make_shared<editor::ModelAsset>(asset);}
     if(index<0) {index=(int)models_.size(); models_.push_back(std::move(m));}
     else models_[index]=std::move(m);
     ProjectUpload upload; upload.model=index; upload.path=path; upload.reserved=estimate;
@@ -53,39 +60,46 @@ int WorldView::InstallProjectAsset(const editor::ModelAsset& asset) {
 }
 
 void WorldView::TickProjectUploads(bool drain) {
+    const auto deadline=std::chrono::steady_clock::now()+std::chrono::milliseconds(4);
     do {
         if(projectUploads.empty()) return;
         auto& u=projectUploads.front();
         bool valid=u.model>=0 && (size_t)u.model<models_.size() &&
             models_[u.model].path==u.path && models_[u.model].projectUploadId==u.id &&
             models_[u.model].state==WorldModel::Requested;
-        if(!u.job.valid() && valid && !drain) {
+        if(!u.job.valid() && !u.result && valid && !drain) {
             auto asset=u.asset; auto device=dev_;
             bool rays=rt::Available() && rtShadows;
             try {u.job=std::async(std::launch::async,[device,asset,rays]{return PackProjectAsset(device,*asset,rays);});}
             catch(...) {models_[u.model].state=WorldModel::Failed; valid=false;}
         }
         if(u.job.valid() && !drain && u.job.wait_for(std::chrono::seconds(0))!=std::future_status::ready) return;
-        if(u.job.valid()) {
-            try {
-                auto result=u.job.get();
-                if(valid && result.mesh) {
-                    auto& model=models_[u.model];
-                    for(size_t i=0;i<result.parts.size();++i) {
-                        auto& p=u.asset->parts[i];
-                        const std::string* maps[]={&p.textureReference,&p.normalTexture,&p.roughnessTexture,&p.metallicTexture};
-                        for(int k=0;k<4;++k) if(!maps[k]->empty()) {
-                            auto id=editor::ImageDataUri(*maps[k]) ? project_tex::AcquireData(*maps[k],k==0) :
-                                project_tex::Acquire(std::filesystem::u8path(*maps[k]),k==0);
-                            result.parts[i].projectMaps[k]=id; model.projectTextureRefs.push_back(id);
-                        }
+        try {
+            if(u.job.valid()) u.result=std::make_unique<ProjectUploadResult>(u.job.get());
+            if(valid && u.result && u.result->mesh) {
+                stage_trace::Scope trace("ui_texture_registration");
+                auto& result=*u.result;
+                size_t count=0;
+                while(u.textureCursor<result.parts.size()) {
+                    size_t i=u.textureCursor++;
+                    const auto& p=u.asset->parts[i];
+                    const std::string* maps[]={&p.textureReference,&p.normalTexture,&p.roughnessTexture,&p.metallicTexture};
+                    for(int k=0;k<4;++k) if(!maps[k]->empty()) {
+                        auto id=editor::ImageDataUri(*maps[k]) ? project_tex::AcquireData(*maps[k],k==0) :
+                            project_tex::Acquire(std::filesystem::u8path(*maps[k]),k==0);
+                        result.parts[i].projectMaps[k]=id; u.textureRefs.push_back(id);
                     }
-                    OnMesh(u.model,std::move(result.parts),0,nullptr,std::move(result.mesh));
+                    if(!drain && (++count>=8 || std::chrono::steady_clock::now()>=deadline)) break;
                 }
-            } catch(...) {if(valid) models_[u.model].state=WorldModel::Failed;}
-        }
+                if(u.textureCursor<result.parts.size()) return;
+                auto& model=models_[u.model];
+                model.projectTextureRefs=std::move(u.textureRefs);
+                OnMesh(u.model,std::move(result.parts),0,nullptr,std::move(result.mesh));
+            } else if(valid && u.result && !u.result->mesh) models_[u.model].state=WorldModel::Failed;
+        } catch(...) {if(valid) models_[u.model].state=WorldModel::Failed;}
+        for(auto id:u.textureRefs) project_tex::Release(id);
         projectUploadReserved-=u.reserved; projectUploads.pop_front();
-    } while(drain);
+    } while(drain || std::chrono::steady_clock::now()<deadline);
 }
 
 void WorldView::BindProject() {

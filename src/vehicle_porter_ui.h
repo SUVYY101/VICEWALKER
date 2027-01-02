@@ -4,6 +4,8 @@
 #include "vehicle_porter_rig.h"
 #include "vehicle_porter_zip.h"
 #include "vehicle_porter_showroom.h"
+#include "stage_trace.h"
+#include "background_jobs.h"
 #include "imgui.h"
 #include <future>
 #include <optional>
@@ -34,18 +36,20 @@ struct State {
     float yaw=.65f,pitch=.38f,zoom=1;
     int selected=0;
     std::vector<porter_analysis::Reference> references; int referenceIndex=-1;
-    std::optional<porter::Project> project;
+    std::shared_ptr<porter::Project> project;
     std::vector<Edit> undo,redo;
-    std::future<porter::Project> job, lodJob; std::optional<porter::Project> lodPreview; int lodIndex=0, requestedLod=0; uint64_t lodGeneration=0;
+    std::future<porter::Project> job, lodJob; std::shared_ptr<background_jobs::Job> importJob, lodTask; std::shared_ptr<porter::Project> lodPreview; int lodIndex=0, requestedLod=0; uint64_t lodGeneration=0;
     std::future<std::string> bakeJob;
     std::atomic_bool cancelled{false};
     std::filesystem::path blender;
     std::filesystem::path lastExtracted;
     std::vector<std::filesystem::path> temporary;
     std::vector<std::string> validation;
+    std::string deliveryStatus="Import complete";
     std::string status="Open an authorized YFT, OBJ, glTF or GLB model.";
     ~State() {
         cancelled=true;
+        background_jobs::instance().cancel(importJob); background_jobs::instance().cancel(lodTask);
         if(job.valid()) job.wait();
         if(lodJob.valid()) lodJob.wait();
         if(bakeJob.valid()) bakeJob.wait();
@@ -65,6 +69,7 @@ inline void checkpoint(State& s) {
 }
 inline std::wstring quoted(const std::filesystem::path& p) { return L"\"" + p.wstring() + L"\""; }
 inline void nativeConvert(const std::filesystem::path& source,const std::filesystem::path& output,std::atomic_bool& cancel) {
+    stage_trace::Scope trace("native_helper");
     wchar_t exe[32768]={}; GetModuleFileNameW(nullptr,exe,32768);
     auto helper=std::filesystem::path(exe).parent_path()/L"vicewalker-vehicle-native.exe";
     if(!std::filesystem::is_regular_file(helper)) throw std::runtime_error("Native vehicle reader missing from installation");
@@ -124,16 +129,19 @@ inline void start(const std::filesystem::path& path) {
     }
     if(!folder && ext==".zip") s.lastExtracted=staging/L"content";
     auto blender=s.blender;
-    s.cancelled=false; s.status="Importing model...";
-    s.job=std::async(std::launch::async,[path,staging,blender,ext,folder,&s] {
+    s.cancelled=false; s.deliveryStatus="Import complete"; s.status="Importing model...";
+    try {
+    auto ticket=background_jobs::instance().submit("porter-import","Vehicle import",2,256ull<<20,[path,staging,blender,ext,folder](background_jobs::Context& ctx) {
+        ctx.total=4; ctx.stage("Discovering input"); ctx.check();
         std::unique_ptr<safe_output::Directories> stageLock;
         if(!staging.empty()) {stageLock=std::make_unique<safe_output::Directories>(); stageLock->pin(staging);}
-        if(s.cancelled) throw std::runtime_error("Import cancelled");
+        if(ctx.cancel) throw std::runtime_error("Import cancelled");
         auto input=path;
         if(folder) {
+            stage_trace::Scope trace("file_discovery");
             std::vector<std::filesystem::path> models; size_t count=0;
             for(auto& entry:std::filesystem::recursive_directory_iterator(path,std::filesystem::directory_options::skip_permission_denied)) {
-                if(s.cancelled) throw std::runtime_error("Import cancelled");
+                if(ctx.cancel) throw std::runtime_error("Import cancelled");
                 if(++count>10000) throw std::runtime_error("Folder exceeds search budget");
                 if(entry.is_symlink() || !entry.is_regular_file()) continue;
                 if(porter::isImportModel(entry.path())) models.push_back(entry.path());
@@ -142,33 +150,39 @@ inline void start(const std::filesystem::path& path) {
         }
         if(!folder && ext==".zip") {
             auto content=staging/L"content"; safe_output::directory(content);
-            auto models=porter::extractVehicleZip(path,content,s.cancelled);
+            auto models=porter::extractVehicleZip(path,content,ctx.cancel);
             input=porter::selectImportModel(models);
         }
+        ctx.completed=1; ctx.stage("Reading vehicle"); ctx.check();
         auto inputExt=porter::lower(input.extension().u8string());
         if(inputExt==".ytd") throw std::runtime_error("Select the vehicle YFT; associated YTD textures are discovered automatically");
         if(inputExt==".yft") {
             auto native=staging/L"native";
-            nativeConvert(input,native,s.cancelled);
+            ctx.stage("Native vehicle reader"); nativeConvert(input,native,ctx.cancel); ctx.completed=2; ctx.check();
             auto metaText=porter::readText(native/L"native.json");
             auto meta=json::Parser(metaText).Parse();
             if(!meta["lods"].isArr() || !meta["lods"].size()) throw std::runtime_error("No native LOD available");
             auto rel=std::filesystem::u8path(meta["lods"][0]["file"].str());
             if(!porter::safeRelative(rel)) throw std::runtime_error("Invalid native LOD path");
-            auto raw=porter::readText(native/rel);
-                        auto asset=editor::ReadAsset(json::Parser(raw).Parse());
+            std::string raw;
+            {stage_trace::Scope trace("native_geometry_read"); raw=porter::readText(native/rel);}
+            editor::ModelAsset asset;
+            {stage_trace::Scope trace("json_geometry_conversion"); asset=editor::ReadAsset(json::Parser(raw).Parse());}
             for(auto& part:asset.parts) for(auto* ref:{&part.textureReference,&part.normalTexture}) {
                 if(ref->empty()) continue;
                 auto relative=std::filesystem::u8path(*ref);
                 if(!porter::safeRelative(relative)) throw std::runtime_error("Invalid native texture path");
                 *ref=(native/relative).u8string();
             }
-            auto project=porter::makeProject(std::move(asset));
+            porter::Project project;
+            {stage_trace::Scope trace("project_construction"); project=porter::makeProject(std::move(asset));}
+            ctx.completed=3; ctx.stage("Loading LODs and skeleton"); ctx.check();
             project.name=input.stem().u8string(); project.nativeDirectory=std::filesystem::absolute(native);
-            porter::readLods(project,meta);
+            {stage_trace::Scope trace("lod_discovery"); porter::readLods(project,meta);}
             if(meta["warnings"].isArr()) for(auto& w:meta["warnings"].arr) project.nativeWarnings.push_back(w.str());
             // Use composed bone origins for rigid component previews. Retain
             // bounds pivots when the source has no matching bone.
+            stage_trace::Scope rigTrace("skeleton_mapping");
             auto bones=porter_native_rig::load(meta);
             std::map<std::string,size_t> boneNames;
             for(size_t i=0;i<bones.size();++i) boneNames.emplace(bones[i].name,i);
@@ -179,7 +193,7 @@ inline void start(const std::filesystem::path& path) {
                     project.components[i].role=porter_native_rig::suggestedRole(it->first);
                 }
             }
-            return project;
+            ctx.completed=4; return project;
         }
         if(inputExt==".fbx" || inputExt==".blend") {
             auto output=staging/L"porter-converted.glb";
@@ -187,9 +201,11 @@ inline void start(const std::filesystem::path& path) {
         }
         auto p=porter::makeProject(editor::ImportModel(input,"vehicle"));
         p.name=path.stem().u8string();
-        if(s.cancelled) throw std::runtime_error("Import cancelled");
-        return p;
+        if(ctx.cancel) throw std::runtime_error("Import cancelled");
+        ctx.completed=4; return p;
     });
+    s.job=std::move(ticket.result); s.importJob=ticket.job;
+    } catch(const std::exception& e) {s.status=e.what();}
 }
 inline void bake(porter::Project, std::filesystem::path) {
     state().status="Blender bake is disabled until its external output is safely confined.";
@@ -201,12 +217,13 @@ inline void poll() {
     }
     auto& s=state();
     if(s.job.valid() && s.job.wait_for(std::chrono::seconds(0))==std::future_status::ready) {
-        try { s.project=s.job.get(); ++s.generation; s.references.clear(); s.referenceIndex=-1; s.undo.clear(); s.redo.clear(); s.selected=0; s.status="Import complete";
+        stage_trace::Scope trace("ui_import_delivery");
+        try { s.project=std::make_shared<porter::Project>(s.job.get()); s.importJob.reset(); ++s.generation; s.references.clear(); s.referenceIndex=-1; s.undo.clear(); s.redo.clear(); s.selected=0; s.status=s.deliveryStatus;
             if(s.demoCollision) s.project->collisionEnabled=true;
             if(s.demoEdit) for(auto& m:s.project->materials)
                 if(porter::lower(m.material)=="paint") m.baseColor={.68f,.12f,.035f,1};
         }
-        catch(const std::exception& e) {s.status=e.what();}
+        catch(const std::exception& e) {s.importJob.reset(); s.status=e.what();}
     }
 }
 inline std::filesystem::path pickModel(HWND hwnd) {
@@ -348,6 +365,14 @@ inline void draw() {
     ImGui::SetNextWindowSize({display.x,std::max(100.f,display.y-28)},ImGuiCond_Always);
     if(!ImGui::Begin("Vehicle Porter Studio",&s.visible,ImGuiWindowFlags_NoMove|ImGuiWindowFlags_NoResize|ImGuiWindowFlags_NoCollapse)) {ImGui::End(); return;}
     ImGui::TextUnformatted("VEHICLE PORTER  /  Private project workspace");
+    ImGui::SameLine();
+    if(ImGui::Button("Save timing trace...")) {
+        wchar_t file[32768]=L"porter-timing.csv";
+        OPENFILENAMEW o={sizeof o}; o.hwndOwner=g_hwnd; o.lpstrFile=file; o.nMaxFile=32768;
+        o.lpstrDefExt=L"csv"; o.lpstrFilter=L"CSV trace\0*.csv\0\0"; o.Flags=OFN_NOCHANGEDIR;
+        if(GetSaveFileNameW(&o)) try {safe_output::write(std::filesystem::path(file),stage_trace::csv()); s.status="Timing trace saved";}
+        catch(const std::exception& e) {s.status=e.what();}
+    }
     ImGui::Separator();
     if(ImGui::Button("Import model...")) {auto path=pickModel(g_hwnd); if(!path.empty()) start(path);}
     ImGui::SameLine();
@@ -366,7 +391,12 @@ inline void draw() {
     ImGui::SameLine();
     if(ImGui::Button("Open project...")) {
         auto path=PickFolderDialog(L"Open vehicle project");
-        if(!path.empty() && !s.job.valid()) try {s.project=porter::open(path); ++s.generation; s.references.clear(); s.referenceIndex=-1; s.undo.clear(); s.redo.clear(); s.status="Project opened"; s.selected=0;} catch(const std::exception& e) {s.status=e.what();}
+        if(!path.empty() && !s.job.valid()) try {
+            auto ticket=background_jobs::instance().submit("porter-import","Open vehicle project",2,256ull<<20,
+                [path](background_jobs::Context& ctx){ctx.check(); auto p=porter::open(path); ctx.check(); return p;});
+            s.job=std::move(ticket.result); s.importJob=ticket.job;
+            s.deliveryStatus="Project opened"; s.status="Opening project...";
+        } catch(const std::exception& e) {s.status=e.what();}
     }
     ImGui::SameLine();
     if(ImGui::Button("Save project as...") && s.project && !s.job.valid()) {
@@ -380,7 +410,7 @@ inline void draw() {
     if(ImGui::Button("Undo") && s.project && !s.undo.empty()) {s.redo.push_back(snapshot(*s.project)); restore(*s.project,std::move(s.undo.back())); s.undo.pop_back();}
     ImGui::SameLine();
     if(ImGui::Button("Redo") && s.project && !s.redo.empty()) {s.undo.push_back(snapshot(*s.project)); restore(*s.project,std::move(s.redo.back())); s.redo.pop_back();}
-    if(s.job.valid()) {ImGui::SameLine(); if(ImGui::Button("Cancel import")) s.cancelled=true;}
+    if(s.job.valid()) {ImGui::SameLine(); if(ImGui::Button("Cancel import")) background_jobs::instance().cancel(s.importJob);}
     ImGui::TextWrapped("%s",s.status.c_str());
     if(!s.project) {
         ImGui::TextWrapped("Import a YFT with its neighboring YTD, or a model file. Native export is disabled. Sources remain unchanged.");
@@ -392,9 +422,9 @@ inline void draw() {
     }
     if(s.lodJob.valid() && s.lodJob.wait_for(std::chrono::seconds(0))==std::future_status::ready) {
         try {
-            auto lod=s.lodJob.get();
+            auto lod=s.lodJob.get(); s.lodTask.reset();
             if(s.lodGeneration==s.generation && s.requestedLod>0 && (size_t)s.requestedLod<p.nativeLods.size()) {
-                s.lodPreview=std::move(lod); s.lodIndex=s.requestedLod;
+                s.lodPreview=std::make_shared<porter::Project>(std::move(lod)); s.lodIndex=s.requestedLod;
             }
         } catch(const std::exception& e) {s.status=e.what(); s.requestedLod=s.lodIndex;}
     }
@@ -408,7 +438,8 @@ inline void draw() {
                 else {
                     auto dir=p.nativeDirectory; auto file=p.nativeLods[i].second;
                     s.requestedLod=(int)i; auto generation=s.generation;
-                    s.lodJob=std::async(std::launch::async,[dir,file]{return porter::loadLod(dir,file);});
+                    try {auto ticket=background_jobs::instance().submit("porter-lod","Load vehicle LOD",1,128ull<<20,[dir,file](background_jobs::Context& ctx){ctx.check(); return porter::loadLod(dir,file);});
+                    s.lodJob=std::move(ticket.result); s.lodTask=ticket.job;} catch(const std::exception& e) {s.status=e.what(); s.requestedLod=s.lodIndex;}
                     s.lodGeneration=generation;
                 }
             }
@@ -655,8 +686,8 @@ inline void draw() {
     }
     ImGui::EndChild(); ImGui::TableNextColumn();
     ImGui::BeginChild("porter-preview",ImVec2(0,0),ImGuiChildFlags_Borders);
-    if(s.lodPreview && s.lodIndex>0) porter_showroom::draw(*s.lodPreview,s.generation+(uint64_t)s.lodIndex*100000,g_dev,g_ctx,0);
-    else porter_showroom::draw(p,s.generation,g_dev,g_ctx,(size_t)std::max(0,s.selected));
+    if(s.lodPreview && s.lodIndex>0) porter_showroom::draw(s.lodPreview,s.generation+(uint64_t)s.lodIndex*100000,g_dev,g_ctx,0);
+    else porter_showroom::draw(s.project,s.generation,g_dev,g_ctx,(size_t)std::max(0,s.selected));
     ImGui::EndChild(); ImGui::TableNextColumn();
     ImGui::BeginChild("porter-details",ImVec2(0,0),ImGuiChildFlags_Borders);
     ImGui::TextUnformatted("Selection");
@@ -669,7 +700,7 @@ inline void draw() {
         ImGui::Text("Pivot %.3f / %.3f / %.3f",c.pivot[0],c.pivot[1],c.pivot[2]);
         ImGui::Text("%zu surfaces",porter_native_rig::sameComponent(p,i).size());
     }
-    auto dims=porter::measure(p).dimensions;
+    porter::Vec dims{}; for(int k=0;k<3;++k) dims[k]=(p.high[k]-p.low[k])*p.fitScale[k];
     ImGui::Separator(); ImGui::TextUnformatted("Fitted dimensions");
     ImGui::Text("%.3f / %.3f / %.3f",dims[0],dims[1],dims[2]);
     ImGui::TextWrapped("Source units. Native physics and shader fidelity require validation.");

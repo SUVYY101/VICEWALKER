@@ -72,8 +72,8 @@ inline Vec transform(Vec v,const Component& c) {
     }
     for(int k=0;k<3;++k) v[k]+=c.pivot[k]+c.translation[k];
     return v;
-}inline editor::ModelAsset converted(const Project& p) {
-    auto a=p.original;
+}
+inline editor::ModelAsset convertedAsset(const Project& p, editor::ModelAsset a, const std::atomic_bool* cancel=nullptr) {
     if(p.components.size()!=a.parts.size() || p.materials.size()!=a.parts.size()) throw std::runtime_error("Invalid component count");
     for(size_t i=0;i<a.parts.size();++i) {
         auto& m=a.parts[i]; auto& d=p.materials[i]; auto& c=p.components[i];
@@ -81,7 +81,9 @@ inline Vec transform(Vec v,const Component& c) {
         m.alphaCutoff=d.alphaCutoff; m.textureReference=d.textureReference; m.normalTexture=d.normalTexture;
         m.roughnessTexture=d.roughnessTexture; m.metallicTexture=d.metallicTexture;
         Component normalRotation=c; normalRotation.pivot={0,0,0}; normalRotation.translation={0,0,0};
+        size_t vertexIndex=0;
         for(auto& v:m.vertices) {
+            if((vertexIndex++ & 4095)==0 && cancel && *cancel) throw std::runtime_error("Preview cancelled");
             v.position=transform(v.position,c);
             v.normal=transform(v.normal,normalRotation);
             for(int k=0;k<3;++k) {v.position[k]*=p.fitScale[k]; v.normal[k]/=p.fitScale[k];}
@@ -91,6 +93,7 @@ inline Vec transform(Vec v,const Component& c) {
     }
     editor::ValidateAsset(a); return a;
 }
+inline editor::ModelAsset converted(const Project& p) {return convertedAsset(p,p.original);}
 struct FitMeasurements {
     Vec dimensions{};
     float wheelbase=0, frontTrack=0, rearTrack=0, frontRadius=0, rearRadius=0, clearance=0;

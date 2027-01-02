@@ -1454,6 +1454,7 @@ static panels::Workspace ActivePanels() {
 
 
 #include "vehicle_porter_ui.h"
+#include "background_jobs_ui.h"
 
 void OpenVehiclePorter() { porter_ui::state().visible=true; }
 
@@ -1559,6 +1560,7 @@ static void DrawFrame() {
             ImGui::EndMenu();
         }
         if (ImGui::BeginMenu("Tools")) {
+            if (ImGui::MenuItem("Jobs")) background_jobs_ui::visible()=true;
             if (ImGui::MenuItem("Vehicle Porter Studio")) OpenVehiclePorter();
             if (ImGui::MenuItem("Command palette", "Ctrl+Shift+P")) g_commandPalette = true;
             if(ImGui::MenuItem("Texture Inspector")) RunCommand(commands::Id::Textures);
@@ -2135,6 +2137,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
         QueryPerformanceCounter(&tk[2]);
         PERF("after");
         porter_ui::draw();
+        background_jobs_ui::draw();
         ImGui::Render();
         const float clear[4] = {0.08f, 0.09f, 0.1f, 1};
         g_ctx->OMSetRenderTargets(1, &g_rtv, nullptr); g_ctx->ClearRenderTargetView(g_rtv, clear);
@@ -2146,6 +2149,8 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
         if (g_animation && (NativeAnimationBusy() || clothes::Busy())) frame = std::min(frame, captureFrames - quiet);
         if (g_rpf9 && Rpf9Busy()) frame = std::min(frame, captureFrames - quiet);    // until all has been read
         if(porter_ui::state().job.valid()) frame=0;
+        if(!capture.empty() && porter_ui::state().demo && porter_ui::state().project &&
+           !porter_showroom::state().installed) frame=0;
         if (!capture.empty() && ++frame >= captureFrames && !A.finding) {
             CaptureBackbuffer(capture);
             if (shot < shots.size()) { capture = shots[shot].first; Rpf9WorldMoveTo(shots[shot++].second); frame = std::max(0, captureFrames - 90); if (film > 0) { rolling = true; frame = captureFrames - kTakes; } }
@@ -2153,9 +2158,11 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
         }
         QueryPerformanceCounter(&tk[3]);
         PERF("imgui"); Perf::Get().EndGpu();
+        LARGE_INTEGER beforePresent; QueryPerformanceCounter(&beforePresent);
         HRESULT hr = g_swap->Present(1, 0);
         Perf::Get().Mark("present", false);
         QueryPerformanceCounter(&tk[4]);
+        stage_trace::frame((beforePresent.QuadPart-tk[0].QuadPart)*1000.0/tf.QuadPart,(tk[4].QuadPart-beforePresent.QuadPart)*1000.0/tf.QuadPart);
         static FILE* lap = getenv("TTPF_FRAMES") ? fopen(getenv("TTPF_FRAMES"), "w") : nullptr;      // testing aid: slow frames, in ms
         static const bool every = getenv("TTPF_FRAMES_ALL") != nullptr;
         if (lap && (every || (tk[4].QuadPart - tk[0].QuadPart) * 10 > tf.QuadPart * 3)) {
@@ -2170,11 +2177,16 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
         g_occluded = hr == DXGI_STATUS_OCCLUDED;
     }
 
+    if(const char* tracePath=getenv("VICEWALKER_TIMING_CSV")) {
+        try {safe_output::write(std::filesystem::u8path(tracePath),stage_trace::csv());}
+        catch(const std::exception& e) {OutputDebugStringA(e.what());}
+    }
     presence::Instance().Stop();
     presence_ui::ReleaseArtwork();
     panels::Save();
     world_workspace::Get().Save(true);
     porter_showroom::state().shutdown();
+    background_jobs::instance().shutdown();
     MediaShutdown();
     NativeAnimationShutdown();
     Rpf9Shutdown();

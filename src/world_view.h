@@ -337,6 +337,7 @@ public:
     float target[3] = {0, 0, 0}, orbitDist = 10;
     // Install a read-only portable asset for dedicated preview scenes.
     int InstallPreviewAsset(const editor::ModelAsset& asset) { return InstallProjectAsset(asset); }
+    int InstallPreviewAsset(std::shared_ptr<const editor::ModelAsset> asset) { return InstallProjectAsset(*asset,asset); }
     void Frame(const float* mn, const float* mx, float yawDeg, float pitchDeg);   // orbit camera: the box fills the view
     void FramePhoto(const float* mn,const float* mx,float yawDeg,float pitchDeg,float fov);
     bool SurfaceBounds(size_t surface,float* mn,float* mx);
@@ -377,7 +378,7 @@ public:
     std::string projectError;
     int ProjectIndex(int i) const { int64_t n=(int64_t)i-(int64_t)entityCount(); return n>=0 && (size_t)n<project.items.size() ? (int)n : -1; }
     void BindProject();
-    int InstallProjectAsset(const editor::ModelAsset& asset);
+    int InstallProjectAsset(const editor::ModelAsset& asset, std::shared_ptr<const editor::ModelAsset> snapshot={});
     void TickProjectUploads(bool drain=false);
     struct ProjectUploadResult {
         std::vector<WorldPart> parts;
@@ -390,6 +391,8 @@ public:
         uint64_t id=0;
         std::shared_ptr<const editor::ModelAsset> asset;
         std::future<ProjectUploadResult> job;
+        std::unique_ptr<ProjectUploadResult> result;
+        std::vector<uint64_t> textureRefs; size_t textureCursor=0;
     };
     std::deque<ProjectUpload> projectUploads;
     size_t projectUploadReserved=0;

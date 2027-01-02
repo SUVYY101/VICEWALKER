@@ -1,4 +1,6 @@
 #include "project_textures.h"
+#include "stage_trace.h"
+#include "secure_io.h"
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
@@ -1992,21 +1994,40 @@ VO vs(VI i) { VO o; o.p = mul(float4(i.p, 1), viewProj); o.c = i.c; return o; }
 float4 ps(VO i) : SV_TARGET { GradeAt(i.p.y * grEye.w); return float4(params.x > 0.5 ? UnFinish(i.c.rgb) : i.c.rgb, i.c.a); }      // (grade.h)
 )";
 bool Compile(const char* src, const char* entry, const char* target, ID3DBlob** out) {
+    stage_trace::Scope timing("shader_lookup_compile");
     ID3DBlob* err = nullptr;
     // compiled once (seconds in all) and kept next to the program, under a hash of the source
     uint64_t h = 1469598103934665603ull;
     for (const char* s : {src, entry, target}) { for (; *s; s++) h = (h ^ (uint8_t)*s) * 1099511628211ull; h = (h ^ 1) * 1099511628211ull; }
-    wchar_t dir[MAX_PATH]; GetModuleFileNameW(nullptr, dir, MAX_PATH);
-    if (wchar_t* e = wcsrchr(dir, L'\\')) *e = 0;
-    wcscat_s(dir, L"\\shader_cache");
-    wchar_t file[MAX_PATH]; swprintf_s(file, L"%s\\%016llx.cso", dir, (unsigned long long)h);
-    if (GetFileAttributesW(file) != INVALID_FILE_ATTRIBUTES && SUCCEEDED(D3DReadFileToBlob(file, out))) return true;
-    HRESULT hr = D3DCompile(src, strlen(src), nullptr, nullptr, nullptr, entry, target, D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, out, &err);
-    if (SUCCEEDED(hr)) { CreateDirectoryW(dir, nullptr); D3DWriteBlobToFile(*out, file, TRUE); }
-    if (FAILED(hr) && err) {                 // a shader that does not compile must not go unnoticed: %TEMP%\\ttpf_shader_errors.txt
-        char p[MAX_PATH]; GetTempPathA(MAX_PATH, p); strcat_s(p, "ttpf_shader_errors.txt");
-        if (FILE* f = nullptr; !fopen_s(&f, p, "a")) { fprintf(f, "%s (%s):\n%s\n", entry, target, (const char*)err->GetBufferPointer()); fclose(f); }
+    wchar_t module[32768]{};
+    DWORD moduleLen=GetModuleFileNameW(nullptr,module,32768);
+    std::filesystem::path cache;
+    if(moduleLen && moduleLen<32768) {
+        cache=std::filesystem::path(module).parent_path()/L"shader_cache";
+        wchar_t name[32]{}; swprintf_s(name,L"%016llx.cso",(unsigned long long)h);
+        auto file=cache/name;
+        try {
+            auto bytes=secure_io::read(file,16ull<<20);
+            if(!bytes.empty() && SUCCEEDED(D3DCreateBlob(bytes.size(),out))) {
+                memcpy((*out)->GetBufferPointer(),bytes.data(),bytes.size()); return true;
+            }
+        } catch(const std::exception&) {}
     }
+    HRESULT hr = D3DCompile(src, strlen(src), nullptr, nullptr, nullptr, entry, target, D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, out, &err);
+    if(SUCCEEDED(hr) && !cache.empty()) try {
+        wchar_t name[32]{}; swprintf_s(name,L"%016llx.cso",(unsigned long long)h);
+        safe_output::directory(cache);
+        safe_output::write(cache/name,(*out)->GetBufferPointer(),(*out)->GetBufferSize(),true);
+    } catch(const std::exception&) { /* Cache failure must not prevent rendering. */ }
+    if(FAILED(hr) && err) try {
+        wchar_t tmp[32768]{}; DWORD len=GetTempPathW(32768,tmp);
+        static std::atomic<unsigned long> serial{0};
+        if(len && len<32768) {
+            auto log=std::filesystem::path(tmp)/(L"vicewalker-shader-"+std::to_wstring(GetCurrentProcessId())+L"-"+std::to_wstring(++serial)+L".txt");
+            std::string message=std::string(entry)+" ("+target+"): "+std::string((const char*)err->GetBufferPointer(),err->GetBufferSize());
+            safe_output::write(log,message);
+        }
+    } catch(const std::exception&) {}
     if (err) { OutputDebugStringA((const char*)err->GetBufferPointer()); err->Release(); }
     return SUCCEEDED(hr);
 }
@@ -2019,6 +2040,7 @@ const size_t kVF = kStride / 4;
 } // namespace
 
 void WorldView::Init(ID3D11Device* dev, ID3D11DeviceContext* ctx) {
+    stage_trace::Scope timing("ui_world_view_init");
     dev_ = dev; ctx_ = ctx;
     UINT q = 0;
     if (FAILED(dev_->CheckMultisampleQualityLevels(DXGI_FORMAT_R8G8B8A8_UNORM, 4, &q)) || q == 0) samples_ = 1;

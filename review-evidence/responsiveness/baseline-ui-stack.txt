@@ -1,0 +1,92 @@
+sample 0
+00 win32u+0xaf64 NtUserMsgWaitForMultipleObjectsEx+0x14
+01 win32u+0xaf64 NtUserMsgWaitForMultipleObjectsEx+0x14
+02 DUser+0x2561e DisableContainerHwnd+0x119e
+03 USER32+0x46e21 IsProcessDPIAware+0x771
+04 ntdll+0x16a434 KiUserCallbackDispatcher+0x24
+05 win32u+0x1424 NtUserWaitMessage+0x14
+06 USER32+0x113ba IsDialogMessageA+0x3ba
+07 USER32+0x20e77 GetClassInfoExA+0x357
+08 USER32+0x601fc DialogBoxIndirectParamAorW+0x6c
+09 USER32+0x60178 DialogBoxIndirectParamW+0x18
+10 COMDLG32+0x6caa6 PrintDlgW+0xc9c6
+11 COMDLG32+0x84894 PrintDlgW+0x247b4
+12 COMDLG32+0x88d94 PrintDlgW+0x28cb4
+13 COMDLG32+0x87792 PrintDlgW+0x276b2
+14 COMDLG32+0x7c67d PrintDlgW+0x1c59d
+15 COMDLG32+0x54435 Ssync_ANSI_UNICODE_Struct_For_WOW+0x4205
+16 COMDLG32+0x54e0f GetSaveFileNameW+0x5f
+17 vicewalker+0x160368 
+18 vicewalker+0x18126a 
+19 vicewalker+0x52f3aa 
+20 KERNEL32+0x2dda7 BaseThreadInitThunk+0x17
+21 ntdll+0xc9c6c RtlUserThreadStart+0x2c
+sample 1
+00 win32u+0xaf64 NtUserMsgWaitForMultipleObjectsEx+0x14
+01 win32u+0xaf64 NtUserMsgWaitForMultipleObjectsEx+0x14
+02 DUser+0x2561e DisableContainerHwnd+0x119e
+03 USER32+0x46e21 IsProcessDPIAware+0x771
+04 ntdll+0x16a434 KiUserCallbackDispatcher+0x24
+05 win32u+0x1424 NtUserWaitMessage+0x14
+06 USER32+0x113ba IsDialogMessageA+0x3ba
+07 USER32+0x20e77 GetClassInfoExA+0x357
+08 USER32+0x601fc DialogBoxIndirectParamAorW+0x6c
+09 USER32+0x60178 DialogBoxIndirectParamW+0x18
+10 COMDLG32+0x6caa6 PrintDlgW+0xc9c6
+11 COMDLG32+0x84894 PrintDlgW+0x247b4
+12 COMDLG32+0x88d94 PrintDlgW+0x28cb4
+13 COMDLG32+0x87792 PrintDlgW+0x276b2
+14 COMDLG32+0x7c67d PrintDlgW+0x1c59d
+15 COMDLG32+0x54435 Ssync_ANSI_UNICODE_Struct_For_WOW+0x4205
+16 COMDLG32+0x54e0f GetSaveFileNameW+0x5f
+17 vicewalker+0x160368 
+18 vicewalker+0x18126a 
+19 vicewalker+0x52f3aa 
+20 KERNEL32+0x2dda7 BaseThreadInitThunk+0x17
+21 ntdll+0xc9c6c RtlUserThreadStart+0x2c
+sample 2
+00 win32u+0xaf64 NtUserMsgWaitForMultipleObjectsEx+0x14
+01 win32u+0xaf64 NtUserMsgWaitForMultipleObjectsEx+0x14
+02 DUser+0x2561e DisableContainerHwnd+0x119e
+03 USER32+0x46e21 IsProcessDPIAware+0x771
+04 ntdll+0x16a434 KiUserCallbackDispatcher+0x24
+05 win32u+0x1424 NtUserWaitMessage+0x14
+06 USER32+0x113ba IsDialogMessageA+0x3ba
+07 USER32+0x20e77 GetClassInfoExA+0x357
+08 USER32+0x601fc DialogBoxIndirectParamAorW+0x6c
+09 USER32+0x60178 DialogBoxIndirectParamW+0x18
+10 COMDLG32+0x6caa6 PrintDlgW+0xc9c6
+11 COMDLG32+0x84894 PrintDlgW+0x247b4
+12 COMDLG32+0x88d94 PrintDlgW+0x28cb4
+13 COMDLG32+0x87792 PrintDlgW+0x276b2
+14 COMDLG32+0x7c67d PrintDlgW+0x1c59d
+15 COMDLG32+0x54435 Ssync_ANSI_UNICODE_Struct_For_WOW+0x4205
+16 COMDLG32+0x54e0f GetSaveFileNameW+0x5f
+17 vicewalker+0x160368 
+18 vicewalker+0x18126a 
+19 vicewalker+0x52f3aa 
+20 KERNEL32+0x2dda7 BaseThreadInitThunk+0x17
+21 ntdll+0xc9c6c RtlUserThreadStart+0x2c
+sample 3
+00 win32u+0xaf64 NtUserMsgWaitForMultipleObjectsEx+0x14
+01 win32u+0xaf64 NtUserMsgWaitForMultipleObjectsEx+0x14
+02 DUser+0x2561e DisableContainerHwnd+0x119e
+03 USER32+0x46e21 IsProcessDPIAware+0x771
+04 ntdll+0x16a434 KiUserCallbackDispatcher+0x24
+05 win32u+0x1424 NtUserWaitMessage+0x14
+06 USER32+0x113ba IsDialogMessageA+0x3ba
+07 USER32+0x20e77 GetClassInfoExA+0x357
+08 USER32+0x601fc DialogBoxIndirectParamAorW+0x6c
+09 USER32+0x60178 DialogBoxIndirectParamW+0x18
+10 COMDLG32+0x6caa6 PrintDlgW+0xc9c6
+11 COMDLG32+0x84894 PrintDlgW+0x247b4
+12 COMDLG32+0x88d94 PrintDlgW+0x28cb4
+13 COMDLG32+0x87792 PrintDlgW+0x276b2
+14 COMDLG32+0x7c67d PrintDlgW+0x1c59d
+15 COMDLG32+0x54435 Ssync_ANSI_UNICODE_Struct_For_WOW+0x4205
+16 COMDLG32+0x54e0f GetSaveFileNameW+0x5f
+17 vicewalker+0x160368 
+18 vicewalker+0x18126a 
+19 vicewalker+0x52f3aa 
+20 KERNEL32+0x2dda7 BaseThreadInitThunk+0x17
+21 ntdll+0xc9c6c RtlUserThreadStart+0x2c

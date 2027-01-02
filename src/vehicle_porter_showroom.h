@@ -2,18 +2,28 @@
 #include "world_view.h"
 #include "vehicle_porter.h"
 #include "vehicle_porter_rig.h"
+#include "stage_trace.h"
+#include "background_jobs.h"
 #include <memory>
 #include <functional>
 #include <dxgi1_4.h>
 
 namespace porter_showroom {
+struct Prepared {
+    std::shared_ptr<const editor::ModelAsset> scene, source;
+    porter::Vec low{}, high{}, sourceLow{}, sourceHigh{};
+    uint64_t key=0;
+};
 struct Preview {
+    std::future<Prepared> preparation; std::shared_ptr<background_jobs::Job> task; uint64_t preparing=0; std::string error;
     std::unique_ptr<WorldView> view, sourceView;
     uint64_t installed=0, pending=0;
     double changed=0;
     bool framed=false, compare=true, wire=false, pivots=false, skeleton=false, collision=false;
     std::wstring capturePath; std::string captureStatus; bool capturePending=false, sourcePending=false, sourceFailed=false; int photoSize=0;
     void shutdown() {
+        background_jobs::instance().cancel(task);
+        if(preparation.valid()) preparation.wait();
         if(view) { view->Shutdown(); view.reset(); }
         if(sourceView) {sourceView->Shutdown(); sourceView.reset();}
         installed=pending=0; framed=false;
@@ -61,8 +71,10 @@ inline void wireBox(editor::ModelAsset& scene,porter::Vec lo,porter::Vec hi,floa
         }
     }
 }
-inline void install(Preview& s,const porter::Project& p,uint64_t key,size_t selected) {
-    auto converted=porter::converted(p);
+inline Prepared prepare(std::shared_ptr<porter::Project> owner,porter::Project p,bool pivots,bool skeleton,bool collision,uint64_t key,size_t selected,background_jobs::Context& ctx) {
+    stage_trace::Scope trace("worker_preview_prepare"); ctx.total=3; ctx.stage("Converting geometry"); ctx.check();
+    auto converted=[&] {stage_trace::Scope prepare("worker_converted_geometry"); return porter::convertedAsset(p,owner->original,&ctx.cancel);}();
+    ctx.completed=1; ctx.stage("Preparing bounds and overlays"); ctx.check();
     editor::ModelAsset scene; scene.id="porter-preview"; scene.name=p.name;
     float span=std::max(p.high[0]-p.low[0],p.high[1]-p.low[1]);
     for(size_t i=0;i<converted.parts.size();++i)
@@ -74,7 +86,7 @@ inline void install(Preview& s,const porter::Project& p,uint64_t key,size_t sele
         v[0]+=dx; return v;
     };
     size_t geometryParts=scene.parts.size();
-    if(s.pivots && selected<p.components.size()) {
+    if(pivots && selected<p.components.size()) {
         auto& c=p.components[selected]; auto v=c.pivot;
         for(int k=0;k<3;++k) v[k]+=c.translation[k];
         v=overlayPoint(v);
@@ -83,10 +95,10 @@ inline void install(Preview& s,const porter::Project& p,uint64_t key,size_t sele
             std::array<float,4> color={0,0,0,1}; color[k]=1; box(scene,v,h,color);
         }
     }
-    if(s.collision && p.collisionEnabled) {
+    if(collision && p.collisionEnabled) {
         wireBox(scene,overlayPoint(p.collisionLow),overlayPoint(p.collisionHigh),thickness);
     }
-    if(s.skeleton && !p.nativeDirectory.empty()) try {
+    if(skeleton && !p.nativeDirectory.empty()) try {
         auto meta=json::Parser(porter::readText(p.nativeDirectory/"native.json",8*1024*1024)).Parse();
         auto bones=porter_native_rig::load(meta);
         for(size_t i=0;i<bones.size();++i) {
@@ -99,6 +111,15 @@ inline void install(Preview& s,const porter::Project& p,uint64_t key,size_t sele
     // Include edited bounds so moved components remain in frame.
     for(size_t partIndex=0;partIndex<geometryParts;++partIndex) for(auto& v:scene.parts[partIndex].vertices)
         for(int k=0;k<3;++k) {lo[k]=std::min(lo[k],v.position[k]); hi[k]=std::max(hi[k],v.position[k]);}
+    ctx.completed=2; ctx.check();
+    Prepared result; result.key=key; result.source=std::shared_ptr<const editor::ModelAsset>(owner,&owner->original);
+    result.scene=std::make_shared<editor::ModelAsset>(std::move(scene));
+    for(int k=0;k<3;++k) {result.low[k]=lo[k]; result.high[k]=hi[k];}
+    result.sourceLow=p.low; result.sourceHigh=p.high; ctx.completed=3; return result;
+}
+inline void install(Preview& s,const Prepared& p) {
+    stage_trace::Scope trace("ui_preview_install"); s.installed=0;
+    const float* lo=p.low.data(); const float* hi=p.high.data();
     std::vector<WorldEntity> ents(1); std::vector<WorldEntitySrc> src(1);
     std::vector<WorldModel> models;
     ents[0].model=0; ents[0].parent=-1; ents[0].lodDist=1e9f;
@@ -106,8 +127,9 @@ inline void install(Preview& s,const porter::Project& p,uint64_t key,size_t sele
     memcpy(src[0].bmin,lo,12); memcpy(src[0].bmax,hi,12);
     auto& v=*s.view;
     float yaw=v.yaw*57.29578f,pitch=v.pitch*57.29578f,dist=v.orbitDist;
-    v.SetWorld(std::move(ents),std::move(src),std::move(models),lo,hi);
-    int id=v.InstallPreviewAsset(scene);
+    {stage_trace::Scope timing("ui_set_world"); v.SetWorld(std::move(ents),std::move(src),std::move(models),lo,hi);}
+    int id;
+    {stage_trace::Scope upload("ui_converted_snapshot"); id=v.InstallPreviewAsset(p.scene);}
     if(id!=0) throw std::runtime_error("Showroom preview exceeded its upload budget");
     if(!s.framed) {v.Frame(lo,hi,35,-18); s.framed=true;}
     else { for(int k=0;k<3;++k) v.target[k]=(lo[k]+hi[k])*.5f; v.yaw=yaw/57.29578f; v.pitch=pitch/57.29578f; v.orbitDist=dist; }
@@ -116,11 +138,12 @@ inline void install(Preview& s,const porter::Project& p,uint64_t key,size_t sele
         std::vector<WorldEntity> oe(1); std::vector<WorldEntitySrc> os(1); std::vector<WorldModel> om;
         oe[0].model=0; oe[0].parent=-1; oe[0].lodDist=1e9f;
         os[0].rot[3]=1; os[0].sxy=os[0].sz=1;
-        memcpy(os[0].bmin,p.low.data(),12); memcpy(os[0].bmax,p.high.data(),12);
-        original.SetWorld(std::move(oe),std::move(os),std::move(om),p.low.data(),p.high.data());
-        if(original.InstallPreviewAsset(p.original)!=0) throw std::runtime_error("Source preview upload failed");
+        memcpy(os[0].bmin,p.sourceLow.data(),12); memcpy(os[0].bmax,p.sourceHigh.data(),12);
+        original.SetWorld(std::move(oe),std::move(os),std::move(om),p.sourceLow.data(),p.sourceHigh.data());
+        stage_trace::Scope upload("ui_source_snapshot");
+        if(original.InstallPreviewAsset(p.source)!=0) throw std::runtime_error("Source preview upload failed");
     }
-    s.installed=key;
+    s.installed=p.key;
 }
 inline bool photoBudget(ID3D11Device* device,int width,int height) {
     if(!device) return false;
@@ -134,7 +157,8 @@ inline bool photoBudget(ID3D11Device* device,int width,int height) {
     uint64_t need=(uint64_t)width*height*160;
     return ok && mem.Budget>mem.CurrentUsage && need<(mem.Budget-mem.CurrentUsage)*3/4;
 }
-inline void draw(const porter::Project& p,uint64_t generation,ID3D11Device* dev,ID3D11DeviceContext* ctx,size_t selected) {
+inline void draw(std::shared_ptr<porter::Project> owner,uint64_t generation,ID3D11Device* dev,ID3D11DeviceContext* ctx,size_t selected) {
+    const auto& p=*owner;
     auto& s=state();
     if(ImGui::Checkbox("Compare original / converted",&s.compare)) s.framed=false;
     ImGui::SameLine(); ImGui::Checkbox("Wireframe",&s.wire);
@@ -185,9 +209,33 @@ inline void draw(const porter::Project& p,uint64_t generation,ID3D11Device* dev,
     key^=(uint64_t)(s.pivots+2*s.skeleton+4*s.collision)*0x517cc1b727220a95ull;
     if(s.pivots) key^=(selected+1)*0x9e3779b97f4a7c15ull;
     if(key!=s.pending) {s.pending=key; s.changed=ImGui::GetTime();}
-    if(key!=s.installed && (!s.installed || ImGui::GetTime()-s.changed>.35)) {
-        try {install(s,p,key,selected);} catch(const std::exception& e) {ImGui::TextWrapped("%s",e.what()); return;}
+    if(s.preparation.valid() && s.preparation.wait_for(std::chrono::seconds(0))==std::future_status::ready) {
+        try {
+            auto result=s.preparation.get();
+            if(result.key==key) {install(s,result); s.error.clear();}
+        } catch(const std::exception& e) {if(s.preparing==key) s.error=e.what();}
+        s.task.reset(); s.preparing=0;
     }
+    if(s.preparation.valid() && s.preparing!=key) {
+        background_jobs::instance().cancel(s.task);
+    }
+    if(key!=s.installed && key!=s.preparing && (!s.installed || ImGui::GetTime()-s.changed>.35)) {
+        if(s.preparation.valid()) {ImGui::TextUnformatted("Waiting for previous preview preparation...");}
+        else try {
+            // Copy editable metadata only. Source geometry is immutable and owned by the worker.
+            porter::Project meta;
+            meta.nativeDirectory=p.nativeDirectory; meta.components=p.components; meta.materials=p.materials;
+            meta.fitScale=p.fitScale; meta.name=p.name; meta.low=p.low; meta.high=p.high;
+            meta.collisionLow=p.collisionLow; meta.collisionHigh=p.collisionHigh; meta.collisionEnabled=p.collisionEnabled;
+            auto ticket=background_jobs::instance().submit("porter-preview-"+std::to_string(key),"Prepare vehicle preview",1,128ull<<20,
+                [owner,meta=std::move(meta),pivots=s.pivots,skeleton=s.skeleton,collision=s.collision,key,selected](background_jobs::Context& ctx) mutable {
+                    return prepare(owner,std::move(meta),pivots,skeleton,collision,key,selected,ctx);
+                });
+            s.preparation=std::move(ticket.result); s.task=ticket.job; s.preparing=key; s.error.clear();
+        } catch(const std::exception& e) {s.error=e.what(); s.preparing=key;}
+    }
+    if(s.preparation.valid()) ImGui::TextUnformatted("Preparing vehicle preview...");
+    if(!s.error.empty()) {ImGui::TextWrapped("%s",s.error.c_str()); ImGui::SameLine(); if(ImGui::SmallButton("Retry preview")) {s.error.clear(); s.preparing=0;}}
     if(!s.framed) {s.view->Frame(p.low.data(),p.high.data(),35,-18); s.framed=true;}
     s.view->wire=s.wire;
     if(!s.view->models().empty() && s.view->models()[0].state==WorldModel::Failed) ImGui::TextUnformatted("Showroom upload failed.");
