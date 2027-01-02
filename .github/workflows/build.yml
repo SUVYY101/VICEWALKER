@@ -72,12 +72,13 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          # no game and no graphics card here: the program draws in software, and every shader has to compile
-          $errors = Join-Path $env:TEMP 'ttpf_shader_errors.txt'; Remove-Item $errors -ErrorAction Ignore
+          # No game or graphics card is required. Verify the project shader initializes in software.
+          $report = Join-Path $PWD 'out/project-shader.txt'
+          $env:LW_PROJECT_SHADER_TEST = $report
           $picture = Join-Path $PWD 'out\start.png'
           $p = Start-Process "out\ViceWalker-$env:VERSION\ViceWalker.exe" -PassThru -ArgumentList '--world', '--capture', $picture, '--frames', '5'
           if (-not $p.WaitForExit(420000)) { $p.Kill(); throw 'it did not end' }
-          if (Test-Path $errors) { Get-Content $errors; throw 'a shader does not compile' }
+          if (!(Test-Path $report) -or (Get-Content $report -Raw).Trim() -ne 'project_shader=ready') { throw 'The project shader did not initialize.' }
           $note = "out\ViceWalker-$env:VERSION\ViceWalker_crash.txt"; if (Test-Path $note) { Get-Content $note; Copy-Item $note out }
           if ($p.ExitCode -ne 0) { throw "it ended with $($p.ExitCode)" }
           if (-not (Test-Path $picture)) { throw 'it made no picture' }

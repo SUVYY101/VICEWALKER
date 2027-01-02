@@ -1750,22 +1750,25 @@ static void ApplyStyle(float scale) {
 }
 
 // ============================================================ test: ekran görüntüsü alma (--capture)
-static void CaptureBackbuffer(const std::wstring& path) {
+static bool CaptureBackbuffer(const std::wstring& path) {
     ID3D11Texture2D* bb = nullptr;
-    g_swap->GetBuffer(0, IID_PPV_ARGS(&bb));
+    if (!g_swap || !g_dev || !g_ctx || FAILED(g_swap->GetBuffer(0, IID_PPV_ARGS(&bb))) || !bb) return false;
     D3D11_TEXTURE2D_DESC d; bb->GetDesc(&d);
     d.Usage = D3D11_USAGE_STAGING; d.BindFlags = 0; d.CPUAccessFlags = D3D11_CPU_ACCESS_READ; d.MiscFlags = 0;
-    ID3D11Texture2D* st = nullptr; g_dev->CreateTexture2D(&d, nullptr, &st);
+    ID3D11Texture2D* st = nullptr;
+    if (FAILED(g_dev->CreateTexture2D(&d, nullptr, &st)) || !st) { bb->Release(); return false; }
     g_ctx->CopyResource(st, bb);
     D3D11_MAPPED_SUBRESOURCE m;
+    bool saved = false;
     if (SUCCEEDED(g_ctx->Map(st, 0, D3D11_MAP_READ, 0, &m))) {
         std::vector<uint8_t> px((size_t)d.Width * d.Height * 4);
         for (UINT y = 0; y < d.Height; y++) memcpy(&px[(size_t)y * d.Width * 4], (uint8_t*)m.pData + (size_t)y * m.RowPitch, d.Width * 4);
         for (size_t i = 3; i < px.size(); i += 4) px[i] = 255;
         g_ctx->Unmap(st, 0);
-        SavePNG(path, d.Width, d.Height, px.data());
+        saved = SavePNG(path, d.Width, d.Height, px.data());
     }
     st->Release(); bb->Release();
+    return saved;
 }
 
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND, UINT, WPARAM, LPARAM);
@@ -2102,6 +2105,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
 
     int frame = 0, liveCaptureFrame=0;
     bool done = false;
+    int exitCode = 0;
     while (!done) {
         MSG msg;
         while (PeekMessage(&msg, nullptr, 0, 0, PM_REMOVE)) { TranslateMessage(&msg); DispatchMessage(&msg); if (msg.message == WM_QUIT) done = true; }
@@ -2154,7 +2158,11 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
         if(!capture.empty() && porter_ui::state().demo && porter_ui::state().project &&
            !porter_showroom::state().installed) frame=0;
         if (!capture.empty() && (captureWhileLoading ? ++liveCaptureFrame >= captureFrames : ++frame >= captureFrames) && !A.finding) {
-            CaptureBackbuffer(capture);
+            if (!CaptureBackbuffer(capture)) {
+                OutputDebugStringW(L"ViceWalker could not capture the backbuffer.\n");
+                exitCode = 2;
+                done = true;
+            }
             if (shot < shots.size()) { capture = shots[shot].first; Rpf9WorldMoveTo(shots[shot++].second); frame = std::max(0, captureFrames - 90); if (film > 0) { rolling = true; frame = captureFrames - kTakes; } }
             else done = true;
         }
@@ -2201,5 +2209,5 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
     ImGui_ImplDX11_Shutdown(); ImGui_ImplWin32_Shutdown(); ImGui::DestroyContext();
     CleanupDevice(); DestroyWindow(g_hwnd); UnregisterClassW(wc.lpszClassName, hInst);
     CoUninitialize();
-    return 0;
+    return exitCode;
 }
