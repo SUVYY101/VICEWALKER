@@ -28,7 +28,7 @@ inline bool isImportModel(const fs::path& p) {
 // Never silently choose between unrelated vehicles or models.
 inline fs::path selectImportModel(const std::vector<fs::path>& models) {
     std::set<std::string> names;
-    for(const auto& model:models) if(isImportModel(model))
+    for(const auto& model:models)
         names.insert(lowerImportName(model.lexically_normal().generic_u8string()));
     std::vector<fs::path> choices;
     for(const auto& model:models) {
@@ -40,6 +40,17 @@ inline fs::path selectImportModel(const std::vector<fs::path>& models) {
             if(names.count(lowerImportName(base.lexically_normal().generic_u8string()))) continue;
         }
         choices.push_back(model);
+    }
+    if(choices.size()>1) {
+        // A unique YFT with a matching texture dictionary identifies a base
+        // vehicle among tuning parts. Never guess between two such bundles.
+        std::vector<fs::path> bundles;
+        for(const auto& model:choices) {
+            if(lowerImportName(model.extension().u8string())!=".yft") continue;
+            auto key=lowerImportName((model.parent_path()/(model.stem().u8string()+".ytd")).lexically_normal().generic_u8string());
+            if(fs::is_regular_file(model.parent_path()/(model.stem().u8string()+".ytd"))) bundles.push_back(model);
+        }
+        if(bundles.size()==1) return bundles.front();
     }
     if(choices.size()!=1) throw std::runtime_error(
         "Expected one vehicle model (a matching base/_hi YFT pair is allowed). Select a specific file.");

@@ -117,7 +117,7 @@ fn run(source: &Path, output: &Path) -> Result<(), String> {
         return Err("YFT exceeds 512 MiB limit".into());
     }
     let bytes = fs::read(source).map_err(|e| e.to_string())?;
-    let bones = read_bones(&bytes).unwrap_or_default();
+    let bones = read_bones(&bytes).map_err(|e| format!("Skeleton: {e}"))?;
     let fragment = parse_yft(&bytes).map_err(|e| format!("YFT: {e:#}"))?;
     let stem = source
         .file_stem()
@@ -156,6 +156,7 @@ fn run(source: &Path, output: &Path) -> Result<(), String> {
         if !p.is_file() {
             continue;
         }
+        if fs::metadata(&p).map_err(|e| e.to_string())?.len() > 512 * 1024 * 1024 { return Err(format!("{name} exceeds 512 MiB limit")); }
         match fs::read(&p)
             .map_err(|e| e.to_string())
             .and_then(|b| parse_ytd(&b).map_err(|e| e.to_string()))

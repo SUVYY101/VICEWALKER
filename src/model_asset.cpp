@@ -222,6 +222,11 @@ ModelAsset ImportModel(const std::filesystem::path& path,const std::string& id) 
         auto rel=std::filesystem::u8path(*ref);
         require(!rel.is_absolute() && !rel.has_root_name(),"Texture must be relative to the model");
         for(auto& c:rel) require(c!=L"..","Texture outside model directory");
+        auto root=std::filesystem::weakly_canonical(base);
+        auto resolved=std::filesystem::weakly_canonical(base/rel);
+        auto ri=root.begin(), pi=resolved.begin();
+        for(;ri!=root.end() && pi!=resolved.end() && *ri==*pi;++ri,++pi) {}
+        require(ri==root.end(),"Texture resolves outside model directory");
         *ref=(base/rel).lexically_normal().u8string();
     }
     return a;

@@ -1216,7 +1216,53 @@ PO ps(VO i) {
 )";
 const char* kProjectHlsl = R"(
 cbuffer ProjectLight : register(b11) { float4 projectLightPosRadius; float4 projectLightColor; };
-PO projectps(VO i) {
+PO baselineProjectps(VO i) {
+    GradeAt(i.p.y * grEye.w);
+    int flags=(int)tdAmount;
+    float4 base=float4(colour2,nrmScale);
+    if(flags & 1) base*=tex.Sample(smp,i.uv);
+    if(tdOn==1) clip(base.a-tdPower);
+    float3 n=normalize(i.n);
+    if(flags & 2) {
+        float3 dp1=ddx(i.w), dp2=ddy(i.w);
+        float2 du1=ddx(i.uv), du2=ddy(i.uv);
+        float det=du1.x*du2.y-du1.y*du2.x;
+        if(abs(det)>1e-8) {
+            float3 t=normalize((dp1*du2.y-dp2*du1.y)/det);
+            t=normalize(t-n*dot(n,t));
+            float3 b=normalize(cross(n,t))*sign(det);
+            float3 map=tex1.Sample(smp,i.uv).xyz*2-1;
+            n=normalize(t*map.x+b*map.y+n*map.z);
+        }
+    }
+    float rough=tdHigh, metal=tdLow;
+    if(flags & 4) {float4 r=tex2.Sample(smp,i.uv); rough*=flags & 16 ? r.g : r.r;}
+    if(flags & 8) {float4 m=tex3.Sample(smp,i.uv); metal*=flags & 16 ? m.b : m.r;}
+    rough=clamp(rough,0.04,1); metal=saturate(metal);
+    UnderClouds(i.w);
+    float3 l=SunDir(), v=normalize(cam.xyz-i.w), h=normalize(l+v);
+    float nl=saturate(dot(n,l)), nv=max(saturate(dot(n,v)),0.001);
+    float nh=saturate(dot(n,h)), vh=saturate(dot(v,h));
+    float a=rough*rough, a2=a*a, d=nh*nh*(a2-1)+1;
+    float distribution=a2/max(3.14159265*d*d,0.00001);
+    float k=(rough+1)*(rough+1)/8;
+    float visibility=(nl/(nl*(1-k)+k))*(nv/(nv*(1-k)+k));
+    float3 f0=lerp(float3(0.04,0.04,0.04),base.rgb,metal);
+    float3 fresnel=f0+(1-f0)*pow(1-vh,5);
+    float3 ambient=base.rgb*(1-metal)*Amb(n);
+    float3 direct=((1-fresnel)*(1-metal)*base.rgb/3.14159265+
+        distribution*visibility*fresnel/max(4*nl*nv,0.001))*SunL()*nl;
+    float3 toLight=projectLightPosRadius.xyz-i.w;
+    float distanceToLight=length(toLight);
+    float attenuation=saturate(1-distanceToLight/max(projectLightPosRadius.w,0.001));
+    direct+=base.rgb*(1-metal)*projectLightColor.rgb*projectLightColor.w*
+        attenuation*attenuation*saturate(dot(n,toLight/max(distanceToLight,0.001)));
+    PO o; o.c=float4(Bright(Haze(ambient+direct,i.w)),tdOn==2?saturate(base.a):1);
+    o.d=float4(max(o.c.rgb-Bright(Haze(ambient,i.w)),0),o.c.a);
+    o.a=float4(Thinned(ambient,i.w),o.c.a); o.n=float4(n*0.5+0.5,o.c.a);
+    return o;
+}
+PO showroomProjectps(VO i) {
     int flags=(int)tdAmount;
     float4 base=float4(colour2,nrmScale);
     if(flags & 1) base*=tex.Sample(smp,i.uv);
@@ -1262,6 +1308,8 @@ PO projectps(VO i) {
     PO o; o.c=float4(pow(max(light,0),1/2.2),tdOn==2?saturate(base.a):1);
     o.d=o.a=o.n=0; return o;
 }
+
+PO projectps(VO i) { if(Studio() && showK.x>0 && showK.x!=4) return showroomProjectps(i); return baselineProjectps(i); }
 )";
 const char* kFoliageHlsl = R"(
 // The game drops a leaf's pixel where its noise is above the alpha and lets the frames average out. The noise is shifted by

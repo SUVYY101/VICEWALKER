@@ -57,6 +57,10 @@ int main(int argc,char** argv) {
         check(selectImportModel({dir/"car.yft",dir/"car_hi.yft"})==dir/"car.yft","Native folder pair selects base");
         rejects([&]{selectImportModel({dir/"car.yft",dir/"other.yft"});},"Ambiguous native vehicles rejected");
         rejects([&]{selectImportModel({dir/"car.yft",dir/"car.obj"});},"Ambiguous model formats rejected");
+        zipFixture(dir/"tuning.zip",{"nested/car.yft","nested/car_hi.yft","nested/car.ytd","nested/car_bonnet_a.yft"});
+        fs::create_directory(dir/"tuning");
+        auto tuning=extractVehicleZip(dir/"tuning.zip",dir/"tuning",cancel);
+        check(selectImportModel(tuning).filename()=="car.yft","Tuning bundle selects unique dictionary-backed base");
         zipFixture(dir/"unsafe.zip","../outside.obj"); fs::create_directory(dir/"unsafe");
         rejects([&]{extractVehicleZip(dir/"unsafe.zip",dir/"unsafe",cancel);},"ZIP traversal rejected");
         cancel=true;
