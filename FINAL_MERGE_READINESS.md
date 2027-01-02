@@ -1,15 +1,11 @@
 # Final merge readiness
 
-**Verdict — REQUEST MAJOR CHANGES**
+## Assessment
 
-Windows Release builds and 31/31 regression suites pass. The authorized BMW rendered in both comparison panes. The prior 49-second UI freeze was not reproduced in the instrumented runs, and Windows responsiveness samples remained positive. This does not establish that every supported operation meets the responsiveness target.
+REMAIN IN ALPHA
 
-## Open acceptance items
+The mandatory beta gate has unresolved evidence and distribution gaps. The Windows build and 31/31 regression result are positive. One authorized BMW and a portable project round trip worked. The optional encrypted reader is absent, and fresh encrypted archive access was not verified. The live session did not cover every supported operation with fresh assets. The sampled UI work maximum exceeded the 100 ms target. Security fault injection and external helper confinement remain incomplete.
 
-- A 246 ms UI work frame remains during preview installation. Attribute the remaining render/driver work and reduce it below the target where possible.
-- Shared jobs cover Porter import, preview preparation, renderer initialization, project opening and project saving. Other workspaces retain their existing asynchronous systems. End-to-end cancellation and resource budgets across all workflows remain unverified.
-- External Blender, MP4, archive cache regeneration and persistent thumbnail append are still disabled pending secure output protocols. Multi-file rollback and fault injection remain incomplete.
-- Comprehensive real-world and other game-backed editing, a 60-minute interactive stress run, GPU device removal, thermal monitoring and high-resolution Photo Mode validation remain open.
-- Native GTA VI writing remains disabled. The private package does not contain game resources, keys or private credentials.
+Before promoting, provide a licensed authorized reader and test fresh archive-backed workflows, or narrow the supported contract to omit them. Verify interrupted multi-file output and concurrent path changes. Repeat live acceptance with representative assets, capture full UI heartbeat and memory traces, and resolve any sustained resource growth. Confirm the upstream permission scope and all notices before distribution.
 
-See the performance, live stress and security reports for evidence. No merge, push, publication or replacement of the stable executable is authorized.
+Keep the stable executable and public main unchanged. Review the local integration branch as a separate candidate. Do not merge or publish without owner approval.

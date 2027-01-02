@@ -1,9 +1,13 @@
 # Validation
 
-Windows x64 Release compilation succeeded. The first fresh regression run passed 31/31 suites in 26.89 s. Subsequent diagnostic-output and Jobs-focus changes require the final release gate to be rerun.
+Windows x64 Release built successfully from the integration checkout. The final CTest run passed 31/31 suites in 60.76 seconds. The private package script reruns the regression gate.
 
-The authorized BMW YFT/YTD was imported into the textured comparison preview with four LODs, 195 surfaces and 339,203 vertices at the shown LOD. The capture was produced by the running application. A world-cache failure test returned exit 1 and preserved the existing pointer.
+An authorized BMW YFT/YTD imported with four LODs, 195 surfaces and 339,203 vertices at the displayed LOD. The textured comparison rendered and the portable project saved and reopened. Cancelling a subsequent import preserved the prior preview. This is one real vehicle reference, not a general compatibility claim.
 
-The optional third_party/rpf9crypt source is absent. Encrypted archive access was observed to fail with the explicit missing-reader message. Cached world navigation does not establish fresh encrypted archive decoding. No reader source or keys were bundled.
+Cached world navigation, weather and time controls, project map creation, rename, undo/redo and save/reopen were exercised interactively. Lucia, Jason and an NPC were displayed; some shorts protruded. Animation and a cinematic clip played. An indexed BK2 played, sought, switched audio tracks and entered/exited fullscreen. Texture Inspector opened without a local TTPF fixture.
 
-Clean extraction, packaged launch and project round-trip results will be recorded with the final package. Historical reports remain in MERGE_ACCEPTANCE_REPORT.md and FINAL_MERGE_READINESS.md.
+The optional encrypted archive reader source is absent from this checkout. Fresh encrypted archive access returned an explicit missing-reader message. Cached world navigation does not verify fresh encrypted archive decoding.
+
+Matched 1920x1080 DX11 marina and interior captures succeeded on public main, the previous candidate and the final candidate. DX12 capture failed in a marina run. The final build checks failed backbuffer allocation and mapping and exits with an error rather than dereferencing a null staging resource. A successful DX11 capture does not establish DX12 reliability.
+
+Private visual evidence is separate from the distributable package. See LIVE_STABILITY.md, BETA_PERFORMANCE.md and BETA_SECURITY.md for coverage gaps.

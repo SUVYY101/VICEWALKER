@@ -1,9 +1,11 @@
-# ViceWalker 0.2.0 candidate
+# Beta release candidate
 
-Private development candidate pending the mandatory beta acceptance gate. ViceWalker — Leonida beyond the surface.
+ViceWalker — Leonida beyond the surface.
 
-The production-readiness branch includes background jobs, cancellable project saves, direct authorized vehicle import and improved project recovery. This candidate adds staged world-cache publication and additional secure cache output handling.
+This is a private development candidate. The mandatory beta gate has not passed and the beta version has not been assigned.
 
-Extract the complete ZIP into a new folder and run ViceWalker.exe. Configure your own authorized resources. Keep your stable installation for rollback.
+The branch retains background jobs, cancellable project saves, Vehicle Porter improvements and project recovery. This candidate adds staged world-cache publication, safer cache output, capture failure handling and nonpublishing packaging gates.
 
-Native GTA VI writing, full shader parity and unverified interchange workflows remain unavailable or experimental. See SUPPORTED_FEATURES.md, LIMITATIONS.md and VALIDATION.md. Report bugs with sanitized diagnostics and reproduction steps.
+Extract the complete ZIP into a new folder and run ViceWalker.exe. Configure your own authorized resources. Keep your stable installation for rollback. Fresh encrypted archive access requires a separately configured authorized reader.
+
+The Windows regression suite passed 31/31. Real asset and live coverage have gaps described in VALIDATION.md and LIVE_STABILITY.md. Native GTA VI writing remains disabled. Report bugs with the version, reproduction steps and sanitized diagnostics.

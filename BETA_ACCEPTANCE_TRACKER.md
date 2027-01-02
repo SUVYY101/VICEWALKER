@@ -1,22 +1,22 @@
 # Operation Beta acceptance tracker
 
-Starting revision 61dc543f5515fdaf5fe55a67f29ecac35ef33cf1. Local integration branch integration/operation-beta. Public main was 7d441a29f87552064e85e9b336c1efb3a2f967e9 and is an ancestor of the starting revision. No public merge or publication is authorized.
+Starting revision 61dc543f5515fdaf5fe55a67f29ecac35ef33cf1. Integration branch integration/operation-beta. Public main 7d441a29f87552064e85e9b336c1efb3a2f967e9 was an ancestor of the starting revision. No public merge, push or publication is authorized.
 
-| Gate | Status | Evidence / remaining work |
+| Mandatory gate | Result | Evidence and remaining work |
 | --- | --- | --- |
-| 1 Regression suites | Pending | Record fresh Windows Release ctest result in VALIDATION.md |
-| 2 Supported workflows | Partial | Real asset coverage recorded in LIVE_STABILITY.md |
-| 3 Supported crashes | Partial | Interactive coverage and clean install required |
-| 4 Security | Partial | Cache writer fixes and residual risks in BETA_SECURITY.md |
-| 5 Responsiveness | Partial | Prior freeze fix retained; new measurements pending |
-| 6 Project recovery | Partial | Existing tests and secure backup changes require validation |
-| 7 Import/export | Partial | BMW and packaged helper checks pending |
-| 8 Classification | Documented | SUPPORTED_FEATURES.md |
-| 9 Clean install | Pending | Extract private package and launch |
-| 10 Live stability | Pending | Instrumented session in progress |
-| 11 Project compatibility | Partial | Test existing project and round trip |
-| 12 Limitations | Documented | LIMITATIONS.md |
-| 13 Rollback | Documented | Stable executable untouched; extract candidate separately |
-| 14 Licensing | Partial | Confirm OpenVI permission scope and package notices before public distribution |
+| 1 Regression suites | Pass | Windows Release 31/31, VALIDATION.md |
+| 2 Supported workflows | Partial | Live cached world, project, BMW, character, animation and BK2 exercised. Fresh encrypted archive access unavailable |
+| 3 Supported crashes | Partial | DX12 capture failure now returns an error. Broader asset coverage remains incomplete |
+| 4 Security | Partial | Staged cache publication tested. Remaining output fault injection and helper confinement in BETA_SECURITY.md |
+| 5 Responsiveness | Partial | Import completed while UI remained responsive by Windows sampling. Sampled UI work exceeded 100 ms |
+| 6 Project recovery | Partial | Portable project save/reopen and failed cache build tested; interrupted multi-file recovery needs coverage |
+| 7 Import and export | Partial | Authorized BMW import and project reopen verified. Additional complex vehicles and full export acceptance remain open |
+| 8 Classification | Pass | SUPPORTED_FEATURES.md and LIMITATIONS.md |
+| 9 Clean installation | Partial | Earlier private package extracted and launched; repeat for final package |
+| 10 Live stability | Partial | Instrumented interactive session in LIVE_STABILITY.md |
+| 11 Project compatibility | Partial | Current portable round trips tested; broader historical project corpus unavailable |
+| 12 Limitations | Pass | LIMITATIONS.md |
+| 13 Rollback | Pass | Stable executable preserved; candidate installed separately |
+| 14 Distribution | Partial | Review upstream permission scope and missing optional reader before public distribution |
 
-A missing mandatory observation is not a passing result. Update this table after testing.
+The beta designation is withheld. Missing observations are not passing results. See the final assessment in FINAL_MERGE_READINESS.md.

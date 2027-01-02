@@ -8,7 +8,9 @@ Private development candidate · [Supported features](SUPPORTED_FEATURES.md) · 
 
 Vehicle Porter: [Guide](docs/VEHICLE_PORTER_GUIDE.md) · [Research](docs/VEHICLE_PORTER_RESEARCH.md) · [Validation](docs/VEHICLE_PORTER_VALIDATION.md)
 
-**An experimental world and asset editor by suvyy, built on [LeonidaWalker](https://github.com/Atlantic1929/LeonidaWalker).**
+**ViceWalker — Leonida beyond the surface.**
+
+An experimental world and asset editor by suvyy, built on [LeonidaWalker](https://github.com/Atlantic1929/LeonidaWalker). Explore the world editor, Vehicle Porter, Animation Studio and Media Center within the [documented feature scope](SUPPORTED_FEATURES.md).
 
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6)
 ![C++17](https://img.shields.io/badge/C%2B%2B-17-00599C)
