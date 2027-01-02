@@ -11,4 +11,6 @@
 - [ ] Complete GPU/device-removal and frame-time instrumentation.
 - [ ] Establish safe external cache generation and converter confinement.
 - [ ] Verify complete multi-file rollback and remaining diagnostic paths.
-- [ ] Verify private clean package and record final verdict.
+- [x] Verify private clean package and record final verdict.
+- [x] Exercise packaged BMW import and project save/reopen.
+- [ ] Resolve the observed 49-second interactive import stall.
