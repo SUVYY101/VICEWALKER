@@ -11,3 +11,5 @@ The optional encrypted archive reader source is absent from this checkout. Fresh
 Matched 1920x1080 DX11 marina and interior captures succeeded on public main, the previous candidate and the final candidate. DX12 capture failed in a marina run. The final build checks failed backbuffer allocation and mapping and exits with an error rather than dereferencing a null staging resource. A successful DX11 capture does not establish DX12 reliability.
 
 Private visual evidence is separate from the distributable package. See LIVE_STABILITY.md, BETA_PERFORMANCE.md and BETA_SECURITY.md for coverage gaps.
+
+The final Windows executable also completed a separate authorized BMW import and DX11 preview capture in 129.69 seconds, with the Jobs panel requested. Interactive Photo Mode exported 1920x1080, 2560x1440, 3840x2160 and 7680x4320 images on the preceding build. The selected showroom vehicle had missing wheels.
