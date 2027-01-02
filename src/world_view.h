@@ -476,7 +476,7 @@ private:
     int tw_ = 0, th_ = 0, samples_ = 4, defaultSamples_ = 4;
     void *msaaTex_ = nullptr, *msaaRtv_ = nullptr, *depthTex_ = nullptr, *dsv_ = nullptr, *resolveTex_ = nullptr;
     ID3D11ShaderResourceView* srv_ = nullptr;
-    void *projectPs_ = nullptr, *projectLightCb_ = nullptr;
+    void *projectPs_ = nullptr, *showProjectPs_ = nullptr, *projectLightCb_ = nullptr;
     void *vs_ = nullptr, *ps_ = nullptr, *layout_ = nullptr, *cb_ = nullptr, *instVb_ = nullptr;
     void *lineVs_ = nullptr, *linePs_ = nullptr, *lineLayout_ = nullptr, *lineVb_ = nullptr;
     void *waterVb_ = nullptr, *waterIb_ = nullptr, *waterInst_ = nullptr;

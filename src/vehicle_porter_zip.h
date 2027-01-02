@@ -3,6 +3,7 @@
 #define MINIZ_NO_ZLIB_COMPATIBLE_NAMES
 #endif
 #include "../third_party/miniz/miniz.h"
+#include "secure_io.h"
 #include <filesystem>
 #include <fstream>
 #include <atomic>
@@ -70,13 +71,10 @@ inline fs::path selectImportModel(const std::vector<fs::path>& models) {
 inline std::vector<fs::path> extractVehicleZip(const fs::path& archive,const fs::path& destination,
                                               const std::atomic_bool& cancel) {
     constexpr uint64_t limit=256ull*1024*1024;
-    auto size=fs::file_size(archive);
-    if(size>limit || !size || !fs::is_directory(destination) ||
-       fs::is_symlink(fs::symlink_status(destination)) || !fs::is_empty(destination))
+    if(!fs::is_directory(destination) || fs::is_symlink(fs::symlink_status(destination)) || !fs::is_empty(destination))
         throw std::runtime_error("ZIP requires an empty extraction directory");
-    std::vector<unsigned char> bytes((size_t)size);
-    std::ifstream input(archive,std::ios::binary);
-    if(!input.read((char*)bytes.data(),bytes.size())) throw std::runtime_error("Cannot read ZIP");
+    auto bytes=secure_io::read(archive,limit);
+    if(bytes.empty()) throw std::runtime_error("Empty ZIP");
     mz_zip_archive zip{};
     if(!mz_zip_reader_init_mem(&zip,bytes.data(),bytes.size(),0)) throw std::runtime_error("Invalid ZIP archive");
     struct Close {mz_zip_archive* z; ~Close(){mz_zip_reader_end(z);}} close{&zip};

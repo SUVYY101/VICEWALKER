@@ -1,5 +1,6 @@
 #pragma once
 #include "model_asset.h"
+#include "secure_io.h"
 #include <algorithm>
 #include <atomic>
 #include <cctype>
@@ -141,18 +142,9 @@ inline float fitDistance(const FitMeasurements& a,const FitMeasurements& b) {
 // FNV-1a is an integrity check, not a security signature.
 inline constexpr uintmax_t packageFileLimit=256ull*1024*1024;
 inline std::string checksum(const fs::path& path,uintmax_t limit=packageFileLimit) {
-    if(!fs::is_regular_file(path) || fs::file_size(path)>limit)
-        throw std::runtime_error("Invalid or oversized project file");
-    std::ifstream f(path,std::ios::binary); if(!f) throw std::runtime_error("Cannot read file for checksum");
-    uint64_t h=14695981039346656037ull; char b[65536];
-    uintmax_t total=0;
-    while(f) {
-        f.read(b,sizeof b);
-        total+=static_cast<uintmax_t>(f.gcount());
-        if(total>limit) throw std::runtime_error("Project file exceeds size limit");
-        for(std::streamsize i=0;i<f.gcount();++i) {h^=(unsigned char)b[i]; h*=1099511628211ull;}
-    }
-    if(f.bad()) throw std::runtime_error("Checksum read failed");
+    auto bytes=secure_io::read(path,limit);
+    uint64_t h=14695981039346656037ull;
+    for(unsigned char c:bytes) {h^=c; h*=1099511628211ull;}
     std::ostringstream s; s<<std::hex<<std::setw(16)<<std::setfill('0')<<h; return s.str();
 }
 inline bool safeRelative(const fs::path& p) {
@@ -187,14 +179,7 @@ inline fs::path packageFile(const fs::path& dir,const fs::path& relative,uintmax
     return resolved;
 }
 inline std::string readText(const fs::path& p,size_t limit=256ull*1024*1024) {
-    if(!fs::is_regular_file(p)) throw std::runtime_error("Not a regular project file");
-    auto length=fs::file_size(p);
-    if(length>limit) throw std::runtime_error("Project file exceeds size limit");
-    std::ifstream f(p,std::ios::binary); if(!f) throw std::runtime_error("Cannot open project");
-    std::string bytes((size_t)length,'\0');
-    if(!f.read(bytes.data(),(std::streamsize)bytes.size()) || f.peek()!=std::char_traits<char>::eof() || f.bad())
-        throw std::runtime_error("Project file changed or could not be read");
-    return bytes;
+    return secure_io::read(p,limit);
 }
 template<class J> inline void readLods(Project& p,const J& meta) {
     if(!meta["lods"].isArr()) return;
@@ -233,7 +218,7 @@ inline void save(const Project& p,const fs::path& destination) {
     if(fs::exists(destination)) throw std::runtime_error("Choose a new project directory");
     auto stage=destination; stage+=".partial";
     if(fs::exists(stage)) throw std::runtime_error("Staging directory already exists");
-    fs::create_directories(stage);
+    if(!fs::create_directory(stage)) throw std::runtime_error("Cannot exclusively create staging directory");
     try {
         auto assetData=converted(p); assetData.source="Vehicle Porter Z-up";
         // Store untransformed geometry so component edits remain reversible.
@@ -242,9 +227,11 @@ inline void save(const Project& p,const fs::path& destination) {
         std::set<std::string> copied; size_t n=0;
         for(auto& m:assetData.parts) for(auto* ref:{&m.textureReference,&m.normalTexture,&m.roughnessTexture,&m.metallicTexture}) {
             if(ref->empty() || ref->rfind("data:",0)==0) continue;
-            auto src=fs::u8path(*ref); auto hash=checksum(src);
+            auto src=fs::u8path(*ref); auto bytes=secure_io::read(src,packageFileLimit);
+            uint64_t h=14695981039346656037ull; for(unsigned char c:bytes) {h^=c; h*=1099511628211ull;}
+            std::ostringstream hs; hs<<std::hex<<std::setw(16)<<std::setfill('0')<<h; auto hash=hs.str();
             auto rel=fs::path("textures")/(hash+src.extension().u8string());
-            if(copied.insert(rel.u8string()).second) fs::copy_file(src,stage/rel);
+            if(copied.insert(rel.u8string()).second) {std::ofstream out(stage/rel,std::ios::binary); out.write(bytes.data(),bytes.size()); if(!out) throw std::runtime_error("Cannot write texture");}
             *ref=rel.generic_u8string(); ++n;
         }
         std::ofstream asset(stage/"vehicle.json",std::ios::binary);
@@ -263,7 +250,7 @@ inline void save(const Project& p,const fs::path& destination) {
             for(auto& entry:fs::directory_iterator(p.nativeDirectory)) {
                 if(!entry.is_regular_file() || entry.is_symlink()) continue;
                 auto filename=entry.path().filename();
-                fs::copy_file(entry.path(),stage/"native"/filename);
+                secure_io::copy(entry.path(),stage/"native"/filename,packageFileLimit);
                 if(!firstNative) nativeIndex<<",";
                 firstNative=false;
                 nativeIndex<<"{\"file\":"<<json::Quote(filename.u8string())<<",\"checksum\":"<<json::Quote(checksum(stage/"native"/filename))<<"}";

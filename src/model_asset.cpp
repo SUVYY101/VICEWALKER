@@ -1,3 +1,4 @@
+#include "secure_io.h"
 #define CGLTF_IMPLEMENTATION
 #include "../third_party/cgltf/cgltf.h"
 #include "model_asset.h"
@@ -119,7 +120,26 @@ static ModelAsset obj(const std::filesystem::path& path,const std::string& id) {
 }
 static Vec yup(Vec v) { return {v[0],-v[2],v[1]}; }
 static ModelAsset gltf(const std::filesystem::path& path,const std::string& id) {
+    auto root=std::filesystem::absolute(path).lexically_normal().parent_path();
     cgltf_options options{}; cgltf_data* raw=nullptr;
+    options.file.user_data=&root;
+    options.file.read=[](const cgltf_memory_options* mem,const cgltf_file_options* file,
+                         const char* filename,cgltf_size* size,void** data)->cgltf_result {
+        try {
+            auto root=*static_cast<const std::filesystem::path*>(file->user_data);
+            auto target=std::filesystem::absolute(std::filesystem::u8path(filename)).lexically_normal();
+            auto ri=root.begin(), ti=target.begin();
+            for(;ri!=root.end() && ti!=target.end() && *ri==*ti;++ri,++ti) {}
+            if(ri!=root.end()) return cgltf_result_io_error;
+            auto bytes=secure_io::read(target,256ull*1024*1024);
+            if(*size && bytes.size()<*size) return cgltf_result_io_error;
+            auto count=*size?*size:bytes.size();
+            auto ptr=mem->alloc_func?mem->alloc_func(mem->user_data,count):std::malloc(count);
+            if(!ptr) return cgltf_result_out_of_memory;
+            std::memcpy(ptr,bytes.data(),count); *size=count; *data=ptr;
+            return cgltf_result_success;
+        } catch(...) { return cgltf_result_io_error; }
+    };
     require(cgltf_parse_file(&options,path.u8string().c_str(),&raw)==cgltf_result_success,"Cannot parse glTF");
     std::unique_ptr<cgltf_data,decltype(&cgltf_free)> data(raw,cgltf_free);
     for(size_t i=0;i<raw->buffers_count;++i) {

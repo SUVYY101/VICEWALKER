@@ -1309,7 +1309,7 @@ PO showroomProjectps(VO i) {
     o.d=o.a=o.n=0; return o;
 }
 
-PO projectps(VO i) { if(Studio() && showK.x>0 && showK.x!=4) return showroomProjectps(i); return baselineProjectps(i); }
+PO projectps(VO i) { return baselineProjectps(i); }
 )";
 const char* kFoliageHlsl = R"(
 // The game drops a leaf's pixel where its noise is above the alpha and lets the frames average out. The noise is shifted by
@@ -2040,6 +2040,10 @@ bool WorldView::CreatePipeline() {
       if(Compile(source.c_str(),"projectps","ps_5_0",&pb)) {
           dev_->CreatePixelShader(pb->GetBufferPointer(),pb->GetBufferSize(),nullptr,(ID3D11PixelShader**)&projectPs_); pb->Release();
       }
+      pb=nullptr;
+      if(Compile(source.c_str(),"showroomProjectps","ps_5_0",&pb)) {
+          dev_->CreatePixelShader(pb->GetBufferPointer(),pb->GetBufferSize(),nullptr,(ID3D11PixelShader**)&showProjectPs_); pb->Release();
+      }
     }
     D3D11_INPUT_ELEMENT_DESC il[] = {
         {"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0},
@@ -2546,7 +2550,7 @@ void WorldView::Shutdown() {
     REL(ID3D11PixelShader,postPs_); REL(ID3D11Buffer,postCb_); postW_=postH_=0;
     REL(ID3D11Texture2D,accumTex_); REL(ID3D11RenderTargetView,accumRtv_); REL(ID3D11ShaderResourceView,accumSrv_);
     REL(ID3D11PixelShader,accumPs_); REL(ID3D11BlendState,accumBlend_); accumW_=accumH_=0;
-    REL(ID3D11PixelShader, projectPs_); REL(ID3D11Buffer, projectLightCb_);
+    REL(ID3D11PixelShader, showProjectPs_); REL(ID3D11PixelShader, projectPs_); REL(ID3D11Buffer, projectLightCb_);
     REL(ID3D11VertexShader, vs_); REL(ID3D11PixelShader, ps_); REL(ID3D11InputLayout, layout_); REL(ID3D11Buffer, cb_); REL(ID3D11Buffer, instVb_);
     REL(ID3D11Buffer, waterVb_); REL(ID3D11Buffer, waterIb_); REL(ID3D11Buffer, waterInst_);
     REL(ID3D11VertexShader, lineVs_); REL(ID3D11PixelShader, linePs_); REL(ID3D11InputLayout, lineLayout_); REL(ID3D11Buffer, lineVb_);
@@ -5031,7 +5035,7 @@ void WorldView::Draw(float w, float h, float renderScale, bool eagerPreview) {
             if(s.projectMaps[2] && s.projectMaps[2]==s.projectMaps[3]) flags|=16;
             factors[8]=textured?(float)flags:0.f;
             ctx->PSSetShaderResources(0,4,maps);
-            one=factors; setCB(1,0); lastTex=-1; usePs(projectPs_);
+            one=factors; setCB(1,0); lastTex=-1; usePs(orbit && showroom.enabled && showProjectPs_ ? showProjectPs_ : projectPs_);
         };
         // glass with a room behind it: its own vertices and pictures (false: not all there yet, or not wanted: drawn as the wall it is in)
         static const bool kNoRooms = [] { const char* v = getenv("TTPF_WINDOWS"); return v && (*v == '0' || *v == '1'); }();      // testing aid
