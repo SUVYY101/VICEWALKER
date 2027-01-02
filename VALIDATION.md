@@ -13,3 +13,5 @@ Matched 1920x1080 DX11 marina and interior captures succeeded on public main, th
 Private visual evidence is separate from the distributable package. See LIVE_STABILITY.md, BETA_PERFORMANCE.md and BETA_SECURITY.md for coverage gaps.
 
 The final Windows executable also completed a separate authorized BMW import and DX11 preview capture in 129.69 seconds, with the Jobs panel requested. Interactive Photo Mode exported 1920x1080, 2560x1440, 3840x2160 and 7680x4320 images on the preceding build. The selected showroom vehicle had missing wheels.
+
+The initial package was rejected by the binary privacy gate for embedded Rust source paths. A clean Release rebuild using build-private-candidate.ps1 remapped those paths; the executable passed the local user-profile string scan. The package gate is rerun on that build.
