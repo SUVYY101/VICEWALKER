@@ -12,7 +12,7 @@ Starting revision 61dc543f5515fdaf5fe55a67f29ecac35ef33cf1. Integration branch i
 | 6 Project recovery | Partial | Portable project save/reopen and failed cache build tested; interrupted multi-file recovery needs coverage |
 | 7 Import and export | Partial | Authorized BMW import and project reopen verified. Additional complex vehicles and full export acceptance remain open |
 | 8 Classification | Pass | SUPPORTED_FEATURES.md and LIMITATIONS.md |
-| 9 Clean installation | Partial | Earlier private package extracted and launched; repeat for final package |
+| 9 Clean installation | Pass | Remapped private package extracted and launched with exit code 0 on DX11 |
 | 10 Live stability | Partial | Instrumented interactive session in LIVE_STABILITY.md |
 | 11 Project compatibility | Partial | Current portable round trips tested; broader historical project corpus unavailable |
 | 12 Limitations | Pass | LIMITATIONS.md |
@@ -20,3 +20,4 @@ Starting revision 61dc543f5515fdaf5fe55a67f29ecac35ef33cf1. Integration branch i
 | 14 Distribution | Partial | Review upstream permission scope and missing optional reader before public distribution |
 
 The beta designation is withheld. Missing observations are not passing results. See the final assessment in FINAL_MERGE_READINESS.md.
+
