@@ -215,15 +215,13 @@ inline std::vector<std::string> validate(const Project& p) {
 // Save into a NEW directory. Stage beside the destination and rename only on success.
 inline void save(const Project& p,const fs::path& destination) {
     auto issues=validate(p); if(!issues.empty()) throw std::runtime_error(issues.front());
-    if(fs::exists(destination)) throw std::runtime_error("Choose a new project directory");
-    auto stage=destination; stage+=".partial";
-    if(fs::exists(stage)) throw std::runtime_error("Staging directory already exists");
-    if(!fs::create_directory(stage)) throw std::runtime_error("Cannot exclusively create staging directory");
+    safe_output::Tree tree(destination);
+    auto stage=tree.stage;
     try {
         auto assetData=converted(p); assetData.source="Vehicle Porter Z-up";
         // Store untransformed geometry so component edits remain reversible.
         for(size_t i=0;i<assetData.parts.size();++i) assetData.parts[i].vertices=p.original.parts[i].vertices;
-        fs::create_directory(stage/"textures");
+        safe_output::directory(stage/"textures");
         std::set<std::string> copied; size_t n=0;
         for(auto& m:assetData.parts) for(auto* ref:{&m.textureReference,&m.normalTexture,&m.roughnessTexture,&m.metallicTexture}) {
             if(ref->empty() || ref->rfind("data:",0)==0) continue;
@@ -231,20 +229,20 @@ inline void save(const Project& p,const fs::path& destination) {
             uint64_t h=14695981039346656037ull; for(unsigned char c:bytes) {h^=c; h*=1099511628211ull;}
             std::ostringstream hs; hs<<std::hex<<std::setw(16)<<std::setfill('0')<<h; auto hash=hs.str();
             auto rel=fs::path("textures")/(hash+src.extension().u8string());
-            if(copied.insert(rel.u8string()).second) {std::ofstream out(stage/rel,std::ios::binary); out.write(bytes.data(),bytes.size()); if(!out) throw std::runtime_error("Cannot write texture");}
+            if(copied.insert(rel.u8string()).second) {safe_output::write(stage/rel,bytes);}
             *ref=rel.generic_u8string(); ++n;
         }
-        std::ofstream asset(stage/"vehicle.json",std::ios::binary);
-        asset<<std::setprecision(9); editor::WriteAsset(asset,assetData); asset.close();
+        std::ostringstream asset;
+        asset<<std::setprecision(9); editor::WriteAsset(asset,assetData); safe_output::write(stage/"vehicle.json",asset.str());
         if(!asset) throw std::runtime_error("Cannot write vehicle data");
         if(fs::file_size(stage/"vehicle.json")>256ull*1024*1024) throw std::runtime_error("Project exceeds the package size limit");
-        std::ofstream report(stage/"validation.txt",std::ios::binary);
+        std::ostringstream report;
         report<<"Geometry and texture references passed.\n"
               <<"Native vehicle compatibility, physics and rendering fidelity remain unverified.\n";
-        report.close(); if(!report) throw std::runtime_error("Cannot write validation report");
+        safe_output::write(stage/"validation.txt",report.str()); if(!report) throw std::runtime_error("Cannot write validation report");
         if(!p.nativeDirectory.empty()) {
-            fs::create_directory(stage/"native");
-            std::ofstream nativeIndex(stage/"native-checksums.json",std::ios::binary);
+            safe_output::directory(stage/"native");
+            std::ostringstream nativeIndex;
             nativeIndex<<"[";
             bool firstNative=true;
             for(auto& entry:fs::directory_iterator(p.nativeDirectory)) {
@@ -255,10 +253,10 @@ inline void save(const Project& p,const fs::path& destination) {
                 firstNative=false;
                 nativeIndex<<"{\"file\":"<<json::Quote(filename.u8string())<<",\"checksum\":"<<json::Quote(checksum(stage/"native"/filename))<<"}";
             }
-            nativeIndex<<"]"; nativeIndex.close();
+            nativeIndex<<"]"; safe_output::write(stage/"native-checksums.json",nativeIndex.str());
             if(!nativeIndex) throw std::runtime_error("Cannot write native resource index");
         }
-        std::ofstream manifest(stage/"manifest.json",std::ios::binary);
+        std::ostringstream manifest;
         manifest<<std::setprecision(9)<<"{\"nativeChecksum\":"<<json::Quote(p.nativeDirectory.empty()?"":checksum(stage/"native-checksums.json"))<<",\"version\":2,\"checksumType\":\"fnv1a64\",\"vehicleChecksum\":"<<json::Quote(checksum(stage/"vehicle.json"))
                 <<",\"profile\":"<<p.profile<<",\"longitudinalAxis\":"<<p.longitudinalAxis <<",\"name\":"<<json::Quote(p.name)<<",\"notes\":"<<json::Quote(p.notes)<<",\"components\":[";
         for(size_t i=0;i<p.components.size();++i) {
@@ -286,9 +284,9 @@ inline void save(const Project& p,const fs::path& destination) {
             manifest<<"{\"path\":"<<json::Quote((fs::path("textures")/entry.path().filename()).generic_u8string())
                     <<",\"checksum\":"<<json::Quote(checksum(entry.path()))<<"}";
         }
-        manifest<<"]}"; manifest.close(); if(!manifest) throw std::runtime_error("Cannot write manifest");
-        fs::rename(stage,destination);
-    } catch(...) { std::error_code ec; fs::remove_all(stage,ec); throw; }
+        manifest<<"]}"; safe_output::write(stage/"manifest.json",manifest.str()); if(!manifest) throw std::runtime_error("Cannot write manifest");
+        tree.commit();
+    } catch(...) { throw; }
 }
 inline Project open(const fs::path& dir) {
     auto s=readText(packageFile(dir,"manifest.json",8*1024*1024),8*1024*1024); auto m=json::Parser(s).Parse();

@@ -1,6 +1,7 @@
 
 
 #pragma once
+#include "safe_output.h"
 #include "project_inspection.h"
 #include "resource_graph.h"
 #include "resource_validation.h"
@@ -174,10 +175,7 @@ inline void DrawResourceGraph(WorldView& w) {
             auto path=SaveFileDialog(L"resource.lwdesc",L"Resource description\0*.lwdesc\0\0",L"lwdesc");
             if(path.empty()) return;
             if(std::filesystem::path(path).extension()!=L".lwdesc") throw std::runtime_error("Use .lwdesc");
-            HANDLE h=CreateFileW(path.c_str(),GENERIC_WRITE,0,nullptr,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,nullptr);
-            if(h==INVALID_HANDLE_VALUE) throw std::runtime_error("Choose a new description file");
-            DWORD written=0; BOOL ok=WriteFile(h,text.data(),(DWORD)text.size(),&written,nullptr); CloseHandle(h);
-            if(!ok || written!=text.size()) throw std::runtime_error("Could not write description");
+            safe_output::write(path,text);
             descriptionError="Description saved";
         } catch(const std::exception& e) {descriptionError=e.what();}
     };
@@ -388,10 +386,7 @@ inline void DrawExplorer(WorldView& w,bool hierarchyOnly=false,bool inspectorOnl
             auto file=SaveFileDialog(L"project-validation.txt",L"Text report (*.txt)\0*.txt\0\0",L"txt");
             if(!file.empty()) {
                 auto data=resourceValidation?resourceValidation->Report():std::string("No validation report.");
-                HANDLE h=CreateFileW(file.c_str(),GENERIC_WRITE,0,nullptr,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,nullptr);
-                if(h==INVALID_HANDLE_VALUE) throw std::runtime_error("Choose a new report file");
-                DWORD written=0; BOOL ok=WriteFile(h,data.data(),(DWORD)data.size(),&written,nullptr); CloseHandle(h);
-                if(!ok || written!=data.size()) throw std::runtime_error("Could not write complete report");
+                safe_output::write(file,data);
             }
         } catch(const std::exception& e) {w.projectError=e.what();}
     }

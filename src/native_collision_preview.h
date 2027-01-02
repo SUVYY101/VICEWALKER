@@ -1,3 +1,5 @@
+#include "safe_output.h"
+#include <sstream>
 #pragma once
 #include "collision_stream_budget.h"
 #include "native_mesh.h"
@@ -111,15 +113,13 @@ public:
                     ++*done;
                 }
                 try {
-                    const auto tmp=file.wstring()+L".tmp";
-                    std::ofstream f(tmp,std::ios::binary|std::ios::trunc);
+                    std::ostringstream f(std::ios::binary|std::ios::out);
                     f << stamp << '\n'; uint32_t count=(uint32_t)out.size(); f.write((const char*)&count,4);
                     for(const auto& r:out) {
                         uint32_t len=(uint32_t)r.path.size(); f.write((const char*)&len,4); f.write(r.path.data(),len);
                         f.write((const char*)&r.entry.system,4); f.write((const char*)r.lo.data(),12); f.write((const char*)r.hi.data(),12);
                     }
-                    f.close();
-                    if(f) { std::error_code ec; std::filesystem::remove(file,ec); std::filesystem::rename(tmp,file,ec); }
+                    if(f) safe_output::write(file,f.str(),true);
                 } catch(const std::exception&) {}
                 return out;
             });

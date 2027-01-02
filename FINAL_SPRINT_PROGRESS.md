@@ -1,9 +1,14 @@
-# Final sprint progress
+# Final blocker resolution tracker
 
-- Windows input handle validation and bounded reads implemented.
-- Independent junction and ADS probes rejected redirected input.
-- Separate showroom shader entry point verified with live BMW capture.
-- Release build and 29/29 CTest suites passed.
-- Private package extracted and launched successfully.
-- Local merge-tree simulation clean; no merge or push performed.
-- Remaining work is recorded in FINAL_PRE_MERGE_REVIEW.md, particularly output race protection and matched asset-backed visual acceptance.
+- [x] Read prior independent review and compare public main.
+- [x] Add Windows handle-pinned output and exclusive staging.
+- [x] Migrate primary supported exports and native helper.
+- [x] Disable unsafe external Blender and MP4 outputs.
+- [x] Build Release and run regression gate.
+- [x] Verify real BMW native import and four LOD round trip.
+- [x] Capture application startup and workspace screenshots.
+- [ ] Complete asset-backed interactive acceptance for all workspaces.
+- [ ] Complete GPU/device-removal and frame-time instrumentation.
+- [ ] Establish safe external cache generation and converter confinement.
+- [ ] Verify complete multi-file rollback and remaining diagnostic paths.
+- [ ] Verify private clean package and record final verdict.

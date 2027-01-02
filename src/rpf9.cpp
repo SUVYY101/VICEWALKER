@@ -1,3 +1,4 @@
+#include "safe_output.h"
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
@@ -324,9 +325,13 @@ std::shared_ptr<Archives::Table> Archives::GetTable(const std::string& name, Arc
     if (h == INVALID_HANDLE_VALUE) {
         a.tables.erase(base);
         try { made->buf = crypt::Table(a.path, base); } catch (std::exception& e) { throw NotHere(std::string("table not read yet: ") + e.what()); }
-        std::error_code ec; const fs::path to = fs::path(toc_) / fs::u8path(name) / file, part = to.wstring() + L"." + std::to_wstring(GetCurrentProcessId()); fs::create_directories(to.parent_path(), ec);
-        { std::ofstream o(part, std::ios::binary); o.write((const char*)made->buf.data(), (std::streamsize)made->buf.size()); o.close(); if (!o) ec = std::make_error_code(std::errc::io_error); }
-        if (!ec) fs::rename(part, to, ec); if (ec) fs::remove(part, ec);
+        try {
+            safe_output::component(fs::u8path(name));
+            const fs::path to=fs::path(toc_)/fs::u8path(name)/file;
+            safe_output::directory(to.parent_path());
+            safe_output::write(to,made->buf.data(),made->buf.size(),true);
+        } catch(const std::exception&) {} // Cache is optional.
+
     } else {
         LARGE_INTEGER size = {}; GetFileSizeEx(h, &size);
         try { made->buf = ReadAt(h, 0, (size_t)size.QuadPart); } catch (...) { CloseHandle(h); a.tables.erase(base); throw; }
@@ -386,10 +391,8 @@ std::shared_ptr<Archives::HashIndex> Archives::Hashes(const std::string& archive
             // Only cache tables returned by the existing reader. Compact
             // caches cannot reconstruct missing auxiliary columns.
             if(raw.size()>=64 && !memcmp(raw.data(),cached->buf.data(),64)) {
-                fs::path part=side.wstring()+L"."+std::to_wstring(GetCurrentProcessId())+L".part";
-                { std::ofstream out(part,std::ios::binary); out.write((const char*)raw.data(),(std::streamsize)raw.size()); out.close(); if(!out) ec=std::make_error_code(std::errc::io_error); else ec.clear(); }
-                if(!ec) { if(!MoveFileExW(part.c_str(),side.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)) fs::remove(part,ec); }
-                else fs::remove(part,ec);
+                try {safe_output::write(side,raw.data(),raw.size(),true);} catch(const std::exception&) {}
+
             }
         }
     } else raw=cached->buf;
@@ -481,12 +484,7 @@ void Archives::ImportDecodedColumns(const std::string& archive,uint64_t base,con
         if(columns.value(row,columns.column(rpf9_columns::Joaat),4)) hasJoaat=true;
     }
     if(!hasJoaat) throw std::runtime_error("Decoded TOC has no readable JOAAT entries");
-    fs::path dest=folder/sideName, part=dest.wstring()+L"."+std::to_wstring(GetCurrentProcessId())+L".part";
-    { std::ofstream out(part,std::ios::binary); out.write((const char*)raw.data(),(std::streamsize)raw.size());
-      out.close(); if(!out) { fs::remove(part,ec); throw std::runtime_error("Could not write column cache"); } }
-    if(!MoveFileExW(part.c_str(),dest.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)) {
-        fs::remove(part,ec); throw std::runtime_error("Could not replace column cache");
-    }
+    safe_output::write(folder/sideName,raw.data(),raw.size(),true);
     a.hashes.erase(base);
 }
 Archives::ColumnStats Archives::InspectColumns(const std::string& archive,uint64_t base) {
@@ -525,15 +523,9 @@ void Archives::Refresh() {
         // a table starts with the archive's first 0x40 bytes, the last 16 of which are the cipher's random start
         char kept[0x40] = {}; { std::ifstream f(top, std::ios::binary); f.read(kept, sizeof kept); } const auto now = ReadAt(file, 0, sizeof kept);
         if (!memcmp(kept, now.data(), sizeof kept)) continue;
-        fs::remove_all(part, ec); try { crypt::Tables(a.path, part.wstring()); } catch (std::exception&) { fs::remove_all(part, ec); continue; }
-        { std::lock_guard<std::mutex> l(m_); a.tables.clear(); a.hashes.clear(); }
-        fs::create_directories(dir, ec); std::vector<fs::path> old, made;
-        for (auto& f : fs::directory_iterator(dir, ec)) if (Suffix(f.path())) old.push_back(f.path());
-        for (auto& f : old) fs::remove(f, ec);
-        for (auto& f : fs::directory_iterator(part, ec)) made.push_back(f.path());
-        std::sort(made.begin(), made.end(), std::greater<>());       // the archive's own table last: without it all of this is done again
-        for (auto& f : made) fs::rename(f, dir / f.filename(), ec);
-        fs::remove_all(part, ec);
+        // The external indexer writes arbitrary paths and cannot use our
+        // handle-validated output API. Never run it against a cache directory.
+        throw NotHere("Archive table refresh requires a prebuilt matching table cache; unsafe external cache generation is disabled");
     }
 }
 

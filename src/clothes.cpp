@@ -1,3 +1,4 @@
+#include "safe_output.h"
 #include "app_common.h"
 
 #include <commdlg.h>
@@ -1408,8 +1409,14 @@ bool SaveGlb(const std::vector<int>& ids, const std::wstring& path, std::string&
     while (bin.size() % 4) bin.push_back(0);
     std::string js = "{\"asset\":{\"version\":\"2.0\",\"generator\":\"LeonidaWalker\"},\"scene\":0,\"scenes\":[{\"nodes\":[" + roots + "]}],\"nodes\":[" + nodes + "]," + skins + "\"meshes\":[" + meshes + "],\"materials\":[" + materials + "],\"textures\":[" + textures + "],\"images\":[" + images + "],\"accessors\":[" + accessors + "],\"bufferViews\":[" + views + "],\"buffers\":[{\"byteLength\":" + std::to_string(bin.size()) + "}]}";
     while (js.size() % 4) js += ' ';
-    FILE* o = _wfopen(path.c_str(), L"wb"); if (!o) return end(false, "Could not write " + Narrow(path));
-    const uint32_t head[5] = {0x46546C67, 2, (uint32_t)(28 + js.size() + bin.size()), (uint32_t)js.size(), 0x4E4F534A}, second[2] = {(uint32_t)bin.size(), 0x004E4942}; bool ok = fwrite(head, 1, 20, o) == 20 && fwrite(js.data(), 1, js.size(), o) == js.size() && fwrite(second, 1, 8, o) == 8 && fwrite(bin.data(), 1, bin.size(), o) == bin.size(); ok &= fclose(o) == 0;
+    const uint32_t head[5] = {0x46546C67, 2, (uint32_t)(28 + js.size() + bin.size()), (uint32_t)js.size(), 0x4E4F534A}, second[2] = {(uint32_t)bin.size(), 0x004E4942};
+    bool ok=false;
+    try {
+        std::vector<uint8_t> bytes;
+        auto append=[&](const void* p,size_t n){auto q=(const uint8_t*)p; bytes.insert(bytes.end(),q,q+n);};
+        append(head,sizeof head); append(js.data(),js.size()); append(second,sizeof second); append(bin.data(),bin.size());
+        safe_output::write(std::filesystem::path(path),bytes.data(),bytes.size(),true); ok=true;
+    } catch(const std::exception&) {}
     snprintf(b, sizeof b, " (%d %s, %.1f MB)", nn, nn == 1 ? "model" : "models", (28 + js.size() + bin.size()) / 1048576.0); return end(ok, ok ? "Saved: " + Narrow(path) + b : "Could not write " + Narrow(path));
 }
 void AskSave(std::vector<int> ids, const std::string& name) {

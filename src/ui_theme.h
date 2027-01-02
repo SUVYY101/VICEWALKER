@@ -1,4 +1,5 @@
 #pragma once
+#include "safe_output.h"
 #include "imgui.h"
 #include <algorithm>
 #include <filesystem>
@@ -123,9 +124,10 @@ struct Settings {
     }
     void Save() const {
         try {
-            auto path=File(); std::filesystem::create_directories(path.parent_path());
-            std::ofstream f(path,std::ios::trunc);
+            auto path=File(); safe_output::directory(path.parent_path());
+            std::ostringstream f;
             f<<selected<<'\n'<<accentOverride<<' '<<customAccent.x<<' '<<customAccent.y<<' '<<customAccent.z<<' '<<favorites<<'\n';
+            safe_output::write(path,f.str(),true);
         } catch(...) {}
     }
     void Select(int i) { Apply(i); Save(); }

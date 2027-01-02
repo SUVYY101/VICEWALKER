@@ -1,4 +1,5 @@
 #pragma once
+#include "safe_output.h"
 #include "panel_layout.h"
 #include "imgui.h"
 #include <filesystem>
@@ -19,9 +20,9 @@ inline Layouts& State() {
 }
 inline bool Save() {
     try {
-        auto path=LayoutFile(); std::filesystem::create_directories(path.parent_path());
-        std::ofstream file(path,std::ios::trunc); State().Write(file); file.close();
-        return !!file;
+        auto path=LayoutFile(); safe_output::directory(path.parent_path());
+        std::ostringstream file; State().Write(file); if(!file) return false;
+        safe_output::write(path,file.str(),true); return true;
     } catch(...) { return false; }
 }
 inline void Persist() {

@@ -1,5 +1,6 @@
 // World workspace layout. Docked panels share the main window's render surface.
 #pragma once
+#include "safe_output.h"
 #include <sstream>
 namespace world_workspace {
 struct Panel {
@@ -51,12 +52,12 @@ struct Layout {
     }
     bool Save(bool session=false) {
         try {
-            auto file=File(session); std::filesystem::create_directories(file.parent_path());
-            std::ofstream out(file,std::ios::trunc);
+            auto file=File(session); safe_output::directory(file.parent_path());
+            std::ostringstream out;
             out<<"2 "<<left<<' '<<right<<' '<<focus<<'\n';
             for(auto& p:panels) out<<p.dock<<' '<<p.pos.x<<' '<<p.pos.y<<' '<<p.size.x<<' '<<p.size.y<<'\n';
             out<<collapsed[0]<<' '<<collapsed[1]<<'\n';
-            out.close(); return !!out;
+            if(!out) return false; safe_output::write(file,out.str(),true); return true;
         } catch(...) {return false;}
     }
 };

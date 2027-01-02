@@ -4,6 +4,7 @@
 #endif
 #include "../third_party/miniz/miniz.h"
 #include "secure_io.h"
+#include "safe_output.h"
 #include <filesystem>
 #include <fstream>
 #include <atomic>
@@ -123,14 +124,13 @@ inline std::vector<fs::path> extractVehicleZip(const fs::path& archive,const fs:
     for(auto& e:entries) {
         if(cancel) throw std::runtime_error("Import cancelled");
         auto dest=destination/e.relative;
-        if(e.directory) {fs::create_directories(dest); continue;}
-        fs::create_directories(dest.parent_path());
+        if(e.directory) {safe_output::directory(dest); continue;}
+        safe_output::directory(dest.parent_path());
         if(fs::exists(dest)) throw std::runtime_error("ZIP destination already exists");
         std::vector<unsigned char> data((size_t)std::max<uint64_t>(1,e.size));
         if(!mz_zip_reader_extract_to_mem(&zip,e.index,data.data(),(size_t)e.size,0))
             throw std::runtime_error("ZIP decompression or CRC failed");
-        std::ofstream f(dest,std::ios::binary); f.write((const char*)data.data(),(std::streamsize)e.size); f.close();
-        if(!f) throw std::runtime_error("Cannot write extracted file");
+        safe_output::write(dest,data.data(),(size_t)e.size);
         if(isImportModel(dest)) models.push_back(dest);
     }
     return models;

@@ -1,3 +1,4 @@
+#include "safe_output.h"
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
@@ -232,11 +233,8 @@ std::wstring sceneOpenDialog() {
     return GetOpenFileNameW(&o)?std::wstring(path):std::wstring();
 }
 bool writeScene(const std::wstring& path,const studio::Scene& scene) {
-    auto temp=path+L".tmp";
-    std::ofstream f(std::filesystem::path(temp),std::ios::binary|std::ios::trunc);
-    f<<studio::Save(scene); f.close();
-    if(!f) return false;
-    return MoveFileExW(temp.c_str(),path.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)!=0;
+    try { safe_output::write(path,studio::Save(scene),true); return true; }
+    catch(const std::exception&) {return false;}
 }
 void drawStudio(State& s) {
     if(!s.studioOpen) return;

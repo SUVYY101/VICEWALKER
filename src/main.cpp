@@ -2,6 +2,7 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#include "safe_output.h"
 #include <shellapi.h>
 #include <shobjidl.h>
 #include <commdlg.h>
@@ -133,10 +134,10 @@ static void CleanupDevice() {
 
 // ============================================================ WIC (PNG kaydetme)
 bool SavePNG(const std::wstring& path, int w, int h, const uint8_t* rgba) {
-    IWICImagingFactory* f = nullptr; IWICStream* st = nullptr; IWICBitmapEncoder* enc = nullptr; IWICBitmapFrameEncode* fr = nullptr;
+    IWICImagingFactory* f = nullptr; IWICStream* st = nullptr; IStream* mem=nullptr; IWICBitmapEncoder* enc = nullptr; IWICBitmapFrameEncode* fr = nullptr;
     bool ok = false;
     if (SUCCEEDED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&f))) &&
-        SUCCEEDED(f->CreateStream(&st)) && SUCCEEDED(st->InitializeFromFilename(path.c_str(), GENERIC_WRITE)) &&
+        SUCCEEDED(CreateStreamOnHGlobal(nullptr,TRUE,&mem)) && SUCCEEDED(f->CreateStream(&st)) && SUCCEEDED(st->InitializeFromIStream(mem)) &&
         SUCCEEDED(f->CreateEncoder(GUID_ContainerFormatPng, nullptr, &enc)) && SUCCEEDED(enc->Initialize(st, WICBitmapEncoderNoCache)) &&
         SUCCEEDED(enc->CreateNewFrame(&fr, nullptr)) && SUCCEEDED(fr->Initialize(nullptr)) && SUCCEEDED(fr->SetSize(w, h))) {
         WICPixelFormatGUID pf = GUID_WICPixelFormat32bppRGBA;
@@ -152,7 +153,15 @@ bool SavePNG(const std::wstring& path, int w, int h, const uint8_t* rgba) {
         }
     }
     if (fr) fr->Release(); if (enc) enc->Release(); if (st) st->Release(); if (f) f->Release();
-    return ok;
+    if(ok && mem) {
+        try { STATSTG stat{}; HGLOBAL global=nullptr;
+            if(FAILED(mem->Stat(&stat,STATFLAG_NONAME)) || FAILED(GetHGlobalFromStream(mem,&global))) throw std::runtime_error("PNG stream");
+            void* data=GlobalLock(global); if(!data) throw std::runtime_error("PNG memory");
+            try {safe_output::write(path,data,(size_t)stat.cbSize.QuadPart,true);} catch(...) {GlobalUnlock(global); throw;}
+            GlobalUnlock(global);
+        } catch(...) {ok=false;}
+    }
+    if(mem) mem->Release(); return ok;
 }
 
 // ============================================================ dosya diyalogları
@@ -639,9 +648,7 @@ static void ExportDDS() {
         dlg.lpstrFile=buf; dlg.nMaxFile=MAX_PATH; dlg.lpstrDefExt=L"dds";
         dlg.Flags=OFN_OVERWRITEPROMPT|OFN_NOCHANGEDIR; dlg.lpstrTitle=L"Export native texture blocks";
         if(!GetSaveFileNameW(&dlg)) return;
-        std::ofstream out(fs::path(buf),std::ios::binary|std::ios::trunc);
-        out.write((const char*)data.data(),(std::streamsize)data.size()); out.close();
-        if(!out) throw std::runtime_error("Could not write DDS");
+        safe_output::write(fs::path(buf),data.data(),data.size(),true);
         A.status="Saved DDS: "+Utf8(buf);
     } catch(const std::exception& e) { A.status=std::string("DDS: ")+e.what(); }
 }
@@ -1244,10 +1251,8 @@ static void ExportAlphaDiagnostics() {
         g_apiName == "Direct3D 11" ? alpha::Backend::D3D11 : alpha::Backend::Unknown;
     auto path = SaveFileDialog(L"ViceWalker-diagnostics.txt", L"Text files (*.txt)\0*.txt\0\0", L"txt");
     if (path.empty()) return;
-    std::ofstream out(std::filesystem::path(path), std::ios::binary);
-    out << alpha::Report(w, b, (GetTickCount64()-alphaStart)/1000);
-    out.close();
-    if (!out) MessageBoxW(g_hwnd,L"Could not save the diagnostic report.",L"ViceWalker",MB_OK|MB_ICONWARNING);
+    try {safe_output::write(path,alpha::Report(w,b,(GetTickCount64()-alphaStart)/1000),true);}
+    catch(...) {MessageBoxW(g_hwnd,L"Could not save the diagnostic report.",L"ViceWalker",MB_OK|MB_ICONWARNING);}
 }
 static void AboutAlpha() {
     MessageBoxW(g_hwnd,L"ViceWalker 0.2.0-alpha\nPrivate alpha candidate\nUnofficial research tool. Native resource writing is disabled.",L"About ViceWalker",MB_OK|MB_ICONINFORMATION);
@@ -1778,21 +1783,10 @@ static LRESULT WINAPI WndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
 }
 
 // A crash leaves a note beside the program: what, and where in which module (offsets into LeonidaWalker.map). Names of files only, no folders
-static LONG WINAPI Crashed(EXCEPTION_POINTERS* e) {
-    wchar_t path[MAX_PATH]; GetModuleFileNameW(nullptr, path, MAX_PATH); if (wchar_t* s = wcsrchr(path, L'\\')) s[1] = 0; wcscat_s(path, L"ViceWalker_crash.txt");
-    FILE* f = nullptr; if (_wfopen_s(&f, path, L"w")) return EXCEPTION_CONTINUE_SEARCH;
-    fprintf(f, "ViceWalker 0.2.0, %s\ncode %08lx", g_gpuName.c_str(), e->ExceptionRecord->ExceptionCode);
-    if (e->ExceptionRecord->ExceptionCode == EXCEPTION_ACCESS_VIOLATION) fprintf(f, ", %s %p", e->ExceptionRecord->ExceptionInformation[0] ? "writing" : "reading", (void*)e->ExceptionRecord->ExceptionInformation[1]);
-    fprintf(f, "\n"); CONTEXT c = *e->ContextRecord;
-    for (int i = 0; i < 40 && c.Rip; i++) {
-        HMODULE m = nullptr; char name[MAX_PATH] = "?"; GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCWSTR)c.Rip, &m); if (m) GetModuleFileNameA(m, name, MAX_PATH);
-        const char* s = strrchr(name, '\\'); fprintf(f, "%s + %llx\n", s ? s + 1 : name, (unsigned long long)(c.Rip - (m ? (DWORD64)m : 0))); fflush(f);
-        DWORD64 base = 0, frame = 0; void* handler = nullptr; PRUNTIME_FUNCTION fn = RtlLookupFunctionEntry(c.Rip, &base, nullptr);
-        if (fn) RtlVirtualUnwind(UNW_FLAG_NHANDLER, base, c.Rip, fn, &c, &handler, &frame, nullptr);
-        else if (!m && i) break;
-        else { c.Rip = *(DWORD64*)c.Rsp; c.Rsp += 8; }
-    }
-    fclose(f); return EXCEPTION_CONTINUE_SEARCH;
+static LONG WINAPI Crashed(EXCEPTION_POINTERS*) {
+    // Avoid filesystem operations and allocation while the process is corrupt.
+    OutputDebugStringW(L"ViceWalker terminated with an unhandled exception.\n");
+    return EXCEPTION_CONTINUE_SEARCH;
 }
 
 int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {

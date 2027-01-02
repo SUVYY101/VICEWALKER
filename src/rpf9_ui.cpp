@@ -1,3 +1,6 @@
+#include "secure_io.h"
+#include "safe_output.h"
+#include <sstream>
 #include "world_graphics_quality.h"
 #include "preview_hdr.h"
 #include "showroom_pick.h"
@@ -235,7 +238,7 @@ static bool ShowroomDefaults(bool save) {
         d.aperture=sh.aperture; d.aoRadius=sh.aoRadius; d.aoQuality=sh.aoQuality;
         d.softness=sh.shadowSoftness; d.samples=sh.photoSamples; d.boxes=sh.softboxes;
         d.finish=sh.finish; d.flakes=sh.flakes;
-        std::ofstream out(file); return showroom_preset::Write(out,d);
+        try { std::ostringstream out; if(!showroom_preset::Write(out,d)) return false; safe_output::write(file,out.str(),true); return true; } catch(const std::exception&) { return false; }
     }
     std::ifstream in(file); showroom_preset::Data d;
     if(!showroom_preset::Read(in,d)) return false;
@@ -430,9 +433,13 @@ void PrepareTables(const std::map<std::string, std::wstring>& archives) {
         if (places::Current(name, path, own)) return;
         if (KnownPlaces().Knows(name, path)) { KnownPlaces().Unpack(name, path, own); return; }
         if (!places::Current(name, path, theirs)) return;
-        const fs::path from = fs::path(theirs) / Wide(name), to = fs::path(own) / Wide(name); fs::remove_all(to); fs::create_directories(to); const wchar_t* top = L"000000000000.toc.bin";
-        for (auto& f : fs::directory_iterator(from)) if (f.path().extension() == L".bin" && f.path().filename() != top) fs::copy_file(f.path(), to / f.path().filename());
-        fs::copy_file(from / top, to / top);
+        safe_output::component(fs::path(Wide(name)));
+        const fs::path from=fs::path(theirs)/Wide(name), to=fs::path(own)/Wide(name);
+        safe_output::directory(to);
+        const wchar_t* top=L"000000000000.toc.bin";
+        for(auto& f:fs::directory_iterator(from)) if(f.path().extension()==L".bin" && f.path().filename()!=top)
+            safe_output::write(to/f.path().filename(),secure_io::read(f.path(),256ull*1024*1024),true);
+        safe_output::write(to/top,secure_io::read(from/top,256ull*1024*1024),true);
     }));
     std::string error; for (auto& w : work) try { w.get(); } catch (std::exception& e) { error = e.what(); } if (!error.empty()) throw std::runtime_error("The list of the game's files could not be written to " + Utf8(own) + ": " + error);
 }
@@ -1297,8 +1304,8 @@ void FromFiles(const char* name, const std::string& args, std::function<json::Va
             const fs::path file = fs::path(p.cache) / ("native_" + cmd + ".json"); const std::string stamp = world_index::Stamp(p) + " " + std::to_string(rpf9::Joaat(args));
             { std::ifstream in(file, std::ios::binary); std::string s; if (in && std::getline(in, s) && s == stamp) { try { r.head = json::Parse(std::string(std::istreambuf_iterator<char>(in), {})); r.ok = true; return r; } catch (std::exception&) {} } }
             rpf9::Archives a; a.Open(p.game, p.toc); a.Refresh(); r.head = make(a, p); r.ok = true;
-            std::string text = stamp + "\n"; json::Write(r.head, text); std::error_code ec; fs::create_directories(p.cache, ec);
-            const fs::path part = file.wstring() + L".part"; { std::ofstream o(part, std::ios::binary); o << text; o.close(); if (!o) return r; } fs::rename(part, file, ec);
+            std::string text = stamp + "\n"; json::Write(r.head, text);
+            try {safe_output::directory(p.cache); safe_output::write(file,text,true);} catch(const std::exception&) {}
         } catch (std::exception& e) { r.ok = false; r.error = e.what(); }
         return r;
     });
@@ -3551,8 +3558,7 @@ static void ShowroomPresetControls() {
                 if(i<w.previewMaterials.size()) s.material=w.previewMaterials[i];
                 d.surfaces.push_back(s);
             }
-            std::ofstream out{std::filesystem::path(path)};
-            V.presetStatus=showroom_preset::Write(out,d)?"Preset saved.":"Could not save preset.";
+            try { std::ostringstream out; if(!showroom_preset::Write(out,d)) throw std::runtime_error("Preset serialization failed"); safe_output::write(std::filesystem::path(path),out.str(),true); V.presetStatus="Preset saved."; } catch(const std::exception&) { V.presetStatus="Could not safely save preset."; }
         }
     }
     ImGui::SameLine();

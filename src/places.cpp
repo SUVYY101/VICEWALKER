@@ -1,3 +1,5 @@
+#include "safe_output.h"
+#include <sstream>
 #include "places.h"
 
 #include <algorithm>
@@ -32,14 +34,16 @@ void Pack::Unpack(const std::string& name, const std::wstring& archive, const st
     auto number = [&](int bytes, auto put) { for (size_t i = 0; i < n; i++) { uint64_t v = 0; for (int b = 0; b < bytes; b++) v |= (uint64_t)p[(size_t)b * n + i] << 8 * b; put(rows[i], v); } p += (size_t)bytes * n; };
     number(8, [](Row& r, uint64_t v) { r.name = v; }); number(5, [](Row& r, uint64_t v) { r.offset = v * 16; }); number(4, [](Row& r, uint64_t v) { r.stored = (uint32_t)v; });
     number(6, [](Row& r, uint64_t v) { r.decoded = v; }); number(4, [](Row& r, uint64_t v) { r.system = (uint32_t)v; }); number(1, [](Row& r, uint64_t v) { r.version = (uint8_t)v; }); number(1, [](Row& r, uint64_t v) { r.flags = (uint8_t)v; });
-    const fs::path to = fs::path(folder) / fs::u8path(name); std::error_code ec; fs::create_directories(to, ec);
-    { std::vector<fs::path> old; for (auto& f : fs::directory_iterator(to, ec)) old.push_back(f.path()); for (auto& f : old) if (f.extension() == L".bin") fs::remove(f, ec); }
+    safe_output::component(fs::u8path(name));
+    const fs::path to = fs::path(folder) / fs::u8path(name);
+    safe_output::directory(to);
     size_t end = n;
     for (size_t k = a.tables; k-- > 0;) {                 // the archive's own table last: without it all of this is done again
         uint64_t base; uint32_t count; memcpy(&base, d.data() + 12 * k, 8); memcpy(&count, d.data() + 12 * k + 8, 4); if (count > end) throw std::runtime_error("places.bin is damaged"); end -= count;
-        wchar_t file[40]; swprintf_s(file, L"%012llx.toc.bin", (unsigned long long)base); const fs::path part = to / L"part";
-        { std::ofstream o(part, std::ios::binary); o.write(head, 64); o.write(kMagic, 4); o.write((const char*)&count, 4); o.write((const char*)(rows.data() + end), (std::streamsize)(count * sizeof(Row))); o.close(); if (!o) throw std::runtime_error("cannot write " + part.u8string()); }
-        fs::rename(part, to / file);
+        wchar_t file[40]; swprintf_s(file, L"%012llx.toc.bin", (unsigned long long)base); 
+        std::ostringstream o(std::ios::binary|std::ios::out); o.write(head,64); o.write(kMagic,4); o.write((const char*)&count,4); o.write((const char*)(rows.data()+end),(std::streamsize)(count*sizeof(Row)));
+        if(!o) throw std::runtime_error("Cannot serialize table");
+        safe_output::write(to/file,o.str(),true);
     }
 }
 }

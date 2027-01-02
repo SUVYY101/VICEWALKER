@@ -1,5 +1,6 @@
 // Project data stays independent of renderer and game archives.
 #pragma once
+#include "safe_output.h"
 #ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -102,21 +103,7 @@ struct Project {
         try {
             // Write beside the destination, then replace only a project file.
             if(path.extension()!=L".lwproj") throw std::runtime_error("Project files must use .lwproj");
-            auto tmp=path;
-#ifdef _WIN32
-            static std::atomic<unsigned long> serial{0};
-            bool reserved=false;
-            for(int attempt=0;attempt<100 && !reserved;attempt++) {
-                tmp=path; tmp+=L".tmp-"+std::to_wstring(GetCurrentProcessId())+L"-"+std::to_wstring(++serial);
-                HANDLE h=CreateFileW(tmp.c_str(),GENERIC_WRITE,0,nullptr,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,nullptr);
-                if(h!=INVALID_HANDLE_VALUE) { CloseHandle(h); reserved=true; }
-            }
-            if(!reserved) throw std::runtime_error("Cannot create temporary project file");
-#else
-            tmp+=L".tmp";
-            if(std::filesystem::exists(tmp)) throw std::runtime_error("Temporary file already exists");
-#endif
-            std::ofstream f(tmp, std::ios::binary|std::ios::trunc);
+            std::ostringstream f;
             f << "{\"version\":3,\"entities\":[\n" << std::setprecision(9);
             for (size_t i=0;i<items.size();i++) {
                 const auto& e=items[i];
@@ -136,15 +123,8 @@ struct Project {
                 for(size_t j=0;j<m.entities.size();++j) {if(j) f<<','; f<<m.entities[j];}
                 f<<"]}";
             }
-            f << "]}"; f.close();
-            if (!f) throw std::runtime_error("Could not write project");
-#ifdef _WIN32
-            // MoveFileExW provides replacement on Windows without deleting the destination first.
-            if (!MoveFileExW(tmp.c_str(),path.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH))
-                throw std::runtime_error("Could not replace project file");
-#else
-            std::filesystem::rename(tmp,path);
-#endif
+            f << "]}";
+            safe_output::write(path,f.str(),true);
             return true;
         } catch (const std::exception& e) { error=e.what(); return false; }
     }

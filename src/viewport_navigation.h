@@ -1,4 +1,5 @@
 #pragma once
+#include "safe_output.h"
 #include "imgui.h"
 #include "camera_speed.h"
 #include <windows.h>
@@ -71,10 +72,10 @@ struct Preferences {
     }
     bool Save() const {
         try {
-            auto path=File(); std::filesystem::create_directories(path.parent_path());
-            std::ofstream f(path,std::ios::trunc);
+            auto path=File(); safe_output::directory(path.parent_path());
+            std::ostringstream f;
             f<<"3 "<<preset<<' '<<speed<<' '<<sensitivity<<' '<<deadzone<<' '<<controller<<'\n';
-            for(int k:keys) f<<k<<' '; f.close(); return !!f;
+            for(int k:keys) f<<k<<' '; if(!f) return false; safe_output::write(path,f.str(),true); return true;
         } catch(...) {return false;}
     }
 };

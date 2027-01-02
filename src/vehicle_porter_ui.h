@@ -49,7 +49,7 @@ struct State {
         if(job.valid()) job.wait();
         if(lodJob.valid()) lodJob.wait();
         if(bakeJob.valid()) bakeJob.wait();
-        for(auto& path:temporary) {std::error_code ec; std::filesystem::remove_all(path,ec);}
+        // Temporary imports are retained; recursive deletion by pathname could follow a replaced directory.
     }
 };
 inline State& state() { static State s; return s; }
@@ -117,13 +117,17 @@ inline void start(const std::filesystem::path& path) {
     std::filesystem::path staging;
     if(folder || ext==".yft" || ext==".fbx" || ext==".blend" || ext==".zip") {
         staging=std::filesystem::temp_directory_path()/("ViceWalker-Porter-"+std::to_string(GetCurrentProcessId())+"-"+std::to_string(GetTickCount64()));
-        if(!std::filesystem::create_directory(staging)) {s.status="Cannot create temporary import directory"; return;}
+        try {safe_output::Directories parent; parent.pin(staging.parent_path());
+            if(!CreateDirectoryW(staging.c_str(),nullptr)) throw std::runtime_error("Cannot reserve import directory");
+        } catch(const std::exception& e) {s.status=e.what(); return;}
         s.temporary.push_back(staging);
     }
     if(!folder && ext==".zip") s.lastExtracted=staging/L"content";
     auto blender=s.blender;
     s.cancelled=false; s.status="Importing model...";
     s.job=std::async(std::launch::async,[path,staging,blender,ext,folder,&s] {
+        std::unique_ptr<safe_output::Directories> stageLock;
+        if(!staging.empty()) {stageLock=std::make_unique<safe_output::Directories>(); stageLock->pin(staging);}
         if(s.cancelled) throw std::runtime_error("Import cancelled");
         auto input=path;
         if(folder) {
@@ -137,7 +141,7 @@ inline void start(const std::filesystem::path& path) {
             input=porter::selectImportModel(models);
         }
         if(!folder && ext==".zip") {
-            auto content=staging/L"content"; std::filesystem::create_directory(content);
+            auto content=staging/L"content"; safe_output::directory(content);
             auto models=porter::extractVehicleZip(path,content,s.cancelled);
             input=porter::selectImportModel(models);
         }
@@ -179,7 +183,7 @@ inline void start(const std::filesystem::path& path) {
         }
         if(inputExt==".fbx" || inputExt==".blend") {
             auto output=staging/L"porter-converted.glb";
-            blenderConvert(input,output,blender,s.cancelled); input=output;
+            throw std::runtime_error("Blender import is disabled until external output can be safely confined.");
         }
         auto p=porter::makeProject(editor::ImportModel(input,"vehicle"));
         p.name=path.stem().u8string();
@@ -187,37 +191,8 @@ inline void start(const std::filesystem::path& path) {
         return p;
     });
 }
-inline void bake(porter::Project p, std::filesystem::path destination) {
-    auto& s=state();
-    if(s.job.valid() || s.bakeJob.valid()) return;
-    wchar_t exe[32768]={}; GetModuleFileNameW(nullptr,exe,32768);
-    auto script=std::filesystem::path(exe).parent_path()/L"tools"/L"vehicle_porter_bake.py";
-    auto blender=s.blender;
-    if(!std::filesystem::is_regular_file(blender) || !std::filesystem::is_regular_file(script)) {
-        s.status="Select Blender and install the bake bridge first."; return;
-    }
-    if(std::filesystem::exists(destination)) {s.status="Choose a new output directory."; return;}
-    s.cancelled=false; s.status="Baking material colors...";
-    s.bakeJob=std::async(std::launch::async,[p=std::move(p),destination,script,blender,&s] {
-        auto temp=std::filesystem::temp_directory_path()/("ViceWalker-Bake-"+std::to_string(GetCurrentProcessId())+"-"+std::to_string(GetTickCount64()));
-        if(!std::filesystem::create_directory(temp)) throw std::runtime_error("Cannot create bake staging directory");
-        try {
-            auto glb=temp/L"input.glb";
-            editor::ExportGlb(porter::converted(p),glb);
-            std::wstring cmd=quoted(blender)+L" --background --factory-startup --disable-autoexec --python-exit-code 1 --python "+quoted(script)+L" -- "+quoted(glb)+L" "+quoted(destination);
-            STARTUPINFOW si{}; si.cb=sizeof si; PROCESS_INFORMATION pi{};
-            if(!CreateProcessW(nullptr,cmd.data(),nullptr,nullptr,FALSE,CREATE_NO_WINDOW,nullptr,nullptr,&si,&pi)) throw std::runtime_error("Cannot start Blender");
-            CloseHandle(pi.hThread);
-            while(WaitForSingleObject(pi.hProcess,100)==WAIT_TIMEOUT) {
-                if(s.cancelled) {TerminateProcess(pi.hProcess,1); WaitForSingleObject(pi.hProcess,INFINITE); break;}
-            }
-            DWORD code=1; GetExitCodeProcess(pi.hProcess,&code); CloseHandle(pi.hProcess);
-            if(s.cancelled) throw std::runtime_error("Bake cancelled; inspect the new output directory for partial files");
-            if(code || !std::filesystem::is_regular_file(destination/L"manifest.json")) throw std::runtime_error("Bake failed; check UVs and material support. Output may be partial.");
-            std::error_code ec; std::filesystem::remove_all(temp,ec);
-            return std::string("Color bake complete. Review UV overlap and alpha before use.");
-        } catch(...) {std::error_code ec; std::filesystem::remove_all(temp,ec); throw;}
-    });
+inline void bake(porter::Project, std::filesystem::path) {
+    state().status="Blender bake is disabled until its external output is safely confined.";
 }
 inline void poll() {
     auto& bs=state();
@@ -651,12 +626,15 @@ inline void draw() {
         }
         if(ImGui::BeginTabItem("Export")) {
             ImGui::TextWrapped("Experimental Blender base-color bake exports separate PNGs. UV overlap and alpha need review.");
+            ImGui::BeginDisabled();
             if(!s.bakeJob.valid() && !s.job.valid() && ImGui::Button("Bake colors to new folder...")) {
                 wchar_t file[32768]=L"vehicle-bake"; OPENFILENAMEW o={sizeof o}; o.hwndOwner=g_hwnd;
                 o.lpstrFile=file; o.nMaxFile=32768; o.Flags=OFN_NOCHANGEDIR;
                 o.lpstrTitle=L"Enter a new bake output folder name";
                 if(GetSaveFileNameW(&o)) try {bake(p,std::filesystem::path(file));} catch(const std::exception& e) {s.status=e.what();}
             }
+            ImGui::EndDisabled();
+            ImGui::TextWrapped("External bake output is disabled pending safe staging.");
             if(s.bakeJob.valid() && ImGui::Button("Cancel bake")) s.cancelled=true;
             ImGui::TextWrapped("GLB exports baked rigid transforms and material parameters. Native game export is disabled.");
             if(ImGui::Button("Export new GLB...")) {

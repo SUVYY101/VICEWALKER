@@ -1,5 +1,6 @@
 #pragma once
 #include "model_asset.h"
+#include "safe_output.h"
 #include <cstring>
 namespace editor {
 // Editor-owned resource container. It has no game archive format compatibility.
@@ -13,10 +14,10 @@ inline void WriteProjectResource(const ModelAsset& a,const std::filesystem::path
     if(path.extension()!=L".lwresource" || std::filesystem::exists(path)) throw std::runtime_error("Choose a new .lwresource file");
     std::ostringstream stream; stream<<std::setprecision(9); WriteAsset(stream,a); auto data=stream.str();
     if(data.size()>256ull*1024*1024) throw std::runtime_error("Resource too large");
-    std::ofstream f(path,std::ios::binary); if(!f) throw std::runtime_error("Cannot create resource");
+    std::ostringstream f(std::ios::binary);
     auto put=[&](uint32_t n){for(int i=0;i<4;++i) f.put((char)(n>>(8*i)));};
     f.write("LWRS",4); put(1); put(1); put((uint32_t)data.size()); put(ResourceCrc(data)); f.write(data.data(),data.size());
-    f.close(); if(!f) throw std::runtime_error("Cannot write resource");
+    if(!f) throw std::runtime_error("Cannot write resource"); safe_output::write(path,f.str());
 }
 inline ModelAsset ReadProjectResource(const std::filesystem::path& path,const std::string& id) {
     std::ifstream f(path,std::ios::binary); char magic[4]; if(!f.read(magic,4) || memcmp(magic,"LWRS",4)) throw std::runtime_error("Invalid resource magic");

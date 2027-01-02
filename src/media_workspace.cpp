@@ -2,6 +2,7 @@
 #define NOMINMAX
 #endif
 #include "media_workspace.h"
+#include "safe_output.h"
 #include "media_core.h"
 #include "app_common.h"
 #include <windows.h>
@@ -172,13 +173,15 @@ struct SequenceExport {
                 MediaInfo info{};std::unique_ptr<void,void(*)(void*)> dec(vw_media_open(bytes.data(),bytes.size(),&info),vw_media_close);
                 if(!dec || first>=info.frames) throw std::runtime_error("Invalid video or frame range");
                 count=std::min(count,info.frames-first);total=count;
+                if(mp4) throw std::runtime_error("MP4 export is disabled until the encoder supports confined output.");
                 auto base=std::filesystem::path(folder);std::filesystem::path dir;
                 for(int n=1;n<=10000;++n) {
                     auto candidate=base/(L"ViceWalker-frames-"+std::to_wstring(n));
-                    std::error_code ec;if(std::filesystem::create_directory(candidate,ec)) {dir=candidate;break;}
+                    std::error_code ec;if(!std::filesystem::exists(candidate,ec) && !std::filesystem::exists(candidate.wstring()+L".partial",ec)) {dir=candidate;break;}
                     if(ec && ec!=std::errc::file_exists) throw std::runtime_error("Cannot create output directory");
                 }
                 if(dir.empty()) throw std::runtime_error("No available output directory");
+                safe_output::Tree tree(dir); dir=tree.stage;
                 std::vector<uint8_t> rgba(size_t(info.width)*info.height*4);
                 Mp4Writer video;if(mp4) video.open((dir/L"video.mp4").wstring(),info);
                 for(uint32_t i=0;i<count && !cancel;++i) {
@@ -191,6 +194,7 @@ struct SequenceExport {
                     ++progress;
                 }
                 if(mp4) video.finish();
+                if(!cancel) tree.commit();
                 msg=cancel?"Sequence cancelled. Partial frames retained.":"Sequence exported.";
             } catch(const std::exception& e) {msg=e.what();}
             CoUninitialize();
@@ -361,10 +365,11 @@ struct Player {
     }
     void saveLibrary() {
         if(libraryFile.empty()) return;
-        std::ofstream f(fs::u8path(libraryFile),std::ios::trunc);
+        std::ostringstream f;
         for(auto& x:favorites) f<<"F "<<std::quoted(x)<<"\n";
         for(auto& x:recent) f<<"R "<<std::quoted(x)<<"\n";
         for(auto& x:queue) f<<"Q "<<std::quoted(x)<<"\n";
+        try {safe_output::write(fs::u8path(libraryFile),f.str(),true);} catch(...) {}
     }
     void markRecent(const std::string& path) {
         recent.erase(std::remove(recent.begin(),recent.end(),path),recent.end());
@@ -991,7 +996,8 @@ void MediaDraw(ID3D11Device* dev,ID3D11DeviceContext* ctx,float height) {
             };
             ImGui::BeginDisabled(p.sequence.running || p.exportPending || !p.exportCount);
             if(ImGui::Button("Export PNG sequence...")) exportVideo(false);
-            if(ImGui::Button("Export H.264 MP4 (video only)...")) exportVideo(true);
+            ImGui::BeginDisabled(); ImGui::Button("Export H.264 MP4 (video only)..."); ImGui::EndDisabled();
+            if(ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) ImGui::SetTooltip("Disabled until encoder output can be safely confined.");
             ImGui::EndDisabled();
         }
         if(p.sequence.running) {
@@ -1005,7 +1011,7 @@ void MediaDraw(ID3D11Device* dev,ID3D11DeviceContext* ctx,float height) {
             if(!path.empty()) {
                 std::error_code ec;bool same=fs::equivalent(fs::path(path),fs::u8path(p.name),ec);
                 if(same) p.status="Source file cannot be overwritten.";
-                else {auto b=WaveBytes(p.pcm);std::ofstream f(fs::path(path),std::ios::binary);f.write((const char*)b.data(),b.size());p.status=f?"WAV exported.":"Export failed.";}
+                else try {auto b=WaveBytes(p.pcm);safe_output::write(fs::path(path),b.data(),b.size(),true);p.status="WAV exported.";} catch(const std::exception& e) {p.status=e.what();}
             }
         }
         ImGui::EndDisabled();ImGui::EndChild();ImGui::EndTable();

@@ -1,4 +1,5 @@
 #include "secure_io.h"
+#include "safe_output.h"
 #define CGLTF_IMPLEMENTATION
 #include "../third_party/cgltf/cgltf.h"
 #include "model_asset.h"
@@ -343,17 +344,17 @@ static void ExportModelGltf(const ModelAsset& a,const std::filesystem::path& pat
         require(path.extension()==L".gltf" && !std::filesystem::exists(path) && !std::filesystem::exists(buffer),"Choose new glTF and buffer files");
         auto close=json.rfind("}]}"); require(close!=std::string::npos,"Invalid glTF output");
         json.insert(close,",\"uri\":"+json::Quote(buffer.filename().u8string()));
-        std::ofstream b(buffer,std::ios::binary); b.write((const char*)bin.data(),bin.size()); b.close(); require(!!b,"Cannot write glTF buffer");
-        std::ofstream j(path,std::ios::binary); j.write(json.data(),json.size()); j.close(); require(!!j,"Cannot write glTF");
+        safe_output::write(buffer,bin.data(),bin.size());
+        safe_output::write(path,json);
         return;
     }
     require(path.extension()==L".glb" && !std::filesystem::exists(path),"Choose a new GLB file");
-    std::ofstream f(path,std::ios::binary|std::ios::trunc); require(!!f,"Cannot create GLB");
+    std::ostringstream f(std::ios::binary);
     auto u32=[&](uint32_t n){f.write((const char*)&n,4);};
     u32(0x46546c67); u32(2); u32((uint32_t)(28+json.size()+bin.size()));
     u32((uint32_t)json.size()); u32(0x4e4f534a); f.write(json.data(),json.size());
     u32((uint32_t)bin.size()); u32(0x004e4942); f.write((const char*)bin.data(),bin.size());
-    f.close(); require(!!f,"Cannot write GLB");
+    require(!!f,"Cannot write GLB"); safe_output::write(path,f.str());
 }
 
 void ExportGlb(const ModelAsset& a,const std::filesystem::path& p) { ExportModelGltf(a,p,true); }
@@ -362,7 +363,7 @@ void ExportObj(const ModelAsset& a,const std::filesystem::path& path) {
     ValidateAsset(a);
     auto mtl=path; mtl.replace_extension(L".mtl");
     require(path.extension()==L".obj" && !std::filesystem::exists(path) && !std::filesystem::exists(mtl),"Choose new OBJ and MTL files");
-    std::ofstream f(path),m(mtl); require(!!f && !!m,"Cannot create OBJ or MTL");
+    std::ostringstream f,m;
     f<<std::setprecision(9)<<"mtllib "<<mtl.filename().u8string()<<'\n'; m<<std::setprecision(9);
     size_t offset=1;
     for(size_t n=0;n<a.parts.size();++n) {
@@ -377,5 +378,5 @@ void ExportObj(const ModelAsset& a,const std::filesystem::path& path) {
         }
         offset+=p.vertices.size();
     }
-    f.close(); m.close(); require(!!f && !!m,"Cannot write OBJ or MTL");
+    require(!!f && !!m,"Cannot write OBJ or MTL"); safe_output::write(mtl,m.str()); safe_output::write(path,f.str());
 }}

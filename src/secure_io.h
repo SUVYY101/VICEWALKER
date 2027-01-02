@@ -1,4 +1,5 @@
 #pragma once
+#include "safe_output.h"
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -61,8 +62,6 @@ inline std::string read(const fs::path& path, uintmax_t limit) {
 }
 inline void copy(const fs::path& from,const fs::path& to,uintmax_t limit) {
     auto bytes=read(from,limit);
-    std::ofstream f(to,std::ios::binary|std::ios::trunc);
-    if(!f.write(bytes.data(),(std::streamsize)bytes.size()) || !f.flush())
-        throw std::runtime_error("Cannot write file");
+    safe_output::write(to,bytes);
 }
 }
