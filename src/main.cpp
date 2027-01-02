@@ -1800,7 +1800,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
 
     // komut satırı: dosyalar/klasörler + test seçenekleri
     int argc; wchar_t** argv = CommandLineToArgvW(GetCommandLineW(), &argc);
-    std::vector<std::wstring> openPaths; int argSel = -1, argTab = -1, argMip = -1, argScreen = 0, argW = 0, argH = 0; bool argFind = false, argDx11 = false; std::wstring capture; int captureFrames = 90; std::vector<std::pair<std::wstring, std::wstring>> shots; size_t shot = 0;
+    std::vector<std::wstring> openPaths; int argSel = -1, argTab = -1, argMip = -1, argScreen = 0, argW = 0, argH = 0; bool argFind = false, argDx11 = false, captureWhileLoading=false; std::wstring capture; int captureFrames = 90; std::vector<std::pair<std::wstring, std::wstring>> shots; size_t shot = 0;
     std::wstring rpf9Open, rpf9Tab, worldTile, worldCam; int rpf9Lod = 0; bool world = false;
     std::wstring clothesOf, clothesOutfit, clothesWear, clothesCam, clothesSave; std::wstring modelName, modelCam, modelSign; int modelLod = 0; bool modelStandins = false;
     for (int i = 1; i < argc; i++) {
@@ -1917,6 +1917,8 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
             std::wifstream f(argv[++i]); std::wstring l;
             while (std::getline(f, l)) if (size_t bar = l.find(L'|'); bar != std::wstring::npos) shots.push_back({l.substr(0, bar), l.substr(bar + 1)});
         }
+        else if (a == L"--capture-while-loading") captureWhileLoading=true;
+        else if (a == L"--jobs") background_jobs_ui::visible()=true;
         else if (a == L"--frames" && i + 1 < argc) captureFrames = _wtoi(argv[++i]);
         else if (a == L"--find") argFind = true;
         else if (a == L"--dx11") argDx11 = true;
@@ -2098,7 +2100,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
     if (argTab >= 0) A.forceTab = argTab;
     if (argFind) StartFind();
 
-    int frame = 0;
+    int frame = 0, liveCaptureFrame=0;
     bool done = false;
     while (!done) {
         MSG msg;
@@ -2151,7 +2153,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
         if(porter_ui::state().job.valid()) frame=0;
         if(!capture.empty() && porter_ui::state().demo && porter_ui::state().project &&
            !porter_showroom::state().installed) frame=0;
-        if (!capture.empty() && ++frame >= captureFrames && !A.finding) {
+        if (!capture.empty() && (captureWhileLoading ? ++liveCaptureFrame >= captureFrames : ++frame >= captureFrames) && !A.finding) {
             CaptureBackbuffer(capture);
             if (shot < shots.size()) { capture = shots[shot].first; Rpf9WorldMoveTo(shots[shot++].second); frame = std::max(0, captureFrames - 90); if (film > 0) { rolling = true; frame = captureFrames - kTakes; } }
             else done = true;

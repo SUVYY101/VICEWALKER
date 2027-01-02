@@ -1,15 +1,11 @@
 # Core infrastructure review
 
-## Findings
+The bounded pool limits workers, queued tasks, history and estimated reservations. Jobs expose stage names and actual completed units. Cancellation is cooperative; the native helper can be terminated. The UI polls futures without waiting during normal operation. Shutdown drains work.
 
-The original import already ran its native reader and JSON conversion asynchronously. The instrumented run measured the parent thread separately from worker activity. The original preview also copied and converted geometry on the UI thread and initialized separate world renderers for comparison.
+Porter preview preparation shares immutable source geometry and copies editable metadata. Showroom initialization creates device resources on a job without submitting immediate-context commands. Initialization uses serial shader creation to avoid spawning nested compiler threads. Device and context references are retained until initialization completes. The renderer owns final drawing and resource retirement.
 
-The shared job pool limits workers, queued tasks and estimated reservations. Dependencies propagate failure. Cancellation is cooperative. Native helper cancellation terminates the helper process. Jobs exposes actual completed stages rather than estimated percentages. The importer, LOD loading and preview preparation use the pool.
+Project texture registration advances in bounded batches. Individual driver calls remain non-preemptible. Reservations do not account for every allocation, and the existing renderer has additional independent asynchronous work. Other workspaces have not been fully migrated. The final measured UI maximum exceeds 100 ms.
 
-Preview source geometry is held by shared ownership. Editable metadata is copied before dispatch. Device/context ownership stays with the existing renderer. Texture registration is split over frames; individual API and driver calls cannot be preempted.
+[Performance evidence](PERFORMANCE_COMPARISON.md) records the observed limits. Validate both graphics backends and device-loss behavior before approval.
 
-Other existing asynchronous systems remain in place. World streaming, media decoding and capture have their own lifetime rules and have not been comprehensively migrated or independently stress-validated. Shader compilation and GPU resource creation remain possible UI stalls. The trace distinguishes render work and Present wall time but does not measure GPU execution or driver synchronization directly.
-
-## Ownership and shutdown
-
-Jobs return results through futures and are polled without waiting during normal UI operation. Shutdown cancels and joins the pool. The renderer retains its existing mesh upload worker and drains it on shutdown. Cancellation does not interrupt every library call. Static memory reservations do not cover every allocation.
+Project saves now run as background jobs. Cancellation is sealed before output begins so a committed save cannot be reported as cancelled. Interactive cancellation latency and multi-file fault injection remain open.

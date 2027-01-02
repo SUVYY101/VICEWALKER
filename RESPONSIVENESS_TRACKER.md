@@ -1,12 +1,9 @@
 # Responsiveness tracker
 
-## Checkpoints
-
-- Baseline: `2481e96`, with timing instrumentation applied for the reproduction.
-- Recorded a real authorized BMW import. See [stage timings](review-evidence/responsiveness/instrumented-baseline-stages.csv) and [process samples](review-evidence/responsiveness/instrumented-baseline-process.csv).
-- Added bounded background scheduling, cancellation, dependencies, job history and a Jobs window under Tools.
-- Moved vehicle preview geometry conversion and bounds preparation to workers. Source geometry remains shared and immutable during preparation.
-- Project texture registration now advances in bounded batches on the render thread.
-- Remaining work includes broader workflow migration, measured resource budgets and complete live acceptance. See the final readiness report.
-
-Job memory reservations are estimates, not a process-wide allocation limit. UI work involving graphics initialization and driver calls can still exceed the target.
+- Profiled the baseline against the authorized BMW and recorded original process and stage evidence.
+- Added bounded jobs, cancellation, progress, dependency propagation and Tools > Jobs.
+- Moved Porter geometry preparation, project opening and LOD work off the UI thread. Texture registration is batched.
+- Moved Porter showroom initialization to bounded jobs after profiling exposed synchronous shader initialization.
+- Built Windows Release and passed 31/31 regression suites.
+- The final import still produced a 246 ms UI work frame. Broader workflow migration, precise GPU synchronization measurements and live asset-backed acceptance remain open.
+- See PERFORMANCE_COMPARISON.md and FINAL_MERGE_READINESS.md.

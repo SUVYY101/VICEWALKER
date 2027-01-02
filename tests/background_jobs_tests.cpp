@@ -23,6 +23,16 @@ int main() {
     try {slow.result.get(); assert(false);} catch(const std::runtime_error&) {}
     assert(slow.job->state==State::Cancelled);
     assert(pool.rows().size()==5);
+    {
+        std::atomic_bool sealed{false}, release{false};
+        auto commit=pool.submit("commit","commit",1,1,[&](Context& c){
+            c.seal(); sealed=true;
+            while(!release) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        });
+        while(!sealed) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        pool.cancel(commit.job); assert(!commit.job->cancel);
+        release=true; commit.result.get(); assert(commit.job->state==State::Completed);
+    }
     pool.shutdown();
     try {pool.submit("closed","closed",1,0,[](Context&){}); assert(false);} catch(const std::runtime_error&) {}
     {

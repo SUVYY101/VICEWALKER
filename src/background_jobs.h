@@ -25,6 +25,11 @@ enum class State {Queued,Running,Cancelling,Completed,Failed,Cancelled};
 inline bool terminal(State s) {return s==State::Completed || s==State::Failed || s==State::Cancelled;}
 struct Context {
     std::atomic_bool cancel{false};
+    std::atomic_bool sealed{false};
+    std::mutex cancellationMutex;
+    // Once publication starts, cancellation must not race a committed output.
+    void seal() {std::lock_guard<std::mutex> lock(cancellationMutex); check(); sealed=true;}
+    bool requestCancel() {std::lock_guard<std::mutex> lock(cancellationMutex); if(sealed) return false; cancel=true; return true;}
     // Stage names must have static storage duration.
     std::atomic<const char*> operation{"Queued"};
     void stage(const char* name) {operation.store(name);}
@@ -114,19 +119,19 @@ public:
     }
     void cancel(const std::shared_ptr<Job>& j) {
         if(!j || terminal(j->state.load())) return;
-        j->cancel=true;
+        if(!j->requestCancel()) return;
         auto s=j->state.load();
         while(!terminal(s) && !j->state.compare_exchange_weak(s,State::Cancelling)) {}
         cv.notify_all();
     }
-    struct Row {uint64_t id,completed,total; State state; std::string name,error,operation; double seconds;};
+    struct Row {uint64_t id,completed,total; State state; std::string name,error,operation; double seconds; bool cancellable;};
     std::vector<Row> rows() {
         std::lock_guard<std::mutex> l(mutex); std::vector<Row> out;
         for(auto& j:history) {
             auto s=j->state.load();
             // Error is written before the terminal state is published.
             out.push_back({j->id,j->completed.load(),j->total.load(),s,j->name,terminal(s)?j->error:"",j->operation.load(),
-                terminal(s)?j->finishedNs.load()*1e-9:std::chrono::duration<double>(std::chrono::steady_clock::now()-j->started).count()});
+                terminal(s)?j->finishedNs.load()*1e-9:std::chrono::duration<double>(std::chrono::steady_clock::now()-j->started).count(),!j->sealed.load()});
         }
         return out;
     }

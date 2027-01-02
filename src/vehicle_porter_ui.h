@@ -40,6 +40,7 @@ struct State {
     std::vector<Edit> undo,redo;
     std::future<porter::Project> job, lodJob; std::shared_ptr<background_jobs::Job> importJob, lodTask; std::shared_ptr<porter::Project> lodPreview; int lodIndex=0, requestedLod=0; uint64_t lodGeneration=0;
     std::future<std::string> bakeJob;
+    std::future<void> saveJob; std::shared_ptr<background_jobs::Job> saveTask;
     std::atomic_bool cancelled{false};
     std::filesystem::path blender;
     std::filesystem::path lastExtracted;
@@ -53,6 +54,8 @@ struct State {
         if(job.valid()) job.wait();
         if(lodJob.valid()) lodJob.wait();
         if(bakeJob.valid()) bakeJob.wait();
+        background_jobs::instance().cancel(saveTask);
+        if(saveJob.valid()) saveJob.wait();
         // Temporary imports are retained; recursive deletion by pathname could follow a replaced directory.
     }
 };
@@ -364,6 +367,16 @@ inline void draw() {
     ImGui::SetNextWindowPos({0,28},ImGuiCond_Always);
     ImGui::SetNextWindowSize({display.x,std::max(100.f,display.y-28)},ImGuiCond_Always);
     if(!ImGui::Begin("Vehicle Porter Studio",&s.visible,ImGuiWindowFlags_NoMove|ImGuiWindowFlags_NoResize|ImGuiWindowFlags_NoCollapse)) {ImGui::End(); return;}
+    if(s.saveJob.valid()) {
+        if(s.saveJob.wait_for(std::chrono::seconds(0))==std::future_status::ready) {
+            try {s.saveJob.get(); s.status="Project saved.";} catch(const std::exception& e) {s.status=e.what();}
+            s.saveTask.reset();
+        } else {
+            ImGui::TextUnformatted(s.saveTask && s.saveTask->sealed ? "Finishing project output..." : "Preparing project save...");
+            if(s.saveTask && !s.saveTask->sealed && ImGui::Button("Cancel save")) background_jobs::instance().cancel(s.saveTask);
+            ImGui::End(); return;
+        }
+    }
     ImGui::TextUnformatted("VEHICLE PORTER  /  Private project workspace");
     ImGui::SameLine();
     if(ImGui::Button("Save timing trace...")) {
@@ -403,7 +416,14 @@ inline void draw() {
         auto parent=PickFolderDialog(L"Choose parent folder for a new vehicle project");
         if(!parent.empty()) try {
             auto dest=std::filesystem::path(parent)/("Vehicle-"+std::to_string(GetTickCount64())+".vwvehicle");
-            porter::save(*s.project,dest); s.status="Saved "+dest.u8string();
+            auto owner=s.project;
+            auto ticket=background_jobs::instance().submit("porter-save","Save vehicle project",2,256ull<<20,
+                [owner,dest](background_jobs::Context& ctx) {
+                    ctx.stage("Preparing project"); ctx.check();
+                    porter::save(*owner,dest,[&ctx]{ctx.seal(); ctx.stage("Writing project");});
+                });
+            s.saveJob=std::move(ticket.result); s.saveTask=ticket.job; s.status="Saving project...";
+            ImGui::End(); return;
         } catch(const std::exception& e) {s.status=e.what();}
     }
     ImGui::SameLine();

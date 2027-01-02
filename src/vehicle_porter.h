@@ -1,4 +1,5 @@
 #pragma once
+#include <functional>
 #include "model_asset.h"
 #include "secure_io.h"
 #include <algorithm>
@@ -216,12 +217,13 @@ inline std::vector<std::string> validate(const Project& p) {
     return issues;
 }
 // Save into a NEW directory. Stage beside the destination and rename only on success.
-inline void save(const Project& p,const fs::path& destination) {
+inline void save(const Project& p,const fs::path& destination,const std::function<void()>& beforeWrite={}) {
     auto issues=validate(p); if(!issues.empty()) throw std::runtime_error(issues.front());
+    auto assetData=converted(p); assetData.source="Vehicle Porter Z-up";
+    if(beforeWrite) beforeWrite();
     safe_output::Tree tree(destination);
     auto stage=tree.stage;
     try {
-        auto assetData=converted(p); assetData.source="Vehicle Porter Z-up";
         // Store untransformed geometry so component edits remain reversible.
         for(size_t i=0;i<assetData.parts.size();++i) assetData.parts[i].vertices=p.original.parts[i].vertices;
         safe_output::directory(stage/"textures");

@@ -44,6 +44,9 @@ $reportDir=Join-Path $stage 'docs/responsiveness'
 foreach($f in 'RESPONSIVENESS_TRACKER.md','CORE_INFRASTRUCTURE_REVIEW.md','PERFORMANCE_COMPARISON.md','LIVE_STRESS_REPORT.md','SECURITY_OUTPUT_VALIDATION.md','FINAL_MERGE_READINESS.md') {
     Copy-Item -LiteralPath (Join-Path $root $f) -Destination $reportDir
 }
+$evidenceParent=Join-Path $reportDir 'review-evidence'
+[IO.Directory]::CreateDirectory($evidenceParent) | Out-Null
+Copy-Item -LiteralPath (Join-Path $root 'review-evidence/responsiveness') -Destination $evidenceParent -Recurse
 $readme = @"
 # ViceWalker — private responsiveness candidate
 

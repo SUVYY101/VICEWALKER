@@ -22,7 +22,7 @@ inline void draw() {
                 char progress[64]; snprintf(progress,sizeof progress,"%llu / %llu",(unsigned long long)r.completed,(unsigned long long)r.total);
                 ImGui::ProgressBar(float(r.completed)/float(r.total),ImVec2(-1,0),progress);
             }
-            if(!background_jobs::terminal(r.state) && r.state!=background_jobs::State::Cancelling)
+            if(r.cancellable && !background_jobs::terminal(r.state) && r.state!=background_jobs::State::Cancelling)
                 if(ImGui::SmallButton("Cancel")) background_jobs::instance().cancel(r.id);
             if(!r.error.empty()) ImGui::TextWrapped("%s",r.error.c_str());
             ImGui::Separator(); ImGui::PopID();
