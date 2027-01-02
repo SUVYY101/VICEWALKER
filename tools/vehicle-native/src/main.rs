@@ -5,6 +5,7 @@ use serde_json::{json, Value};
 use std::{
     collections::HashMap,
     env, fs,
+    io::{BufWriter, Write},
     path::{Path, PathBuf},
 };
 
@@ -46,6 +47,18 @@ fn reserve_output(_: &Path) -> Result<Vec<fs::File>, String> {
 }
 fn new_file(path: impl AsRef<Path>) -> Result<fs::File, String> {
     fs::OpenOptions::new().write(true).create_new(true).open(path).map_err(|e| e.to_string())
+}
+
+// Mesh JSON contains millions of scalar values. Buffer writes while retaining
+// exclusive file creation and report flush failures before publishing the result.
+fn write_json(path: impl AsRef<Path>, value: &Value, pretty: bool) -> Result<(), String> {
+    let mut writer = BufWriter::new(new_file(path)?);
+    if pretty {
+        serde_json::to_writer_pretty(&mut writer, value)
+    } else {
+        serde_json::to_writer(&mut writer, value)
+    }.map_err(|e| e.to_string())?;
+    writer.flush().map_err(|e| e.to_string())
 }
 
 fn shader_label(hash: u32) -> String {
@@ -374,11 +387,7 @@ fn run(source: &Path, output: &Path) -> Result<(), String> {
         }
         let file = format!("lod-{}.json", level.as_str());
         let data = json!({"id":"vehicle","name":base,"source":"GTA V RSC7","parts":parts});
-        serde_json::to_writer(
-            new_file(output.join(&file))?,
-            &data,
-        )
-        .map_err(|e| e.to_string())?;
+        write_json(output.join(&file), &data, false)?;
         lod_files.push(json!({"level":level.as_str(),"file":file,"components":components}));
     }
     if lod_files.is_empty() {
@@ -389,11 +398,7 @@ fn run(source: &Path, output: &Path) -> Result<(), String> {
     let meta = json!({"version":1,"source":source.file_name().unwrap_or_default().to_string_lossy(),
         "lods":lod_files,"bones":bones,"boneTransforms":fragment.bone_transforms.iter().map(|m|m.0).collect::<Vec<_>>(),
         "warnings":warnings,"limitations":["Skin weights are retained in native LOD data but are not evaluated by the static showroom. Native shader semantics are approximate."]});
-    serde_json::to_writer_pretty(
-        new_file(output.join("native.json"))?,
-        &meta,
-    )
-    .map_err(|e| e.to_string())?;
+    write_json(output.join("native.json"), &meta, true)?;
     Ok(())
 }
 fn main() {
