@@ -1,6 +1,7 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#include "secure_io.h"
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
@@ -178,13 +179,14 @@ static Kits Build(rpf9::Archives& files, const world_index::Paths& paths) {
 }
 
 static void Keep(const fs::path& file, const std::string& text) {
-    const fs::path part = file.wstring() + L"." + std::to_wstring(GetCurrentProcessId()) + L".part"; std::error_code ec; fs::create_directories(file.parent_path(), ec);
-    { std::ofstream o(part, std::ios::binary); o << text; o.close(); if (!o) { fs::remove(part, ec); return; } }
-    if (!MoveFileExW(part.c_str(), file.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) fs::remove(part, ec);
+    try {safe_output::directory(file.parent_path()); safe_output::write(file,text,true);} catch(...) {}
 }
 static bool Kept(const fs::path& file, const std::string& stamp, json::Value& v) {
-    std::ifstream f(file, std::ios::binary); std::string s; if (!f || !std::getline(f, s) || s != stamp) return false;
-    try { v = json::Parse(std::string(std::istreambuf_iterator<char>(f), {})); return true; } catch (std::exception&) { return false; }
+    try {
+        auto bytes=secure_io::read(file,256ull<<20);
+        auto end=bytes.find('\n'); if(end==std::string::npos || bytes.substr(0,end)!=stamp) return false;
+        v=json::Parse(bytes.substr(end+1)); return true;
+    } catch(const std::exception&) {return false;}
 }
 
 std::shared_ptr<const Kits> Vehicles(rpf9::Archives& files, const world_index::Paths& paths) {

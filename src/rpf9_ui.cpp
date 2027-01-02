@@ -1288,7 +1288,7 @@ static void StartLog(const char* what) {
 
 world_index::Paths IndexPaths() {
     const wchar_t* home = _wgetenv(L"USERPROFILE");
-    return {S.cfg.b.game, NativeMeshes::TocDir(), (fs::path(S.cfg.b.lists) / L"rpf9_names.tsv").wstring(), (fs::path(home ? home : L".") / L".cache" / L"openvi" / L"world").wstring()};
+    return world_index::ActivePaths({S.cfg.b.game, NativeMeshes::TocDir(), (fs::path(S.cfg.b.lists) / L"rpf9_names.tsv").wstring(), (fs::path(home ? home : L".") / L".cache" / L"openvi" / L"world").wstring()});
 }
 
 // Animation uses the same configured game folder and archive cache as RPF9.
@@ -1563,7 +1563,7 @@ void LoadWorld(bool rebuild) {
     if (!S.files || !fs::exists(paths.names, ec)) { S.worldLoading = false; S.worldErr = !S.files ? S.filesError : "The list of names (rpf9_names.tsv) is missing: set its folder in the settings."; return; }
     S.worldIndex = std::async(std::launch::async, [paths, rebuild]() -> Reply {
         Reply r;
-        try { if (!rebuild) r = world_index::Kept(paths); if (!r.ok) r = world_index::Build(paths, &S.worldSteps); } catch (std::exception& e) { r = {}; r.error = e.what(); }
+        try { if (!rebuild) r = world_index::Kept(paths); if (!r.ok) r = world_index::BuildGeneration(paths, &S.worldSteps); } catch (std::exception& e) { r = {}; r.error = e.what(); }
         return r;
     });
     S.worldIndexed = [g, put, later](Reply& r) { if (g != S.worldGen) return; const bool ok = r.ok; if (auto q = std::make_shared<world_index::Groups>(); ok && world_index::ReadGroups(IndexPaths(), *q)) {

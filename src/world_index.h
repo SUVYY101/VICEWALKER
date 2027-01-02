@@ -37,6 +37,9 @@ std::string Stamp(const Paths& p);           // changes with the game's archives
 Reply Kept(const Paths& p);
 // Makes the index and its files. Throws. threads: 0: all but two of the processor's
 Reply Build(const Paths& p, Progress* progress = nullptr, int threads = 0);
+// Resolve the last successfully published generation, or the legacy cache.
+Paths ActivePaths(Paths p);
+Reply BuildGeneration(const Paths& p, Progress* progress = nullptr);
 bool ReadLights(const Paths& p, Lights& out);
 bool ReadFar(const Paths& p, std::vector<Far>& out);
 bool ReadWindows(const Paths& p, Windows& out);

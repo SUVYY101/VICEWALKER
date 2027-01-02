@@ -3,6 +3,7 @@
 
 #include <future>
 #include <chrono>
+#include "secure_io.h"
 
 namespace recovery_ui {
 // Recovery snapshots live outside the game directory and are never applied automatically.
@@ -31,7 +32,7 @@ public:
         auto path=Current();
         job=std::async(std::launch::async,[snapshot=std::move(snapshot),path]() {
             try {
-                std::filesystem::create_directories(path.parent_path());
+                safe_output::directory(path.parent_path());
                 std::string e; snapshot.Save(path,e); return e;
             } catch(const std::exception& e) { return std::string(e.what()); }
         });
@@ -49,8 +50,8 @@ public:
         if(!std::filesystem::exists(path,ec)) return !ec;
         auto stamp=std::to_wstring(std::chrono::system_clock::now().time_since_epoch().count());
         auto backup=path.parent_path()/(path.stem().wstring()+L".backup-"+stamp+L".lwproj");
-        if(std::filesystem::copy_file(path,backup,std::filesystem::copy_options::none,ec)) return true;
-        error="Could not create project backup: "+ec.message(); return false;
+        try {secure_io::copy(path,backup,1024ull<<20); return true;}
+        catch(const std::exception& e) {error=std::string("Could not create project backup: ")+e.what(); return false;}
     }
 };
 inline ProjectRecovery& Recovery() { static ProjectRecovery r; return r; }

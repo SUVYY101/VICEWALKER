@@ -16,6 +16,7 @@ popd
 set BCPACK_LIB=%TEMP%\LeonidaWalker_cargo\release\bcpack_ffi.lib
 cmake -S "%~dp0." -B "%BUILD_DIR%" -G "NMake Makefiles" -DCMAKE_BUILD_TYPE=Release "-DBCPACK_LIB=%BCPACK_LIB%" || exit /b 1
 cmake --build "%BUILD_DIR%" || exit /b 1
+if defined VICEWALKER_NO_COPY exit /b 0
 copy /y "%BUILD_DIR%\ViceWalker.exe" "%~dp0ViceWalker.exe" >nul || (
   echo.
   echo ERROR: could not replace ViceWalker.exe - close the running program and build again.

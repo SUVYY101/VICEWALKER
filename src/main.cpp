@@ -1967,7 +1967,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
         else if (a == L"--animation-check" && i + 3 < argc) return NativeAnimationCheck(argv[i+1],NativeMeshes::TocDir(),argv[i+2],argv[i+3]);
         else if (a == L"--native-world" && i + 3 < argc) {      // <game> <names.tsv> <folder> [round]: makes the whole map's index there; round: four decimals, as the Python scripts
             pres::g_round = i + 4 < argc && !wcscmp(argv[i + 4], L"round");
-            try { world_index::Build({argv[i + 1], NativeMeshes::TocDir(), argv[i + 2], argv[i + 3]}); return 0; } catch (std::exception& e) { FILE* f = _wfopen((std::wstring(argv[i + 3]) + L"\\failed.txt").c_str(), L"w"); if (f) { fputs(e.what(), f); fclose(f); } return 1; }
+            try { return world_index::BuildGeneration({argv[i + 1], NativeMeshes::TocDir(), argv[i + 2], argv[i + 3]}).ok ? 0 : 1; } catch (const std::exception&) { return 1; }
         }
         else if (a == L"--native-files" && i + 3 < argc) {      // <game> <names.tsv> <file>: every encrypted member read here, with a checksum; the weathers and modifiers
             std::ofstream o(argv[i + 3], std::ios::binary);

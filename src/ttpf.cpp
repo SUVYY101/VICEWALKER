@@ -8,6 +8,8 @@
 #include <stdexcept>
 #include <set>
 #include <fstream>
+#include <sstream>
+#include "secure_io.h"
 #include <chrono>
 
 #ifdef TTPF_HAVE_BCPACK
@@ -478,14 +480,17 @@ std::string LearnKey(const Texture& t, int bb, int bw, int bh) {
 void LearnSet(const std::string& k, const std::string& p) { std::lock_guard<std::mutex> l(g_learnMutex); g_learned[k] = p; }
 std::string LearnGet(const std::string& k) { std::lock_guard<std::mutex> l(g_learnMutex); auto it = g_learned.find(k); return it == g_learned.end() ? "" : it->second; }
 void LearnLoad(const std::wstring& file) {
-    std::ifstream f(file); std::string k, v;
+    std::string bytes;
+    try {bytes=secure_io::read(file,4ull<<20);} catch(...) {return;}
+    std::istringstream f(bytes); std::string k, v;
     std::lock_guard<std::mutex> l(g_learnMutex);
     // Legacy keys applied globally and cannot be attributed to a texture. Ignore them.
     while (f >> k >> v) if (k.rfind("v2|", 0) == 0) g_learned[k] = v;
 }
 void LearnSave(const std::wstring& file) {
-    std::ofstream f(file); std::lock_guard<std::mutex> l(g_learnMutex);
+    std::ostringstream f; std::lock_guard<std::mutex> l(g_learnMutex);
     for (auto& [k, v] : g_learned) f << k << ' ' << v << '\n';
+    try {safe_output::write(file,f.str(),true);} catch(...) {}
 }
 
 // ============================================================ arşiv

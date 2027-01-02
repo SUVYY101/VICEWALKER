@@ -18,6 +18,8 @@
 #include <unordered_set>
 
 #include "native_mesh.h"
+#include "safe_output.h"
+#include "secure_io.h"
 #include "pres.h"
 #include "rpf9.h"
 #include "ttpf.h"
@@ -302,18 +304,10 @@ static void Spread(const std::vector<Placed>& items, const Lamps& lamps, LightLi
 
 // ============================================================ files
 struct Writer {
-    FILE* f; fs::path path, part;
-    explicit Writer(const fs::path& p) : path(p), part(p.wstring() + L".part") { f = _wfopen(part.c_str(), L"wb"); if (!f) throw std::runtime_error("cannot write " + ttpf::Utf8(p.wstring())); setvbuf(f, nullptr, _IOFBF, 4 << 20); }
-    ~Writer() { if (f) { fclose(f); std::error_code ec; fs::remove(part, ec); } }
-    void Put(const void* p, size_t n) { if (n && fwrite(p, 1, n, f) != n) throw std::runtime_error("disk full?"); }
-    // the open map reads the old file until the new one is there: that one is moved out of the way, and goes when nobody has it
-    bool Swap() {
-        const std::wstring old = path.wstring() + L".old"; DeleteFileW(old.c_str());
-        if (MoveFileExW(part.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING)) return true;
-        if (!MoveFileExW(path.c_str(), old.c_str(), MOVEFILE_REPLACE_EXISTING)) return false;
-        const bool ok = MoveFileExW(part.c_str(), path.c_str(), 0); if (!ok) MoveFileExW(old.c_str(), path.c_str(), 0); else DeleteFileW(old.c_str()); return ok;
-    }
-    void Done() { const bool ok = !fclose(f); f = nullptr; if (!ok) throw std::runtime_error("disk full?"); if (!Swap()) throw std::runtime_error("cannot replace " + ttpf::Utf8(path.wstring())); }
+    safe_output::Stream stream;
+    explicit Writer(const fs::path& p) : stream(p) {}
+    void Put(const void* p, size_t n) { stream.put(p,n); }
+    void Done() { stream.commit(false); }
 };
 std::string Stamp(const Paths& p) {          // changes with the game's archives and the names
     uint64_t h = 1469598103934665603ull; auto add = [&](const void* d, size_t n) { for (size_t i = 0; i < n; i++) h = (h ^ ((const uint8_t*)d)[i]) * 1099511628211ull; };
@@ -478,10 +472,10 @@ static_assert(sizeof(Record) == 84);
 
 Reply Build(const Paths& paths, Progress* progress, int threads) {
     using Clock = std::chrono::steady_clock; const auto t0 = Clock::now(); auto secs = [&] { return std::chrono::duration<double>(Clock::now() - t0).count(); };
-    fs::create_directories(paths.cache); std::ofstream log(fs::path(paths.cache) / L"native_build.log"); log.precision(3); auto say = [&](const std::string& s) { log << secs() << " s  " << s << std::endl; };
+    safe_output::directory(paths.cache); std::ostringstream log; log.precision(3); auto say = [&](const std::string& s) { log << secs() << " s  " << s << std::endl; };
     if (threads <= 0) threads = std::max(2, (int)std::thread::hardware_concurrency() - 2);
     const std::string stamp = Stamp(paths);
-    { std::error_code ec; for (auto n : {L"native_all.reply", L"all.json"}) fs::remove(fs::path(paths.cache) / n, ec); }        // stopped half way there is no index, not a mixed one
+    // The caller builds in an isolated generation directory.
     if (progress) progress->part = 1;                  // listing; 2: reading, counted; 3: writing
     rpf9::Archives files; files.Open(paths.game, paths.toc);
     files.Refresh(); say("tables of contents ready");
@@ -613,7 +607,7 @@ Reply Build(const Paths& paths, Progress* progress, int threads) {
     if (progress) progress->part = 3;
     say(std::to_string(list.size()) + " maps, " + std::to_string(recs.size()) + " entities, " + std::to_string(instances) + " instances, " + std::to_string(errors) + " errors, " + std::to_string(others) + " files of another kind");
     if (recs.empty()) throw std::runtime_error("no map was found in the game's archives (details: native_build.log in " + ttpf::Utf8(fs::path(paths.cache).wstring()) + ")");      // (not kept)
-    grass.Put(grassRows.data(), grassRows.size() * 64); fseek(grass.f, 0, SEEK_SET);
+    grass.Put(grassRows.data(), grassRows.size() * 64); grass.stream.rewind();
     { struct { uint32_t magic = 0x31535247, version = 1, batches, zero = 0; uint64_t records, table; uint8_t pad[32] = {}; } h; h.batches = (uint32_t)grassRows.size(); h.records = grassRecords; h.table = 64 + grassRecords * 16; static_assert(sizeof h == 64); grass.Put(&h, 64); }
     grass.Done();
 
@@ -637,9 +631,10 @@ Reply Build(const Paths& paths, Progress* progress, int threads) {
     }
     if (recs.empty()) for (int a = 0; a < 3; a++) { lo[a] = 0; hi[a] = 1; }
     {
-        Writer w(base); w.Put(recs.data(), recs.size() * sizeof(Record)); inst.Done();
-        FILE* f = _wfopen(inst.path.c_str(), L"rb"); std::vector<uint8_t> buf(16 << 20); size_t n; if (!f) throw std::runtime_error("instances lost");
-        try { while ((n = fread(buf.data(), 1, buf.size(), f)) > 0) w.Put(buf.data(), n); } catch (...) { fclose(f); throw; } fclose(f); fs::remove(inst.path); w.Done();
+        Writer w(base); w.Put(recs.data(), recs.size() * sizeof(Record));
+        inst.stream.rewind(); std::vector<uint8_t> buf(16 << 20); size_t n;
+        while ((n=inst.stream.read(buf.data(),(DWORD)buf.size()))!=0) w.Put(buf.data(),n);
+        w.Done();
     }
     say("records written");
 
@@ -847,6 +842,57 @@ Reply Build(const Paths& paths, Progress* progress, int threads) {
     const std::string text = "{" + head + ", \"file\": " + file(L"all.bin") + ", \"grass_file\": " + file(L"all.grass") + ", \"models\": " + ModelsJson(models.list) + "}";
     { const std::string first = stamp + Mark(paths) + "\n"; Writer w(fs::path(paths.cache) / L"native_all.reply"); w.Put(first.data(), first.size()); w.Put(text.data(), text.size()); w.Done(); }
     say("done, " + std::to_string(models.list.size()) + " models");
+    safe_output::write(fs::path(paths.cache)/L"native_build.log",log.str());
     Reply r; r.head = json::Parse(text); r.ok = true; return r;
+}
+
+struct GenerationCache {
+    std::mutex mutex;
+    std::map<fs::path,fs::path> paths;
+};
+static GenerationCache& Generations() {static GenerationCache cache; return cache;}
+Paths ActivePaths(Paths p) {
+    auto root=fs::path(p.cache);
+    auto& cache=Generations();
+    std::lock_guard<std::mutex> guard(cache.mutex);
+    auto found=cache.paths.find(root);
+    if(found!=cache.paths.end()) {p.cache=found->second.wstring(); return p;}
+    try {
+        auto name=secure_io::read(root/L"world-current.txt",64);
+        if(name.size()!=42 || name.compare(0,10,"world-gen-")!=0) throw std::runtime_error("Invalid generation");
+        for(size_t i=10;i<name.size();++i)
+            if(!((name[i]>='0' && name[i]<='9') || (name[i]>='a' && name[i]<='f'))) throw std::runtime_error("Invalid generation");
+        auto generation=root/fs::path(name);
+        // Validate the generation directory without following reparse points.
+        safe_output::Directories dirs; dirs.pin(generation);
+        p.cache=generation.wstring();
+    } catch(...) {}
+    cache.paths.emplace(root,fs::path(p.cache));
+    return p;
+}
+
+Reply BuildGeneration(const Paths& p, Progress* progress) {
+    fs::path root=p.cache;
+    if(root.filename().wstring().rfind(L"world-gen-",0)==0) root=root.parent_path();
+    safe_output::Directories dirs;
+    root=dirs.pin(root,true);
+    static std::atomic<unsigned long> serial{0};
+    FILETIME ft{}; GetSystemTimeAsFileTime(&ft);
+    uint64_t stamp=(uint64_t(ft.dwHighDateTime)<<32)|ft.dwLowDateTime;
+    wchar_t name[43]{};
+    swprintf_s(name,L"world-gen-%08lx%016llx%08lx",GetCurrentProcessId(),
+        (unsigned long long)stamp,++serial);
+    auto generation=root/name;
+    if(!CreateDirectoryW(generation.c_str(),nullptr)) throw std::runtime_error("Cannot reserve world cache generation");
+    dirs.lock(generation);
+    Paths next=p; next.cache=generation.wstring();
+    auto result=Build(next,progress);
+    if(result.ok) {
+        std::string narrow; for(auto c:std::wstring(name)) narrow.push_back((char)c);
+        safe_output::write(root/L"world-current.txt",narrow,true);
+        auto& cache=Generations();
+        std::lock_guard<std::mutex> guard(cache.mutex); cache.paths[root]=generation;
+    }
+    return result;
 }
 } // namespace world_index

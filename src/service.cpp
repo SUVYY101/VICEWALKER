@@ -1,4 +1,5 @@
 #include "safe_output.h"
+#include "secure_io.h"
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
@@ -228,11 +229,10 @@ Reply Service::VehicleThumb(const J& a) {
     const fs::path file = fs::path(paths_.cache) / L"vehicle-thumbs" / name;
     constexpr size_t bytes = vehicle_preview::Width * vehicle_preview::Height * 4;
     Reply r;
-    { std::ifstream in(file, std::ios::binary); if (in) {
-        r.bin.resize(bytes); in.read((char*)r.bin.data(), bytes);
-        if (in && in.peek() == EOF) return r;
-        r.bin.clear();
-    } }
+    try {
+        auto cached=secure_io::read(file,bytes);
+        if(cached.size()==bytes) {r.bin.assign(cached.begin(),cached.end()); return r;}
+    } catch(...) {}
     rpf9::Entry e;
     auto data = meshes_->files().Read(path, &e);
     if (!IsModel(e.version)) throw std::runtime_error("Not a supported drawable");
@@ -260,8 +260,9 @@ Reply Service::VehicleThumb(const J& a) {
     }
     r.bin = vehicle_preview::Thumbnail(parts, yaw * 0.017453292519943295f, textures);
     if (r.bin.size() != bytes) throw std::runtime_error("No supported geometry for thumbnail");
-    std::error_code ec; fs::create_directories(file.parent_path(), ec);
-    if (!ec && atlas::state()==atlas::Ready) { std::ofstream out(file, std::ios::binary); out.write((const char*)r.bin.data(), r.bin.size()); }
+    if(atlas::state()==atlas::Ready) {
+        try {safe_output::directory(file.parent_path()); safe_output::write(file,r.bin.data(),r.bin.size(),true);} catch(...) {}
+    }
     return r;
 }
 

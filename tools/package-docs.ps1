@@ -16,6 +16,13 @@ function Copy-PackageFile([string]$relative) {
     Copy-Item -LiteralPath $source -Destination $target
 }
 
+# Include the release contract and operational guides in offline packages.
+foreach ($file in 'BETA_ACCEPTANCE_TRACKER.md','SUPPORTED_FEATURES.md','BETA_SECURITY.md',
+    'LIMITATIONS.md','BUILD_INSTALL.md','CONTRIBUTING.md','CHANGELOG.md','ROADMAP.md',
+    'VALIDATION.md','LIVE_STABILITY.md','BETA_PERFORMANCE.md','BETA_RELEASE_NOTES.md','FLUXER_DRAFT.md') {
+    Copy-PackageFile $file
+}
+
 # Ship the guides and the images displayed directly by the README.
 $docs = @(git ls-files -- 'docs/*.md' 'docs/**/*.md')
 if ($LASTEXITCODE -ne 0) { throw 'Cannot list documentation' }

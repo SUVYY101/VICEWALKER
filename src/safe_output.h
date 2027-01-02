@@ -117,6 +117,67 @@ inline void renameHandle(HANDLE h,const fs::path& target,bool replace) {
     if(!SetFileInformationByHandle(h,FileRenameInfo,r,(DWORD)storage.size()))
         throw std::runtime_error("Cannot commit output (destination may already exist)");
 }
+// Keep the staging handle and all parent directory handles for the entire
+// stream lifetime. Uncommitted streams are removed by handle.
+class Stream {
+    Directories dirs;
+    File file;
+    fs::path target;
+    std::vector<unsigned char> buffer=std::vector<unsigned char>(1024*1024);
+    size_t used=0;
+    void flushBuffer() {
+        size_t pos=0;
+        while(pos<used) {
+            DWORD n=0, amount=(DWORD)(used-pos);
+            if(!WriteFile(file.h,buffer.data()+pos,amount,&n,nullptr) || !n)
+                throw std::runtime_error("Cannot write stream");
+            pos+=n;
+        }
+        used=0;
+    }
+public:
+    explicit Stream(const fs::path& dest) {
+        component(dest.filename());
+        auto parent=dirs.pin(dest.parent_path().empty()?fs::current_path():dest.parent_path());
+        target=parent/dest.filename();
+        static std::atomic<unsigned long> serial{0};
+        for(int i=0;i<128 && file.h==INVALID_HANDLE_VALUE;++i) {
+            auto tmp=parent/(L".vicewalker-stream-"+std::to_wstring(GetCurrentProcessId())+L"-"+std::to_wstring(++serial)+L".tmp");
+            file.h=CreateFileW(tmp.c_str(),GENERIC_READ|GENERIC_WRITE|DELETE,0,nullptr,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,nullptr);
+            if(file.h==INVALID_HANDLE_VALUE && GetLastError()!=ERROR_FILE_EXISTS && GetLastError()!=ERROR_ALREADY_EXISTS)
+                throw std::runtime_error("Cannot create stream staging file");
+        }
+        if(file.h==INVALID_HANDLE_VALUE) throw std::runtime_error("Cannot reserve stream staging file");
+    }
+    Stream(const Stream&)=delete;
+    void put(const void* data,size_t size) {
+        size_t pos=0;
+        while(pos<size) {
+            size_t n=std::min(size-pos,buffer.size()-used);
+            memcpy(buffer.data()+used,(const char*)data+pos,n);
+            pos+=n; used+=n;
+            if(used==buffer.size()) flushBuffer();
+        }
+    }
+    void rewind() {
+        flushBuffer();
+        LARGE_INTEGER zero{};
+        if(!SetFilePointerEx(file.h,zero,nullptr,FILE_BEGIN)) throw std::runtime_error("Cannot seek stream");
+    }
+    size_t read(void* data,DWORD size) {
+        DWORD n=0;
+        if(!ReadFile(file.h,data,size,&n,nullptr)) throw std::runtime_error("Cannot read stream");
+        return n;
+    }
+    void commit(bool replace=true) {
+        flushBuffer();
+        if(!FlushFileBuffers(file.h)) throw std::runtime_error("Cannot flush stream");
+        renameHandle(file.h,target,replace);
+        file.committed=true;
+        CloseHandle(file.h);
+        file.h=INVALID_HANDLE_VALUE;
+    }
+};
 // The stage handle denies deletion by other processes until publication.
 // On failure the incomplete directory is retained for manual inspection.
 struct Tree {

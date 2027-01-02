@@ -1,14 +1,12 @@
-# Vehicle Porter Phase 4 private candidate
-
-Direct YFT/YTD import, matched showroom comparisons, editable component pivots and portable project save/reopen are available. Native GTA VI export remains disabled. One complex vehicle was tested; five-class acceptance remains open. See [validation](docs/VEHICLE_PORTER_PHASE4_VALIDATION.md), [research](docs/VEHICLE_PORTER_PHASE4_RESEARCH.md) and [benchmark](docs/VEHICLE_PORTER_PHASE4_BENCHMARK.md).
-
 <div align="center">
 
 <img src="src/vicewalker-icon.png" alt="ViceWalker logo" width="200" height="200">
 
 # ViceWalker
 
-Private Vehicle Porter candidate: [Guide](docs/VEHICLE_PORTER_GUIDE.md) · [Research](docs/VEHICLE_PORTER_RESEARCH.md) · [Validation](docs/VEHICLE_PORTER_VALIDATION.md)
+Private development candidate · [Supported features](SUPPORTED_FEATURES.md) · [Installation](BUILD_INSTALL.md) · [Limitations](LIMITATIONS.md) · [Acceptance tracker](BETA_ACCEPTANCE_TRACKER.md)
+
+Vehicle Porter: [Guide](docs/VEHICLE_PORTER_GUIDE.md) · [Research](docs/VEHICLE_PORTER_RESEARCH.md) · [Validation](docs/VEHICLE_PORTER_VALIDATION.md)
 
 **An experimental world and asset editor by suvyy, built on [LeonidaWalker](https://github.com/Atlantic1929/LeonidaWalker).**
 

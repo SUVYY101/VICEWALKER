@@ -15,6 +15,20 @@ int main() {
         safe_output::write(file,std::string("first"));
         expectReject([&]{safe_output::write(file,std::string("bad"));});
         safe_output::write(file,std::string("second"),true);
+        {
+            safe_output::Stream stream(root/L"stream.bin");
+            std::string payload(2*1024*1024+17,'a');
+            stream.put(payload.data(),payload.size()); stream.rewind();
+            char first[32]{};
+            if(stream.read(first,sizeof first)!=sizeof first || first[0]!='a') throw std::runtime_error("Stream read failed");
+            stream.rewind(); stream.put("test",4); stream.commit(false);
+        }
+        {
+            safe_output::Stream abandoned(root/L"abandoned.bin");
+            abandoned.put("discard",7);
+        }
+        if(fs::exists(root/L"abandoned.bin")) throw std::runtime_error("Abandoned stream published");
+        expectReject([&]{safe_output::Stream stream(root/L"stream.bin"); stream.put("bad",3); stream.commit(false);});
         std::ifstream in(file);std::string text;in>>text;in.close();
         if(text!="second") throw std::runtime_error("Replacement failed");
         auto child=root/L"locked";fs::create_directory(child);
