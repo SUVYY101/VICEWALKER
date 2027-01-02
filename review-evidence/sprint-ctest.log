@@ -1,0 +1,64 @@
+Internal ctest changing into directory: C:/Users/Shaa Sclizzy/AppData/Local/Temp/vw-independent-review-build
+Test project C:/Users/Shaa Sclizzy/AppData/Local/Temp/vw-independent-review-build
+      Start  1: json_safety_tests
+ 1/29 Test  #1: json_safety_tests .................   Passed    0.03 sec
+      Start  2: vehicle_porter_tests
+ 2/29 Test  #2: vehicle_porter_tests ..............   Passed    0.27 sec
+      Start  3: secure_io_tests
+ 3/29 Test  #3: secure_io_tests ...................   Passed    0.60 sec
+      Start  4: studio_timeline_tests
+ 4/29 Test  #4: studio_timeline_tests .............   Passed    0.03 sec
+      Start  5: animation_preview_tests
+ 5/29 Test  #5: animation_preview_tests ...........   Passed    0.03 sec
+      Start  6: discord_presence_tests
+ 6/29 Test  #6: discord_presence_tests ............   Passed    5.83 sec
+      Start  7: world_graphics_tests
+ 7/29 Test  #7: world_graphics_tests ..............   Passed    0.03 sec
+      Start  8: alpha_diagnostics_tests
+ 8/29 Test  #8: alpha_diagnostics_tests ...........   Passed    0.03 sec
+      Start  9: showroom_brdf_tests
+ 9/29 Test  #9: showroom_brdf_tests ...............   Passed    0.06 sec
+      Start 10: clothes_capture_selection_tests
+10/29 Test #10: clothes_capture_selection_tests ...   Passed    0.03 sec
+      Start 11: panel_layout_tests
+11/29 Test #11: panel_layout_tests ................   Passed    0.03 sec
+      Start 12: workspace_command_tests
+12/29 Test #12: workspace_command_tests ...........   Passed    0.03 sec
+      Start 13: texture_inspector_tests
+13/29 Test #13: texture_inspector_tests ...........   Passed    0.03 sec
+      Start 14: texture_decode_tests
+14/29 Test #14: texture_decode_tests ..............   Passed    0.03 sec
+      Start 15: rpf9_columns_tests
+15/29 Test #15: rpf9_columns_tests ................   Passed    0.03 sec
+      Start 16: decoded_toc_smoke
+16/29 Test #16: decoded_toc_smoke .................   Passed    1.24 sec
+      Start 17: vehicle_preview_tests
+17/29 Test #17: vehicle_preview_tests .............   Passed    0.03 sec
+      Start 18: preview_hdr_tests
+18/29 Test #18: preview_hdr_tests .................   Passed    0.23 sec
+      Start 19: preview_shadow_tests
+19/29 Test #19: preview_shadow_tests ..............   Passed    0.03 sec
+      Start 20: texture_dictionary_tests
+20/29 Test #20: texture_dictionary_tests ..........   Passed    0.04 sec
+      Start 21: synthetic_resource_tests
+21/29 Test #21: synthetic_resource_tests ..........   Passed    0.03 sec
+      Start 22: native_collision_tests
+22/29 Test #22: native_collision_tests ............   Passed    0.03 sec
+      Start 23: editor_project_tests
+23/29 Test #23: editor_project_tests ..............   Passed    0.28 sec
+      Start 24: complex_interior_tests
+24/29 Test #24: complex_interior_tests ............   Passed    0.04 sec
+      Start 25: sky_lighting_tests
+25/29 Test #25: sky_lighting_tests ................   Passed    2.73 sec
+      Start 26: native_animation_decoder_tests
+26/29 Test #26: native_animation_decoder_tests ....   Passed    1.94 sec
+      Start 27: vehicle_native_tests
+27/29 Test #27: vehicle_native_tests ..............   Passed    0.32 sec
+      Start 28: media_decoder_tests
+28/29 Test #28: media_decoder_tests ...............   Passed    0.37 sec
+      Start 29: media_core_tests
+29/29 Test #29: media_core_tests ..................   Passed    0.03 sec
+
+100% tests passed, 0 tests failed out of 29
+
+Total Test time (real) =  14.47 sec
